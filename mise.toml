@@ -1,0 +1,83 @@
+[tools]
+node = "26"
+pnpm = "12"
+
+[env]
+# ljos-web, which the web build of the demos stands on: a checkout at this
+# commit in .deps/ljos-web (`mise run setup`), or LJOS_WEB_DIR to use another.
+LJOS_WEB_REV = "5e2b532c"
+
+[tasks.setup]
+description = "Fetch ljos-web at its pin, install the web packages, fetch wasm-bindgen, build qmlc"
+run = """
+set -euo pipefail
+web="${LJOS_WEB_DIR:-.deps/ljos-web}"
+if [ ! -d "$web/.git" ] && [ ! -L .deps/ljos-web ]; then
+  mkdir -p .deps
+  git clone --quiet https://github.com/hal-c2/ljos-web.git "$web"
+fi
+if [ -z "${LJOS_WEB_DIR:-}" ]; then git -C "$web" checkout --quiet "$LJOS_WEB_REV"; fi
+if [ -n "${LJOS_WEB_DIR:-}" ] && [ ! -e .deps/ljos-web ]; then mkdir -p .deps; ln -s "$(realpath "$LJOS_WEB_DIR")" .deps/ljos-web; fi
+(cd "$web" && pnpm install --frozen-lockfile --ignore-scripts && ./mise-tasks/tool/wasm-bindgen >/dev/null)
+(cd "$web" && cargo build -p ljos_web --bin qmlc --target-dir "${CARGO_TARGET_DIR:-$PWD/../../target}")
+(cd web && pnpm install --ignore-workspace)
+"""
+
+[tasks.test]
+description = "The core's tests: option model, scales, layout, interaction"
+run = "cargo test -p ljos_charts_core"
+
+[tasks.check]
+description = "Format and clippy, native and wasm32"
+run = """
+set -euo pipefail
+cargo fmt --check
+cargo clippy --workspace --all-targets --features ljos_charts/picture -- -D warnings
+cargo clippy -p ljos_charts --features web --target wasm32-unknown-unknown -- -D warnings
+"""
+
+[tasks.picture]
+description = "Pictures of the demos off-screen (picture <demo> [name=value…]), or all of them into pictures/"
+usage = 'arg "[demo]" help="A demo of demos/qml, without .qml"'
+run = """
+set -euo pipefail
+cargo build -p ljos_charts --features picture --bin picture
+bin="${CARGO_TARGET_DIR:-target}/debug/picture"
+mkdir -p pictures
+if [ -n "${usage_demo:-}" ]; then
+  "$bin" demos/qml "$usage_demo.qml" 640 400 "pictures/$usage_demo.png"
+else
+  for f in demos/qml/*.qml; do
+    d="$(basename "$f" .qml)"
+    [ "$d" = Demo ] && continue
+    "$bin" demos/qml "$d.qml" 640 400 "pictures/$d.png"
+  done
+fi
+"""
+
+[tasks."web:faces"]
+description = "Build Chart for wasm32 and write its faces for ljos-web (crates/ljos_charts/pkg/faces)"
+run = """
+set -euo pipefail
+web=.deps/ljos-web
+WASM_BINDGEN="$(realpath "$($web/mise-tasks/tool/wasm-bindgen)")" node $web/packages/runtime/bin/ljos-web.js faces crates/ljos_charts
+"""
+
+[tasks."web:dev"]
+description = "The demos in a browser with reload: /?scene=Line&dark=true"
+depends = ["web:faces"]
+dir = "web"
+run = "pnpm exec vite"
+
+[tasks."web:test"]
+description = "The scenarios of features/ in Chromium only"
+depends = ["web:faces"]
+run = "node features/run.mjs --platform web"
+
+[tasks.features]
+description = "The Gherkin scenarios of features/, native and web"
+run = "node features/run.mjs"
+
+[tasks.bench]
+description = "Line, append and scatter against ECharts canvas and SVG, native and web (bench/README.md)"
+run = "node bench/run.mjs"
