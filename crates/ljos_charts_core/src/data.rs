@@ -210,16 +210,19 @@ pub fn series_data(series: &Value, datasets: &[Dataset], shape: Shape, nth: usiz
 }
 
 fn inline(i: usize, v: &Value, shape: Shape) -> Datum {
+    // Read in place: a large series has an item per point, and a copy of
+    // each was most of the cost of reading it.
+    static NULL: Value = Value::Null;
     let (value, name, item) = match v {
         Value::Object(o) => (
-            o.get("value").cloned().unwrap_or(Value::Null),
+            o.get("value").unwrap_or(&NULL),
             o.get("name").map(|n| Cell::from_json(n).label()),
             Some(v.clone()),
         ),
-        v => (v.clone(), None, None),
+        v => (v, None, None),
     };
     let index = Cell::Num(i as f64);
-    let dims = match (&value, shape) {
+    let dims = match (value, shape) {
         (Value::Array(a), _) => a.iter().map(Cell::from_json).collect(),
         (v, Shape::Cartesian { base_is_y: false }) => vec![index, Cell::from_json(v)],
         (v, Shape::Cartesian { base_is_y: true }) => vec![Cell::from_json(v), index],

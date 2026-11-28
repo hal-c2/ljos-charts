@@ -18,7 +18,9 @@
 use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name, series_data};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
-use crate::model::{AxisInfo, Ctx, GridInfo, Hit, HitShape, Layout, SeriesRef, Track, fill_of};
+use crate::model::{
+    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, SeriesRef, Track, fill_of,
+};
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
 use crate::scale::{Fixed, IntervalScale, Scale};
@@ -420,11 +422,12 @@ fn grid<'a>(
         }
         let stack = text(l.s.opt, "stack").map(str::to_owned);
         let base_key = axis_of(l, true);
+        let moves = ctx.series_animates(l.s.opt, l.items.len());
         for it in &mut l.items {
-            if it.to.is_finite() {
+            if moves && it.to.is_finite() {
                 it.to = ctx.tween_value(si, it.index, 1, it.to);
             }
-            if l.s.kind == "scatter" || l.s.kind == "effectScatter" {
+            if moves && (l.s.kind == "scatter" || l.s.kind == "effectScatter") {
                 it.base = ctx.tween_value(si, it.index, 0, it.base);
             }
             if let (Some(st), true) = (&stack, l.s.visible && it.to.is_finite()) {
@@ -1492,7 +1495,7 @@ fn draw_bars(
                 scene,
                 l,
                 clipped,
-                &value_text,
+                &value_text.text(),
                 k,
                 l.base_is_y,
                 v < from,
@@ -1527,33 +1530,42 @@ fn emphasis(fill: &Fill) -> Fill {
     }
 }
 
-fn display_value(l: &Laid, k: usize, it: &Item) -> String {
+fn display_value(l: &Laid, k: usize, it: &Item) -> Label {
     let number = |v: f64| crate::number::add_commas(crate::number::round(v, 10));
     if is_multi(l.s.kind) {
-        return multi_names(l.s.kind)
-            .iter()
-            .zip(&l.vals[k])
-            .map(|(n, v)| format!("{n}: {}", number(*v)))
-            .collect::<Vec<_>>()
-            .join(", ");
+        return Label::Text(
+            multi_names(l.s.kind)
+                .iter()
+                .zip(&l.vals[k])
+                .map(|(n, v)| format!("{n}: {}", number(*v)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
     }
     if l.s.kind == "heatmap" {
-        return it.extra.map_or_else(|| "-".to_owned(), number);
+        return it
+            .extra
+            .map_or_else(|| Label::Text("-".to_owned()), Label::Num);
     }
     if (l.s.kind == "scatter" || l.s.kind == "effectScatter")
         && let Value::Array(a) = &l.raw[k]
     {
-        return a
-            .iter()
-            .map(|v| Cell::from_json(v).label())
-            .collect::<Vec<_>>()
-            .join(", ");
+        if let [Value::Number(x), Value::Number(y)] = a.as_slice()
+            && let (Some(x), Some(y)) = (x.as_f64(), y.as_f64())
+        {
+            return Label::Pair(x, y);
+        }
+        return Label::Text(
+            a.iter()
+                .map(|v| Cell::from_json(v).label())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
     }
-    let v = match it.from {
+    Label::Num(match it.from {
         Some(f) if text(l.s.opt, "stack").is_some() => it.to - f,
         _ => it.to,
-    };
-    crate::number::add_commas(crate::number::round(v, 10))
+    })
 }
 
 fn item_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
@@ -1892,7 +1904,7 @@ fn draw_line(
             let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
             scene.text(Text {
                 at: Point::new(p.x, p.y - size_of(l.s.opt) / 2.0 - 5.0),
-                text: value_text.clone(),
+                text: value_text.to_string(),
                 size,
                 color: crate::option::color(l.s.opt, "label.color")
                     .unwrap_or(ctx.theme.text_secondary),
@@ -2371,7 +2383,7 @@ fn draw_heatmap(
         if label_show {
             scene.text(Text {
                 at: Point::new(shown.x + shown.w / 2.0, shown.y + shown.h / 2.0),
-                text: value_text.clone(),
+                text: value_text.to_string(),
                 size: label_size,
                 color: crate::option::color(l.s.opt, "label.color")
                     .unwrap_or(ctx.theme.text_on(color)),

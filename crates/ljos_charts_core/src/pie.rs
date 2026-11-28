@@ -255,7 +255,7 @@ fn pie(
             },
             series_name: series_name.to_owned(),
             name: s.name.clone(),
-            value: value_text.clone(),
+            value: value_text.clone().into(),
             percent: Some(pct_text.clone()),
             color: s.color,
             raw: serde_json::json!(s.value),

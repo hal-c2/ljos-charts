@@ -291,7 +291,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             },
             series_name: s.display_name().to_owned(),
             name,
-            value: number(v),
+            value: number(v).into(),
             percent: None,
             color: col,
             raw: item.get("value").cloned().unwrap_or(Value::Null),

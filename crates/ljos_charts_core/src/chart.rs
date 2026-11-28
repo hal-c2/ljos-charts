@@ -200,6 +200,7 @@ impl Chart {
             tween,
             record: RefCell::new(Snapshot::default()),
             hover: self.hover,
+            animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
         };
         let mut scene = Scene::default();
         let mut layout = Layout::default();

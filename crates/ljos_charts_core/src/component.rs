@@ -361,10 +361,11 @@ pub fn tooltip(
                 if let Some((_, v, _, _)) =
                     t.items.iter().find(|(b, ..)| (b - snap.value).abs() < 1e-9)
                 {
+                    let v = v.text().into_owned();
                     if first_value.is_empty() {
                         first_value = v.clone();
                     }
-                    rows.push((t.color, t.name.clone(), v.clone()));
+                    rows.push((t.color, t.name.clone(), v));
                 }
             }
             if rows.is_empty() {
@@ -392,13 +393,14 @@ pub fn tooltip(
         "none" => return None,
         _ => {
             let h = hit?;
+            let value = h.value.text();
             let text = text(tip, "formatter").map(|f| {
                 template(
                     f,
                     &Fields {
                         series: &h.series_name,
                         name: &h.name,
-                        value: &h.value,
+                        value: &value,
                         percent: h.percent.as_deref().unwrap_or(""),
                     },
                 )
@@ -410,7 +412,7 @@ pub fn tooltip(
             };
             TipContent {
                 header,
-                rows: vec![(h.color, row_name, h.value.clone())],
+                rows: vec![(h.color, row_name, value.into_owned())],
                 border: Some(h.color),
                 text,
             }

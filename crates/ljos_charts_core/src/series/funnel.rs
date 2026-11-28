@@ -178,7 +178,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             shape: HitShape::Rect(bounds),
             series_name: s.display_name().to_owned(),
             name,
-            value: number(v),
+            value: number(v).into(),
             percent: (total > 0.0)
                 .then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2))),
             color: col,

@@ -98,7 +98,7 @@ impl Ring<'_> {
                     },
                     series_name: self.s.display_name().to_owned(),
                     name: child.name.clone(),
-                    value: number(child.value),
+                    value: number(child.value).into(),
                     percent: None,
                     color: col,
                     raw: child.item.get("value").cloned().unwrap_or(Value::Null),

@@ -419,7 +419,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             shape: HitShape::Circle(p, (sz / 2.0).max(5.0)),
             series_name: s.display_name().to_owned(),
             name,
-            value: value_of(it).map(number).unwrap_or_default(),
+            value: value_of(it).map(number).unwrap_or_default().into(),
             percent: None,
             color: colors[k],
             raw: it.get("value").cloned().unwrap_or(Value::Null),

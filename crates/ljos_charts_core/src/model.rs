@@ -63,11 +63,29 @@ pub struct Ctx<'a> {
     pub tween: f64,
     pub record: RefCell<Snapshot>,
     pub hover: Option<(usize, usize)>,
+    /// The option's `animation`: false shows every change at once, so
+    /// nothing is kept to move from.
+    pub animation: bool,
 }
 
 impl Ctx<'_> {
+    /// Whether a series of `count` items moves when its values change:
+    /// ECharts' `animation` of the chart and of the series, and its
+    /// `animationThreshold` (2000), over which a series changes at once.
+    pub fn series_animates(&self, series: &Value, count: usize) -> bool {
+        self.animation
+            && series.get("animation").and_then(Value::as_bool) != Some(false)
+            && count as f64
+                <= crate::option::num(series, "animationThreshold")
+                    .or_else(|| crate::option::num(self.option, "animationThreshold"))
+                    .unwrap_or(2000.0)
+    }
+
     /// `v`, moved from what the chart showed before as far as `tween` says.
     pub fn tween_value(&self, series: usize, index: usize, dim: usize, v: f64) -> f64 {
+        if !self.animation {
+            return v;
+        }
         self.record
             .borrow_mut()
             .values
@@ -285,7 +303,7 @@ pub struct Hit {
     pub shape: HitShape,
     pub series_name: String,
     pub name: String,
-    pub value: String,
+    pub value: Label,
     /// `{d}`: a pie item's share.
     pub percent: Option<String>,
     pub color: Color,
@@ -301,7 +319,42 @@ pub struct Track {
     pub color: Color,
     pub kind: String,
     /// (base value, the value as text, where it is drawn, the item's index).
-    pub items: Vec<(f64, String, Point, usize)>,
+    pub items: Vec<(f64, Label, Point, usize)>,
+}
+
+/// An item's value as a tooltip or a label shows it. A number is made into
+/// text only when something reads it: a chart of a million points lays out
+/// every one of them for the pointer, and few are ever pointed at.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Label {
+    Text(String),
+    /// Rounded to ten places, with thousands separators.
+    Num(f64),
+    /// A scatter point's two values, as JavaScript writes numbers.
+    Pair(f64, f64),
+}
+
+impl Label {
+    pub fn text(&self) -> std::borrow::Cow<'_, str> {
+        use crate::number::{add_commas, js_number, round};
+        match self {
+            Label::Text(t) => t.as_str().into(),
+            Label::Num(v) => add_commas(round(*v, 10)).into(),
+            Label::Pair(a, b) => format!("{}, {}", js_number(*a), js_number(*b)).into(),
+        }
+    }
+}
+
+impl From<String> for Label {
+    fn from(t: String) -> Self {
+        Label::Text(t)
+    }
+}
+
+impl std::fmt::Display for Label {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text())
+    }
 }
 
 /// An axis as laid out, for pointers and zoom.
