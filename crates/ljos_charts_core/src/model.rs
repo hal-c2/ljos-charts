@@ -29,7 +29,11 @@ pub struct Anim {
 
 impl Default for Anim {
     fn default() -> Self {
-        Self { reveal: 1.0, morph: 1.0, reduced: false }
+        Self {
+            reveal: 1.0,
+            morph: 1.0,
+            reduced: false,
+        }
     }
 }
 
@@ -64,7 +68,10 @@ pub struct Ctx<'a> {
 impl Ctx<'_> {
     /// `v`, moved from what the chart showed before as far as `tween` says.
     pub fn tween_value(&self, series: usize, index: usize, dim: usize, v: f64) -> f64 {
-        self.record.borrow_mut().values.insert((series, index, dim), v);
+        self.record
+            .borrow_mut()
+            .values
+            .insert((series, index, dim), v);
         match self.prev.and_then(|p| p.values.get(&(series, index, dim))) {
             Some(&from) if self.tween < 1.0 && from.is_finite() => from + (v - from) * self.tween,
             _ => v,
@@ -83,17 +90,27 @@ impl Ctx<'_> {
     }
 
     /// How far the entrance has drawn things: 1 under reduced motion, which fades instead.
+    /// `reveal` comes eased by the app's animation, so it is used as it is.
     pub fn grow(&self) -> f64 {
-        if self.anim.reduced { 1.0 } else { ease_cubic_in_out(self.anim.reveal.clamp(0.0, 1.0)) }
+        if self.anim.reduced {
+            1.0
+        } else {
+            self.anim.reveal.clamp(0.0, 1.0)
+        }
     }
 
     /// The opacity of series marks during the entrance.
     pub fn entrance_opacity(&self) -> f32 {
-        if self.anim.reduced { self.anim.reveal.clamp(0.0, 1.0) as f32 } else { 1.0 }
+        if self.anim.reduced {
+            self.anim.reveal.clamp(0.0, 1.0) as f32
+        } else {
+            1.0
+        }
     }
 
     pub fn font(&self, v: Option<&Value>, default: f32) -> f32 {
-        v.and_then(|v| crate::option::num(v, "fontSize")).map_or(default, |s| s as f32)
+        v.and_then(|v| crate::option::num(v, "fontSize"))
+            .map_or(default, |s| s as f32)
     }
 
     pub fn series(&self) -> Vec<SeriesRef<'_>> {
@@ -108,19 +125,24 @@ impl Ctx<'_> {
                 .and_then(Value::as_str)
                 .and_then(Color::parse)
                 .or_else(|| at(s, "itemStyle.color").and_then(gradient_first))
-                .or_else(|| at(s, "lineStyle.color").and_then(Value::as_str).and_then(Color::parse))
+                .or_else(|| {
+                    at(s, "lineStyle.color")
+                        .and_then(Value::as_str)
+                        .and_then(Color::parse)
+                })
                 .unwrap_or_else(|| self.theme.series_color(index));
             let visible = !self.hidden.contains(&name);
-            out.push(SeriesRef { index, kind, name, color, opt: s, visible });
+            out.push(SeriesRef {
+                index,
+                kind,
+                name,
+                color,
+                opt: s,
+                visible,
+            });
         }
         out
     }
-}
-
-/// `cubicInOut`, ECharts' default easing.
-pub fn ease_cubic_in_out(t: f64) -> f64 {
-    let t2 = t * 2.0;
-    if t2 < 1.0 { 0.5 * t2 * t2 * t2 } else { 0.5 * ((t2 - 2.0).powi(3) + 2.0) }
 }
 
 /// A series as the option writes it.
@@ -137,18 +159,27 @@ pub struct SeriesRef<'a> {
 
 impl SeriesRef<'_> {
     pub fn display_name(&self) -> &str {
-        if self.name.contains('\u{0}') { "" } else { &self.name }
+        if self.name.contains('\u{0}') {
+            ""
+        } else {
+            &self.name
+        }
     }
 }
 
 fn gradient_first(v: &Value) -> Option<Color> {
-    at(v, "colorStops")?.as_array()?.first().and_then(|s| crate::option::color(s, "color"))
+    at(v, "colorStops")?
+        .as_array()?
+        .first()
+        .and_then(|s| crate::option::color(s, "color"))
 }
 
 /// A colour as an option writes it: a CSS string or a gradient object whose
 /// coordinates are fractions of `bounds`.
 pub fn fill_of(v: Option<&Value>, bounds: Rect, fallback: Color) -> Fill {
-    let Some(v) = v else { return Fill::Solid(fallback) };
+    let Some(v) = v else {
+        return Fill::Solid(fallback);
+    };
     if let Some(c) = v.as_str().and_then(Color::parse) {
         return Fill::Solid(c);
     }
@@ -180,9 +211,17 @@ pub fn fill_of(v: Option<&Value>, bounds: Rect, fallback: Color) -> Fill {
     match crate::option::text(v, "type") {
         Some("radial") => {
             let r = n("r", 0.5) * if global { 1.0 } else { bounds.w.min(bounds.h) };
-            Fill::Radial { center: pt(n("x", 0.5), n("y", 0.5)), radius: r, stops }
+            Fill::Radial {
+                center: pt(n("x", 0.5), n("y", 0.5)),
+                radius: r,
+                stops,
+            }
         }
-        _ => Fill::Linear { start: pt(n("x", 0.0), n("y", 0.0)), end: pt(n("x2", 1.0), n("y2", 0.0)), stops },
+        _ => Fill::Linear {
+            start: pt(n("x", 0.0), n("y", 0.0)),
+            end: pt(n("x2", 1.0), n("y2", 0.0)),
+            stops,
+        },
     }
 }
 
@@ -192,7 +231,13 @@ pub enum HitShape {
     Rect(Rect),
     Circle(Point, f64),
     /// A ring sector; angles in radians on screen, `a0 < a1`.
-    Sector { c: Point, r0: f64, r1: f64, a0: f64, a1: f64 },
+    Sector {
+        c: Point,
+        r0: f64,
+        r1: f64,
+        a0: f64,
+        a1: f64,
+    },
 }
 
 impl HitShape {
@@ -286,13 +331,20 @@ impl AxisInfo {
     }
     pub fn from_px(&self, px: f64) -> f64 {
         let span = self.end - self.start;
-        let t = if span == 0.0 { 0.0 } else { (px - self.start) / span };
+        let t = if span == 0.0 {
+            0.0
+        } else {
+            (px - self.start) / span
+        };
         self.scale.value_at(t) + self.offset
     }
     /// A value of this axis as its labels write it.
     pub fn label(&self, v: f64) -> String {
         if !self.categories.is_empty() || matches!(self.scale, Scale::Category { .. }) {
-            self.categories.get(v.round().max(0.0) as usize).cloned().unwrap_or_else(|| crate::number::js_number(v))
+            self.categories
+                .get(v.round().max(0.0) as usize)
+                .cloned()
+                .unwrap_or_else(|| crate::number::js_number(v))
         } else if self.time {
             crate::layout::time_text(v)
         } else {
@@ -317,4 +369,10 @@ pub struct Layout {
     pub grids: Vec<GridInfo>,
     pub legend: Vec<(Rect, String)>,
     pub sliders: Vec<crate::zoom::SliderInfo>,
+    /// What the tooltip shows, as plain lines: its header, then one
+    /// `name value` row per item, or a formatter's text.
+    pub tooltip: Option<String>,
+    /// Windows the option set by value, as the percent of their axes they
+    /// came to; the chart keeps them, so that the wheel and a drag go on from there.
+    pub resolved_zoom: std::collections::BTreeMap<AxisKey, [f64; 2]>,
 }

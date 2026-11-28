@@ -81,7 +81,11 @@ impl Dataset {
                 .iter()
                 .map(|d| match d {
                     Value::String(s) => s.clone(),
-                    v => v.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+                    v => v
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
                 })
                 .collect(),
             _ => Vec::new(),
@@ -94,19 +98,29 @@ impl Dataset {
                 dimensions = first.keys().cloned().collect();
             }
             for obj in source {
-                rows.push(dimensions.iter().map(|d| obj.get(d).map_or(Cell::Empty, Cell::from_json)).collect());
+                rows.push(
+                    dimensions
+                        .iter()
+                        .map(|d| obj.get(d).map_or(Cell::Empty, Cell::from_json))
+                        .collect(),
+                );
             }
         } else {
             let header = match dataset.get("sourceHeader") {
                 Some(Value::Bool(b)) => *b,
                 // detectSourceFormat: a first row of names is a header.
-                _ => dimensions.is_empty()
-                    && source.first().and_then(Value::as_array).is_some_and(|r| {
-                        // Names are written as strings, even "2015"; data rows hold numbers.
-                        r.len() > 1
-                            && r.iter().all(Value::is_string)
-                            && source.get(1).and_then(Value::as_array).is_none_or(|n| n.iter().any(|c| !c.is_string()))
-                    }),
+                _ => {
+                    dimensions.is_empty()
+                        && source.first().and_then(Value::as_array).is_some_and(|r| {
+                            // Names are written as strings, even "2015"; data rows hold numbers.
+                            r.len() > 1
+                                && r.iter().all(Value::is_string)
+                                && source
+                                    .get(1)
+                                    .and_then(Value::as_array)
+                                    .is_none_or(|n| n.iter().any(|c| !c.is_string()))
+                        })
+                }
             };
             let mut iter = source.iter();
             if header && let Some(Value::Array(h)) = iter.next() {
@@ -118,7 +132,12 @@ impl Dataset {
                 }
             }
         }
-        let width = rows.iter().map(Vec::len).max().unwrap_or(0).max(dimensions.len());
+        let width = rows
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .max(dimensions.len());
         while dimensions.len() < width {
             dimensions.push(String::new());
         }
@@ -134,7 +153,9 @@ impl Dataset {
             dimensions.push(r.first().map(Cell::label).unwrap_or_default());
         }
         for (c, row) in rows.iter_mut().enumerate() {
-            row.push(Cell::Str(self.dimensions.get(c + 1).cloned().unwrap_or_default()));
+            row.push(Cell::Str(
+                self.dimensions.get(c + 1).cloned().unwrap_or_default(),
+            ));
             for r in &self.rows {
                 row.push(r.get(c + 1).cloned().unwrap_or(Cell::Empty));
             }
@@ -158,7 +179,10 @@ impl Dataset {
 
 /// All datasets of an option, with `seriesLayoutBy` left to the series.
 pub fn datasets(option: &Value) -> Vec<Dataset> {
-    list(option, "dataset").into_iter().map(Dataset::parse).collect()
+    list(option, "dataset")
+        .into_iter()
+        .map(Dataset::parse)
+        .collect()
 }
 
 /// What a series needs from its data.
@@ -176,7 +200,11 @@ pub enum Shape {
 /// The items of `series`, `nth` of the series that read `datasets`.
 pub fn series_data(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) -> Vec<Datum> {
     match series.get("data") {
-        Some(Value::Array(items)) => items.iter().enumerate().map(|(i, v)| inline(i, v, shape)).collect(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .enumerate()
+            .map(|(i, v)| inline(i, v, shape))
+            .collect(),
         _ => from_dataset(series, datasets, shape, nth),
     }
 }
@@ -209,7 +237,9 @@ fn inline(i: usize, v: &Value, shape: Shape) -> Datum {
 }
 
 fn from_dataset(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) -> Vec<Datum> {
-    let index = at(series, "datasetIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let index = at(series, "datasetIndex")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
     let Some(ds) = datasets.get(index) else {
         return Vec::new();
     };
@@ -230,7 +260,11 @@ fn from_dataset(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) 
         Shape::Cartesian { base_is_y } => {
             let base = col(if base_is_y { &["y"] } else { &["x"] }, 0);
             let value = col(if base_is_y { &["x"] } else { &["y"] }, 1 + nth);
-            if base_is_y { vec![value, base] } else { vec![base, value] }
+            if base_is_y {
+                vec![value, base]
+            } else {
+                vec![base, value]
+            }
         }
         Shape::Named => vec![col(&["value"], 1 + nth)],
         Shape::Tuple { width } => (0..width).collect(),
@@ -242,7 +276,10 @@ fn from_dataset(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) 
     ds.rows
         .iter()
         .map(|row| Datum {
-            dims: cols.iter().map(|c| row.get(*c).cloned().unwrap_or(Cell::Empty)).collect(),
+            dims: cols
+                .iter()
+                .map(|c| row.get(*c).cloned().unwrap_or(Cell::Empty))
+                .collect(),
             name: name_col.and_then(|c| row.get(c)).map(Cell::label),
             item: None,
         })
@@ -250,11 +287,18 @@ fn from_dataset(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) 
 }
 
 /// The dataset column a series' value comes from, for its default name.
-pub fn dataset_series_name(series: &Value, datasets: &[Dataset], shape: Shape, nth: usize) -> Option<String> {
+pub fn dataset_series_name(
+    series: &Value,
+    datasets: &[Dataset],
+    shape: Shape,
+    nth: usize,
+) -> Option<String> {
     if series.get("data").is_some() {
         return None;
     }
-    let index = at(series, "datasetIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let index = at(series, "datasetIndex")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
     let ds = datasets.get(index)?;
     let ds = if at(series, "seriesLayoutBy").and_then(Value::as_str) == Some("row") {
         ds.transposed()
@@ -263,7 +307,9 @@ pub fn dataset_series_name(series: &Value, datasets: &[Dataset], shape: Shape, n
     };
     let encode = series.get("encode");
     let key = match shape {
-        Shape::Cartesian { base_is_y } => encode.and_then(|e| e.get(if base_is_y { "x" } else { "y" })),
+        Shape::Cartesian { base_is_y } => {
+            encode.and_then(|e| e.get(if base_is_y { "x" } else { "y" }))
+        }
         Shape::Named => encode.and_then(|e| e.get("value")),
         Shape::Tuple { .. } => None,
     };
@@ -403,16 +449,30 @@ mod tests {
         let o = json!({"dataset": {"source": [["product", "2015", "2016"], ["Matcha", 43.3, 85.8], ["Milk", 83.1, 73.4]]}});
         let ds = datasets(&o);
         assert_eq!(ds[0].dimensions, vec!["product", "2015", "2016"]);
-        let d = series_data(&json!({"type": "bar"}), &ds, Shape::Cartesian { base_is_y: false }, 1);
+        let d = series_data(
+            &json!({"type": "bar"}),
+            &ds,
+            Shape::Cartesian { base_is_y: false },
+            1,
+        );
         assert_eq!(d[1].dims, vec![Cell::Str("Milk".into()), Cell::Num(73.4)]);
-        assert_eq!(dataset_series_name(&json!({}), &ds, Shape::Cartesian { base_is_y: false }, 1).as_deref(), Some("2016"));
+        assert_eq!(
+            dataset_series_name(&json!({}), &ds, Shape::Cartesian { base_is_y: false }, 1)
+                .as_deref(),
+            Some("2016")
+        );
     }
 
     #[test]
     fn encode_picks_columns_by_name() {
         let o = json!({"dataset": {"source": [{"name": "a", "amount": 3, "score": 9}]}});
         let ds = datasets(&o);
-        let d = series_data(&json!({"encode": {"x": "amount", "y": "score"}}), &ds, Shape::Cartesian { base_is_y: false }, 0);
+        let d = series_data(
+            &json!({"encode": {"x": "amount", "y": "score"}}),
+            &ds,
+            Shape::Cartesian { base_is_y: false },
+            0,
+        );
         assert_eq!(d[0].dims, vec![Cell::Num(3.0), Cell::Num(9.0)]);
     }
 

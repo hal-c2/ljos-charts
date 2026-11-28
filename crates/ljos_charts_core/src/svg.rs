@@ -31,7 +31,11 @@ fn color(out: &mut String, attr: &str, c: Color) {
         (c.b * 255.0).round() as u8
     );
     if c.a < 1.0 {
-        let _ = write!(out, " {attr}-opacity=\"{}\"", (c.a * 1000.0).round() / 1000.0);
+        let _ = write!(
+            out,
+            " {attr}-opacity=\"{}\"",
+            (c.a * 1000.0).round() / 1000.0
+        );
     }
 }
 
@@ -101,10 +105,17 @@ fn stops(defs: &mut String, stops: &[Stop]) {
 fn fill_attr(out: &mut String, defs: &mut String, next_id: &mut usize, fill: &Fill) {
     match fill {
         Fill::Solid(c) => color(out, "fill", *c),
-        Fill::Linear { start, end, stops: s } => {
+        Fill::Linear {
+            start,
+            end,
+            stops: s,
+        } => {
             let id = *next_id;
             *next_id += 1;
-            let _ = write!(defs, "<linearGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"");
+            let _ = write!(
+                defs,
+                "<linearGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" x1=\""
+            );
             num(defs, start.x);
             defs.push_str("\" y1=\"");
             num(defs, start.y);
@@ -117,10 +128,17 @@ fn fill_attr(out: &mut String, defs: &mut String, next_id: &mut usize, fill: &Fi
             defs.push_str("</linearGradient>");
             let _ = write!(out, " fill=\"url(#g{id})\"");
         }
-        Fill::Radial { center, radius, stops: s } => {
+        Fill::Radial {
+            center,
+            radius,
+            stops: s,
+        } => {
             let id = *next_id;
             *next_id += 1;
-            let _ = write!(defs, "<radialGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"");
+            let _ = write!(
+                defs,
+                "<radialGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" cx=\""
+            );
             num(defs, center.x);
             defs.push_str("\" cy=\"");
             num(defs, center.y);
@@ -141,7 +159,12 @@ pub fn to_svg(scene: &Scene, width: f64, height: f64) -> String {
     let mut ids = 0usize;
     for mark in &scene.marks {
         match mark {
-            Mark::Rect { rect, radius, fill, stroke } => {
+            Mark::Rect {
+                rect,
+                radius,
+                fill,
+                stroke,
+            } => {
                 body.push_str("<rect x=\"");
                 num(&mut body, rect.x);
                 body.push_str("\" y=\"");
@@ -184,10 +207,18 @@ pub fn to_svg(scene: &Scene, width: f64, height: f64) -> String {
                 }
                 body.push_str("/>");
             }
-            Mark::Shadow { rect, radius, blur, color: c } => {
+            Mark::Shadow {
+                rect,
+                radius,
+                blur,
+                color: c,
+            } => {
                 let id = ids;
                 ids += 1;
-                let _ = write!(defs, "<filter id=\"f{id}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"");
+                let _ = write!(
+                    defs,
+                    "<filter id=\"f{id}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\""
+                );
                 num(&mut defs, blur / 2.0);
                 defs.push_str("\"/></filter>");
                 body.push_str("<rect x=\"");
@@ -275,10 +306,25 @@ mod tests {
             Fill::Linear {
                 start: Point::new(0.0, 0.0),
                 end: Point::new(0.0, 1.0),
-                stops: vec![Stop { offset: 0.0, color: Color::BLACK }, Stop { offset: 1.0, color: Color::WHITE }],
+                stops: vec![
+                    Stop {
+                        offset: 0.0,
+                        color: Color::BLACK,
+                    },
+                    Stop {
+                        offset: 1.0,
+                        color: Color::WHITE,
+                    },
+                ],
             },
         );
-        s.stroke_path(Path::polyline(&[Point::new(0.0, 0.0), Point::new(3.0, 4.0)]), Stroke { color: Color::BLACK, width: 2.0 });
+        s.stroke_path(
+            Path::polyline(&[Point::new(0.0, 0.0), Point::new(3.0, 4.0)]),
+            Stroke {
+                color: Color::BLACK,
+                width: 2.0,
+            },
+        );
         s.text(Text {
             at: Point::new(5.0, 5.0),
             text: "a<b".into(),
@@ -290,7 +336,9 @@ mod tests {
             rotate: 0.0,
         });
         let svg = to_svg(&s, 100.0, 50.0);
-        assert!(svg.contains("<rect x=\"0\" y=\"0\" width=\"10\" height=\"5.5\" fill=\"rgb(255,255,255)\"/>"));
+        assert!(svg.contains(
+            "<rect x=\"0\" y=\"0\" width=\"10\" height=\"5.5\" fill=\"rgb(255,255,255)\"/>"
+        ));
         assert!(svg.contains("<defs><linearGradient id=\"g0\""));
         assert!(svg.contains("fill=\"url(#g0)\""));
         assert!(svg.contains("d=\"M0 0L3 4\""));

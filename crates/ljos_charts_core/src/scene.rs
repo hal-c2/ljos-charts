@@ -45,8 +45,16 @@ impl Rect {
     }
     /// The same rectangle with a positive width and height.
     pub fn normalized(self) -> Rect {
-        let (x, w) = if self.w < 0.0 { (self.x + self.w, -self.w) } else { (self.x, self.w) };
-        let (y, h) = if self.h < 0.0 { (self.y + self.h, -self.h) } else { (self.y, self.h) };
+        let (x, w) = if self.w < 0.0 {
+            (self.x + self.w, -self.w)
+        } else {
+            (self.x, self.w)
+        };
+        let (y, h) = if self.h < 0.0 {
+            (self.y + self.h, -self.h)
+        } else {
+            (self.y, self.h)
+        };
         Rect { x, y, w, h }
     }
     pub fn intersect(&self, o: &Rect) -> Option<Rect> {
@@ -57,7 +65,12 @@ impl Rect {
         (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
     }
     pub fn inset(&self, d: f64) -> Rect {
-        Rect::new(self.x + d, self.y + d, (self.w - 2.0 * d).max(0.0), (self.h - 2.0 * d).max(0.0))
+        Rect::new(
+            self.x + d,
+            self.y + d,
+            (self.w - 2.0 * d).max(0.0),
+            (self.h - 2.0 * d).max(0.0),
+        )
     }
 }
 
@@ -95,7 +108,11 @@ impl Path {
     pub fn polyline(points: &[Point]) -> Self {
         let mut p = Path::new();
         for (i, pt) in points.iter().enumerate() {
-            if i == 0 { p.move_to(*pt) } else { p.line_to(*pt) }
+            if i == 0 {
+                p.move_to(*pt)
+            } else {
+                p.line_to(*pt)
+            }
         }
         p
     }
@@ -152,8 +169,16 @@ pub struct Stop {
 pub enum Fill {
     Solid(Color),
     /// From `start` to `end`, in the chart's pixels.
-    Linear { start: Point, end: Point, stops: Vec<Stop> },
-    Radial { center: Point, radius: f64, stops: Vec<Stop> },
+    Linear {
+        start: Point,
+        end: Point,
+        stops: Vec<Stop>,
+    },
+    Radial {
+        center: Point,
+        radius: f64,
+        stops: Vec<Stop>,
+    },
 }
 
 impl Fill {
@@ -163,12 +188,28 @@ impl Fill {
             Fill::Linear { start, end, stops } => Fill::Linear {
                 start: *start,
                 end: *end,
-                stops: stops.iter().map(|s| Stop { offset: s.offset, color: s.color.faded(opacity) }).collect(),
+                stops: stops
+                    .iter()
+                    .map(|s| Stop {
+                        offset: s.offset,
+                        color: s.color.faded(opacity),
+                    })
+                    .collect(),
             },
-            Fill::Radial { center, radius, stops } => Fill::Radial {
+            Fill::Radial {
+                center,
+                radius,
+                stops,
+            } => Fill::Radial {
                 center: *center,
                 radius: *radius,
-                stops: stops.iter().map(|s| Stop { offset: s.offset, color: s.color.faded(opacity) }).collect(),
+                stops: stops
+                    .iter()
+                    .map(|s| Stop {
+                        offset: s.offset,
+                        color: s.color.faded(opacity),
+                    })
+                    .collect(),
             },
         }
     }
@@ -218,11 +259,25 @@ pub struct Text {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
-    Rect { rect: Rect, radius: f64, fill: Option<Fill>, stroke: Option<Stroke> },
-    Path { path: Path, fill: Option<Fill>, stroke: Option<Stroke> },
+    Rect {
+        rect: Rect,
+        radius: f64,
+        fill: Option<Fill>,
+        stroke: Option<Stroke>,
+    },
+    Path {
+        path: Path,
+        fill: Option<Fill>,
+        stroke: Option<Stroke>,
+    },
     Text(Text),
     /// A soft shadow under a box, as a tooltip casts.
-    Shadow { rect: Rect, radius: f64, blur: f64, color: Color },
+    Shadow {
+        rect: Rect,
+        radius: f64,
+        blur: f64,
+        color: Color,
+    },
 }
 
 impl Mark {
@@ -265,19 +320,37 @@ impl Scene {
         self.marks.is_empty()
     }
     pub fn rounded(&mut self, rect: Rect, radius: f64, fill: Option<Fill>, stroke: Option<Stroke>) {
-        self.marks.push(Mark::Rect { rect: rect.normalized(), radius, fill, stroke });
+        self.marks.push(Mark::Rect {
+            rect: rect.normalized(),
+            radius,
+            fill,
+            stroke,
+        });
     }
     pub fn rect(&mut self, rect: Rect, fill: Fill) {
-        self.marks.push(Mark::Rect { rect: rect.normalized(), radius: 0.0, fill: Some(fill), stroke: None });
+        self.marks.push(Mark::Rect {
+            rect: rect.normalized(),
+            radius: 0.0,
+            fill: Some(fill),
+            stroke: None,
+        });
     }
     pub fn stroke_path(&mut self, path: Path, stroke: Stroke) {
         if !path.segs.is_empty() && stroke.width > 0.0 && stroke.color.a > 0.0 {
-            self.marks.push(Mark::Path { path, fill: None, stroke: Some(stroke) });
+            self.marks.push(Mark::Path {
+                path,
+                fill: None,
+                stroke: Some(stroke),
+            });
         }
     }
     pub fn fill_path(&mut self, path: Path, fill: Fill) {
         if !path.segs.is_empty() {
-            self.marks.push(Mark::Path { path, fill: Some(fill), stroke: None });
+            self.marks.push(Mark::Path {
+                path,
+                fill: Some(fill),
+                stroke: None,
+            });
         }
     }
     pub fn line(&mut self, a: Point, b: Point, stroke: Stroke) {
@@ -409,10 +482,22 @@ pub fn clip_polyline(points: &[Point], r: &Rect) -> Vec<Vec<Point>> {
 pub fn clip_polygon(points: &[Point], r: &Rect) -> Vec<Point> {
     let mut out = points.to_vec();
     let edges: [(fn(Point, &Rect) -> bool, fn(Point, Point, &Rect) -> Point); 4] = [
-        (|p, r| p.x >= r.x, |a, b, r| a.lerp(b, (r.x - a.x) / (b.x - a.x))),
-        (|p, r| p.x <= r.right(), |a, b, r| a.lerp(b, (r.right() - a.x) / (b.x - a.x))),
-        (|p, r| p.y >= r.y, |a, b, r| a.lerp(b, (r.y - a.y) / (b.y - a.y))),
-        (|p, r| p.y <= r.bottom(), |a, b, r| a.lerp(b, (r.bottom() - a.y) / (b.y - a.y))),
+        (
+            |p, r| p.x >= r.x,
+            |a, b, r| a.lerp(b, (r.x - a.x) / (b.x - a.x)),
+        ),
+        (
+            |p, r| p.x <= r.right(),
+            |a, b, r| a.lerp(b, (r.right() - a.x) / (b.x - a.x)),
+        ),
+        (
+            |p, r| p.y >= r.y,
+            |a, b, r| a.lerp(b, (r.y - a.y) / (b.y - a.y)),
+        ),
+        (
+            |p, r| p.y <= r.bottom(),
+            |a, b, r| a.lerp(b, (r.bottom() - a.y) / (b.y - a.y)),
+        ),
     ];
     for (inside, cross) in edges {
         let input = std::mem::take(&mut out);
@@ -443,7 +528,15 @@ mod tests {
     #[test]
     fn a_line_leaving_the_grid_is_cut_at_its_edge() {
         let r = Rect::new(0.0, 0.0, 10.0, 10.0);
-        let runs = clip_polyline(&[Point::new(5.0, 5.0), Point::new(15.0, 5.0), Point::new(15.0, 8.0), Point::new(5.0, 8.0)], &r);
+        let runs = clip_polyline(
+            &[
+                Point::new(5.0, 5.0),
+                Point::new(15.0, 5.0),
+                Point::new(15.0, 8.0),
+                Point::new(5.0, 8.0),
+            ],
+            &r,
+        );
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0], vec![Point::new(5.0, 5.0), Point::new(10.0, 5.0)]);
         assert_eq!(runs[1], vec![Point::new(10.0, 8.0), Point::new(5.0, 8.0)]);
@@ -452,7 +545,15 @@ mod tests {
     #[test]
     fn a_polygon_is_cut_to_the_grid() {
         let r = Rect::new(0.0, 0.0, 10.0, 10.0);
-        let p = clip_polygon(&[Point::new(-5.0, 2.0), Point::new(5.0, 2.0), Point::new(5.0, 8.0), Point::new(-5.0, 8.0)], &r);
+        let p = clip_polygon(
+            &[
+                Point::new(-5.0, 2.0),
+                Point::new(5.0, 2.0),
+                Point::new(5.0, 8.0),
+                Point::new(-5.0, 8.0),
+            ],
+            &r,
+        );
         assert!(p.iter().all(|q| q.x >= 0.0));
         assert_eq!(p.len(), 4);
     }

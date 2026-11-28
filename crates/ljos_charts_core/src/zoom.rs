@@ -35,25 +35,54 @@ pub struct SliderInfo {
 impl SliderInfo {
     /// The window's edges in pixels along the slider.
     pub fn edges(&self) -> [f64; 2] {
-        let (a, len) = if self.horizontal { (self.frame.x, self.frame.w) } else { (self.frame.y, self.frame.h) };
-        [a + self.window[0] / 100.0 * len, a + self.window[1] / 100.0 * len]
+        let (a, len) = if self.horizontal {
+            (self.frame.x, self.frame.w)
+        } else {
+            (self.frame.y, self.frame.h)
+        };
+        [
+            a + self.window[0] / 100.0 * len,
+            a + self.window[1] / 100.0 * len,
+        ]
     }
     /// Percent along the slider at pixel `p`.
     pub fn percent_at(&self, p: Point) -> f64 {
-        let (a, len, v) = if self.horizontal { (self.frame.x, self.frame.w, p.x) } else { (self.frame.y, self.frame.h, p.y) };
-        if len <= 0.0 { 0.0 } else { ((v - a) / len * 100.0).clamp(0.0, 100.0) }
+        let (a, len, v) = if self.horizontal {
+            (self.frame.x, self.frame.w, p.x)
+        } else {
+            (self.frame.y, self.frame.h, p.y)
+        };
+        if len <= 0.0 {
+            0.0
+        } else {
+            ((v - a) / len * 100.0).clamp(0.0, 100.0)
+        }
     }
     /// Pixels per percent.
     pub fn px_per_percent(&self) -> f64 {
-        (if self.horizontal { self.frame.w } else { self.frame.h }) / 100.0
+        (if self.horizontal {
+            self.frame.w
+        } else {
+            self.frame.h
+        }) / 100.0
     }
     /// Which part of the slider is at `p`.
     pub fn part_at(&self, p: Point) -> Option<SliderPart> {
         let grab = self.frame.inset(-6.0);
         let move_band = if self.horizontal {
-            Rect::new(self.frame.x, self.frame.bottom(), self.frame.w, MOVE_HANDLE + 2.0)
+            Rect::new(
+                self.frame.x,
+                self.frame.bottom(),
+                self.frame.w,
+                MOVE_HANDLE + 2.0,
+            )
         } else {
-            Rect::new(self.frame.right(), self.frame.y, MOVE_HANDLE + 2.0, self.frame.h)
+            Rect::new(
+                self.frame.right(),
+                self.frame.y,
+                MOVE_HANDLE + 2.0,
+                self.frame.h,
+            )
         };
         if !grab.contains(p) && !move_band.contains(p) {
             return None;
@@ -94,13 +123,22 @@ pub struct Zoom {
     pub min_span: f64,
     pub max_span: f64,
     pub lock: bool,
+    /// `startValue` and `endValue`: the window in the axis's own values (a
+    /// category may be named), which a layout turns into percent.
+    pub start_value: Option<Value>,
+    pub end_value: Option<Value>,
     pub opt: Value,
 }
 
 fn indices(v: Option<&Value>) -> Option<Vec<usize>> {
     match v? {
         Value::Number(n) => Some(vec![n.as_u64()? as usize]),
-        Value::Array(a) => Some(a.iter().filter_map(Value::as_u64).map(|n| n as usize).collect()),
+        Value::Array(a) => Some(
+            a.iter()
+                .filter_map(Value::as_u64)
+                .map(|n| n as usize)
+                .collect(),
+        ),
         _ => None,
     }
 }
@@ -137,16 +175,22 @@ pub fn zooms(option: &Value) -> Vec<Zoom> {
                 min_span: num(z, "minSpan").unwrap_or(0.0),
                 max_span: num(z, "maxSpan").unwrap_or(100.0),
                 lock: crate::option::flag(z, "zoomLock").unwrap_or(false),
+                start_value: z.get("startValue").filter(|v| !v.is_null()).cloned(),
+                end_value: z.get("endValue").filter(|v| !v.is_null()).cloned(),
                 opt: z.clone(),
             }
         })
         .collect()
 }
 
-/// The windows an option sets, per axis.
+/// The windows an option sets in percent, per axis. A window set by value is
+/// left to the layout, which knows the axis's extent.
 pub fn windows(option: &Value) -> BTreeMap<AxisKey, [f64; 2]> {
     let mut out = BTreeMap::new();
     for z in zooms(option) {
+        if z.start_value.is_some() || z.end_value.is_some() {
+            continue;
+        }
         for a in &z.axes {
             out.insert(a.clone(), [z.start.min(z.end), z.start.max(z.end)]);
         }
@@ -181,7 +225,11 @@ pub fn zoom_about(w: [f64; 2], at: f64, scale: f64, min_span: f64, max_span: f64
     let next = span * scale;
     let next = next.clamp(min_span.max(0.0), max_span.min(100.0));
     let k = if span == 0.0 { 1.0 } else { next / span };
-    clamp_window([pivot - (pivot - w[0]) * k, pivot + (w[1] - pivot) * k], min_span, max_span)
+    clamp_window(
+        [pivot - (pivot - w[0]) * k, pivot + (w[1] - pivot) * k],
+        min_span,
+        max_span,
+    )
 }
 
 /// A window moved by `delta` percent without changing its span.
@@ -198,10 +246,23 @@ pub fn sliders(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, active: Option<us
         if !crate::option::flag(&z.opt, "show").unwrap_or(true) {
             continue;
         }
-        let Some(grid) = out.grids.iter().find(|g| g.axes.iter().any(|a| z.axes.contains(&a.key))) else { continue };
-        let Some(axis) = grid.axes.iter().find(|a| z.axes.contains(&a.key)) else { continue };
+        let Some(grid) = out
+            .grids
+            .iter()
+            .find(|g| g.axes.iter().any(|a| z.axes.contains(&a.key)))
+        else {
+            continue;
+        };
+        let Some(axis) = grid.axes.iter().find(|a| z.axes.contains(&a.key)) else {
+            continue;
+        };
         let horizontal = text(&z.opt, "orient").map_or(axis.horizontal, |o| o != "vertical");
-        let window = z.axes.iter().find_map(|a| ctx.zoom.get(a)).copied().unwrap_or([z.start, z.end]);
+        let window = z
+            .axes
+            .iter()
+            .find_map(|a| ctx.zoom.get(a).or_else(|| out.resolved_zoom.get(a)))
+            .copied()
+            .unwrap_or([z.start, z.end]);
         let g = grid.rect;
         let defaults = if horizontal {
             serde_json::json!({"left": g.x, "width": g.w, "top": ch - FILLER_SIZE - EDGE_GAP - MOVE_HANDLE, "height": FILLER_SIZE})
@@ -222,19 +283,41 @@ pub fn sliders(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, active: Option<us
                 d.remove("left");
             }
         }
-        let frame = crate::layout::place(&o, Rect::new(0.0, 0.0, cw, ch), (FILLER_SIZE, FILLER_SIZE));
-        let info = SliderInfo { index: z.index, axes: z.axes.clone(), frame, horizontal, window };
+        let frame =
+            crate::layout::place(&o, Rect::new(0.0, 0.0, cw, ch), (FILLER_SIZE, FILLER_SIZE));
+        let info = SliderInfo {
+            index: z.index,
+            axes: z.axes.clone(),
+            frame,
+            horizontal,
+            window,
+        };
         draw_slider(ctx, scene, &info, grid, axis, active == Some(z.index));
         out.sliders.push(info);
     }
 }
 
-fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, axis: &crate::model::AxisInfo, active: bool) {
+fn draw_slider(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    s: &SliderInfo,
+    _grid: &GridInfo,
+    axis: &crate::model::AxisInfo,
+    active: bool,
+) {
     let t = ctx.theme;
     let f = s.frame;
     let opt = &zooms(ctx.option)[s.index].opt;
     let border = crate::option::color(opt, "borderColor").unwrap_or(t.zoom_border);
-    scene.rounded(f, 3.0, crate::option::color(opt, "backgroundColor").map(Fill::Solid), Some(Stroke { color: border, width: 1.0 }));
+    scene.rounded(
+        f,
+        3.0,
+        crate::option::color(opt, "backgroundColor").map(Fill::Solid),
+        Some(Stroke {
+            color: border,
+            width: 1.0,
+        }),
+    );
     let [a, b] = s.edges();
     // The data shadow: the first series over all its data, then the selected part on top.
     if !axis.shadow.is_empty() && crate::option::flag(opt, "showDataShadow").unwrap_or(true) {
@@ -258,10 +341,19 @@ fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, a
             poly.push(Point::new(inner.x, pts.last().unwrap().y));
             poly.push(Point::new(inner.x, pts[0].y));
         }
-        let selected = if s.horizontal { Rect::new(a, f.y, b - a, f.h) } else { Rect::new(f.x, a, f.w, b - a) };
+        let selected = if s.horizontal {
+            Rect::new(a, f.y, b - a, f.h)
+        } else {
+            Rect::new(f.x, a, f.w, b - a)
+        };
         for (clip, line, area) in [
             (f, t.zoom_shadow_line, t.zoom_shadow_area),
-            (selected, t.zoom_handle, t.zoom_shadow_area.with_alpha(0.3 * t.zoom_shadow_area.a / 0.2)),
+            (
+                selected,
+                t.zoom_handle,
+                t.zoom_shadow_area
+                    .with_alpha(0.3 * t.zoom_shadow_area.a / 0.2),
+            ),
         ] {
             let p = crate::scene::clip_polygon(&poly, &clip);
             if p.len() > 2 {
@@ -270,12 +362,22 @@ fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, a
                 scene.fill_path(path, Fill::Solid(area));
             }
             for piece in crate::scene::clip_polyline(&pts, &clip) {
-                scene.stroke_path(Path::polyline(&piece), Stroke { color: line, width: 0.5 });
+                scene.stroke_path(
+                    Path::polyline(&piece),
+                    Stroke {
+                        color: line,
+                        width: 0.5,
+                    },
+                );
             }
         }
     }
     let fill = crate::option::color(opt, "fillerColor").unwrap_or(t.zoom_fill);
-    let filler = if s.horizontal { Rect::new(a, f.y, b - a, f.h) } else { Rect::new(f.x, a, f.w, b - a) };
+    let filler = if s.horizontal {
+        Rect::new(a, f.y, b - a, f.h)
+    } else {
+        Rect::new(f.x, a, f.w, b - a)
+    };
     scene.rect(filler, Fill::Solid(fill));
     // The move handle, under (or beside) the frame.
     if crate::option::flag(opt, "moveHandleSize").is_none() {
@@ -284,11 +386,15 @@ fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, a
         } else {
             Rect::new(f.right(), a, MOVE_HANDLE, b - a)
         };
-        scene.rect(mh, Fill::Solid(t.zoom_handle.with_alpha(if active { 0.8 } else { 0.5 })));
+        scene.rect(
+            mh,
+            Fill::Solid(t.zoom_handle.with_alpha(if active { 0.8 } else { 0.5 })),
+        );
     }
     // The handles: a thin bar the frame's length, and a pill to grab.
     let handle_color = crate::option::color(opt, "handleStyle.color").unwrap_or(t.surface);
-    let handle_border = crate::option::color(opt, "handleStyle.borderColor").unwrap_or(t.zoom_handle);
+    let handle_border =
+        crate::option::color(opt, "handleStyle.borderColor").unwrap_or(t.zoom_handle);
     for e in [a, b] {
         let (bar, pill) = if s.horizontal {
             (
@@ -302,7 +408,15 @@ fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, a
             )
         };
         scene.rect(bar, Fill::Solid(handle_border));
-        scene.rounded(pill, 2.0, Some(Fill::Solid(handle_color)), Some(Stroke { color: handle_border, width: 1.0 }));
+        scene.rounded(
+            pill,
+            2.0,
+            Some(Fill::Solid(handle_color)),
+            Some(Stroke {
+                color: handle_border,
+                width: 1.0,
+            }),
+        );
     }
     // Labels at the handles, while the slider is in use.
     if active && crate::option::flag(opt, "showDetail").unwrap_or(true) {
@@ -312,17 +426,42 @@ fn draw_slider(ctx: &Ctx, scene: &mut Scene, s: &SliderInfo, _grid: &GridInfo, a
         let color = crate::option::color(opt, "textStyle.color").unwrap_or(t.text_tertiary);
         let label = |pc: f64| {
             let x = v(pc);
-            let x = if axis.categories.is_empty() { x } else { x.round() };
+            let x = if axis.categories.is_empty() {
+                x
+            } else {
+                x.round()
+            };
             axis.label(x)
         };
         for (i, e) in [a, b].into_iter().enumerate() {
             let txt = label(s.window[i]);
             let (at_pt, align, baseline) = if s.horizontal {
-                (Point::new(e + if i == 0 { -8.0 } else { 8.0 }, f.y + f.h / 2.0), if i == 0 { Align::Right } else { Align::Left }, Baseline::Middle)
+                (
+                    Point::new(e + if i == 0 { -8.0 } else { 8.0 }, f.y + f.h / 2.0),
+                    if i == 0 { Align::Right } else { Align::Left },
+                    Baseline::Middle,
+                )
             } else {
-                (Point::new(f.x + f.w / 2.0, e + if i == 0 { -8.0 } else { 8.0 }), Align::Center, if i == 0 { Baseline::Bottom } else { Baseline::Top })
+                (
+                    Point::new(f.x + f.w / 2.0, e + if i == 0 { -8.0 } else { 8.0 }),
+                    Align::Center,
+                    if i == 0 {
+                        Baseline::Bottom
+                    } else {
+                        Baseline::Top
+                    },
+                )
             };
-            scene.text(Text { at: at_pt, text: txt, size, color, align, baseline, bold: false, rotate: 0.0 });
+            scene.text(Text {
+                at: at_pt,
+                text: txt,
+                size,
+                color,
+                align,
+                baseline,
+                bold: false,
+                rotate: 0.0,
+            });
         }
     }
 }
@@ -348,9 +487,14 @@ mod tests {
 
     #[test]
     fn a_zoom_controls_the_first_x_axis_by_default() {
-        let z = zooms(&json!({"dataZoom": [{"type": "inside", "start": 20, "end": 60}, {"type": "slider", "yAxisIndex": [0, 1]}]}));
+        let z = zooms(
+            &json!({"dataZoom": [{"type": "inside", "start": 20, "end": 60}, {"type": "slider", "yAxisIndex": [0, 1]}]}),
+        );
         assert_eq!(z[0].axes, vec!["x0"]);
         assert_eq!(z[1].axes, vec!["y0", "y1"]);
-        assert_eq!(windows(&json!({"dataZoom": {"start": 20, "end": 60}}))["x0"], [20.0, 60.0]);
+        assert_eq!(
+            windows(&json!({"dataZoom": {"start": 20, "end": 60}}))["x0"],
+            [20.0, 60.0]
+        );
     }
 }

@@ -6,7 +6,7 @@
 //! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
-use crate::model::{Anim, AxisKey, Ctx, Hit, Layout, Snapshot, ease_cubic_in_out};
+use crate::model::{Anim, AxisKey, Ctx, Hit, HitShape, Layout, Snapshot};
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
@@ -32,9 +32,17 @@ enum Drag {
     None,
     /// Pressed but not moved far: a click if released here.
     Press(Point),
-    Slider { index: usize, part: SliderPart, from: Point, window: [f64; 2] },
+    Slider {
+        index: usize,
+        part: SliderPart,
+        from: Point,
+        window: [f64; 2],
+    },
     /// Panning inside a grid.
-    Inside { index: usize, last: Point },
+    Inside {
+        index: usize,
+        last: Point,
+    },
 }
 
 pub struct Chart {
@@ -92,6 +100,15 @@ impl Chart {
             merge(&mut self.option, next);
         }
         if next.get("dataZoom").is_some() {
+            // A window given by value again is found again by the next layout.
+            for z in zooms(&self.option)
+                .into_iter()
+                .filter(|z| z.start_value.is_some() || z.end_value.is_some())
+            {
+                for a in &z.axes {
+                    self.zoom.remove(a);
+                }
+            }
             self.zoom.extend(crate::zoom::windows(&self.option));
         }
         for lg in list(next, "legend") {
@@ -150,15 +167,26 @@ impl Chart {
             old.marks.extend(new.marks);
             (old, layout, record)
         } else {
-            let tween = if self.prev.is_some() { ease_cubic_in_out(morph) } else { 1.0 };
+            // `morph` comes eased by the app's animation, which picks the curve.
+            let tween = if self.prev.is_some() { morph } else { 1.0 };
             self.draw(size, measure, &theme, anim, tween)
         };
+        for (k, w) in &layout.resolved_zoom {
+            self.zoom.entry(k.clone()).or_insert(*w);
+        }
         self.layout = layout;
         self.shown = record;
         scene
     }
 
-    fn draw(&self, size: (f64, f64), measure: &dyn Measure, theme: &Theme, anim: Anim, tween: f64) -> (Scene, Layout, Snapshot) {
+    fn draw(
+        &self,
+        size: (f64, f64),
+        measure: &dyn Measure,
+        theme: &Theme,
+        anim: Anim,
+        tween: f64,
+    ) -> (Scene, Layout, Snapshot) {
         let ctx = Ctx {
             option: &self.option,
             theme,
@@ -189,7 +217,7 @@ impl Chart {
             && !matches!(self.drag, Drag::Slider { .. } | Drag::Inside { .. })
         {
             let hit = hit_at(&layout, p);
-            crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
+            layout.tooltip = crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
         }
         let record = ctx.record.into_inner();
         (scene, layout, record)
@@ -204,10 +232,27 @@ impl Chart {
         let mut r = Response::default();
         match self.drag.clone() {
             Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) > 4.0 => self.drag = Drag::None,
-            Drag::Slider { index, part, from, window } => {
-                let Some(s) = self.layout.sliders.iter().find(|s| s.index == index).cloned() else { return r };
+            Drag::Slider {
+                index,
+                part,
+                from,
+                window,
+            } => {
+                let Some(s) = self
+                    .layout
+                    .sliders
+                    .iter()
+                    .find(|s| s.index == index)
+                    .cloned()
+                else {
+                    return r;
+                };
                 let z = &zooms(&self.option)[index];
-                let d = if s.horizontal { p.x - from.x } else { p.y - from.y } / s.px_per_percent().max(1e-9);
+                let d = if s.horizontal {
+                    p.x - from.x
+                } else {
+                    p.y - from.y
+                } / s.px_per_percent().max(1e-9);
                 let next = match part {
                     SliderPart::Handle(i) => {
                         let mut w = window;
@@ -216,7 +261,11 @@ impl Chart {
                             w.swap(0, 1);
                         }
                         let span = (w[1] - w[0]).clamp(z.min_span, z.max_span);
-                        if i == 0 { [w[1] - span, w[1]] } else { [w[0], w[0] + span] }
+                        if i == 0 {
+                            [w[1] - span, w[1]]
+                        } else {
+                            [w[0], w[0] + span]
+                        }
                     }
                     SliderPart::Filler => pan(window, d),
                     SliderPart::Track => {
@@ -226,7 +275,11 @@ impl Chart {
                     }
                 };
                 self.set_window(index, next, &mut r);
-                r.cursor = Some(if part == SliderPart::Filler { "grabbing" } else { "ew-resize" });
+                r.cursor = Some(if part == SliderPart::Filler {
+                    "grabbing"
+                } else {
+                    "ew-resize"
+                });
                 return r;
             }
             Drag::Inside { index, last } => {
@@ -238,7 +291,11 @@ impl Chart {
                     for key in axes {
                         let w = self.zoom.get(&key).copied().unwrap_or([0.0, 100.0]);
                         let span = w[1] - w[0];
-                        let delta = if key.starts_with('x') { -(p.x - last.x) / rect.w.max(1.0) * span } else { (p.y - last.y) / rect.h.max(1.0) * span };
+                        let delta = if key.starts_with('x') {
+                            -(p.x - last.x) / rect.w.max(1.0) * span
+                        } else {
+                            (p.y - last.y) / rect.h.max(1.0) * span
+                        };
                         let next = pan(w, delta);
                         if next != w {
                             self.zoom.insert(key, next);
@@ -259,8 +316,18 @@ impl Chart {
         }
         self.pointer = Some(p);
         let hover = self.hit(p).map(|h| (h.series, h.index));
-        let slider = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()).map(|s| s.index);
-        r.repaint = hover != self.hover || slider != self.active_slider || list(&self.option, "tooltip").first().is_some();
+        let slider = self
+            .layout
+            .sliders
+            .iter()
+            .find(|s| s.part_at(p).is_some())
+            .map(|s| s.index);
+        r.repaint = hover != self.hover
+            || slider != self.active_slider
+            || list(&self.option, "tooltip").first().is_some();
+        if hover != self.hover {
+            self.hover_events(hover, &mut r);
+        }
         self.hover = hover;
         self.active_slider = slider;
         r.cursor = if let Some(s) = self.layout.sliders.iter().find_map(|s| s.part_at(p)) {
@@ -278,23 +345,186 @@ impl Chart {
     }
 
     pub fn leave(&mut self) -> Response {
-        let repaint = self.pointer.is_some() || self.hover.is_some() || self.active_slider.is_some();
+        let repaint =
+            self.pointer.is_some() || self.hover.is_some() || self.active_slider.is_some();
+        let mut r = Response {
+            repaint,
+            ..Default::default()
+        };
+        self.hover_events(None, &mut r);
         self.pointer = None;
         self.hover = None;
         if !matches!(self.drag, Drag::Slider { .. }) {
             self.active_slider = None;
         }
-        Response { repaint, ..Default::default() }
+        self.layout.tooltip = None;
+        r
+    }
+
+    /// ECharts' `mouseout` for the item the pointer leaves and `mouseover`
+    /// for the one it enters.
+    fn hover_events(&self, next: Option<(usize, usize)>, r: &mut Response) {
+        let event = |kind: &str, (series, index): (usize, usize)| {
+            let h = self
+                .layout
+                .hits
+                .iter()
+                .find(|h| h.series == series && h.index == index)?;
+            Some(json!({
+                "type": kind, "componentType": "series", "seriesIndex": series,
+                "seriesName": h.series_name, "dataIndex": index, "name": h.name, "value": h.raw,
+            }))
+        };
+        if let Some(e) = self
+            .hover
+            .filter(|&h| Some(h) != next)
+            .and_then(|h| event("mouseout", h))
+        {
+            r.events.push(e);
+        }
+        if let Some(e) = next
+            .filter(|&h| Some(h) != self.hover)
+            .and_then(|h| event("mouseover", h))
+        {
+            r.events.push(e);
+        }
+    }
+
+    /// Where a part of the chart was last drawn, in the item: a point a
+    /// pointer put there is on it. What ECharts' `convertToPixel` answers
+    /// for an item, extended to the parts a person reaches for. `part` is
+    /// `item:<series>:<data>`, `legend:<name>`, `grid:<index>` (its
+    /// middle), or `slider:<index>:start|end|filler`.
+    pub fn point_of(&self, part: &str) -> Option<Point> {
+        let mut it = part.splitn(3, ':');
+        let kind = it.next()?;
+        let a = it.next()?;
+        let b = it.next();
+        let mid = |r: &Rect| Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+        match kind {
+            "item" => {
+                let (series, index) = (a.parse::<usize>().ok()?, b?.parse::<usize>().ok()?);
+                let h = self
+                    .layout
+                    .hits
+                    .iter()
+                    .find(|h| h.series == series && h.index == index)?;
+                Some(match &h.shape {
+                    HitShape::Rect(r) => mid(r),
+                    HitShape::Circle(c, _) => *c,
+                    HitShape::Sector { c, r0, r1, a0, a1 } => {
+                        let (r, a) = ((r0 + r1) / 2.0, (a0 + a1) / 2.0);
+                        Point::new(c.x + r * a.cos(), c.y + r * a.sin())
+                    }
+                })
+            }
+            "legend" => self
+                .layout
+                .legend
+                .iter()
+                .find(|(_, n)| n == a)
+                .map(|(r, _)| mid(r)),
+            "grid" => self
+                .layout
+                .grids
+                .get(a.parse::<usize>().ok()?)
+                .map(|g| mid(&g.rect)),
+            "slider" => {
+                let s = self
+                    .layout
+                    .sliders
+                    .iter()
+                    .find(|s| s.index == a.parse::<usize>().unwrap_or(usize::MAX))?;
+                let [e0, e1] = s.edges();
+                let along = match b? {
+                    "start" => e0,
+                    "end" => e1,
+                    "filler" => (e0 + e1) / 2.0,
+                    _ => return None,
+                };
+                Some(if s.horizontal {
+                    Point::new(along, s.frame.y + s.frame.h / 2.0)
+                } else {
+                    Point::new(s.frame.x + s.frame.w / 2.0, along)
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// What the chart shows, as last drawn, for whoever observes it (a
+    /// test, an inspector, an agent): its grids, axes and their ticks, the
+    /// legend and what it has switched off, the sliders' windows, and each
+    /// item with its value and colour.
+    pub fn describe(&self) -> Value {
+        let rect = |r: &Rect| json!({"x": r.x, "y": r.y, "width": r.w, "height": r.h});
+        // Rounded to a tenth of a pixel or a degree, so that a scenario can name it.
+        let tenth = |v: f64| (v * 10.0).round() / 10.0;
+        let shape = |s: &HitShape| match s {
+            HitShape::Rect(r) => {
+                json!({"x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h)})
+            }
+            HitShape::Circle(c, r) => json!({"cx": tenth(c.x), "cy": tenth(c.y), "r": tenth(*r)}),
+            HitShape::Sector { c, r0, r1, a0, a1 } => json!({
+                "cx": tenth(c.x), "cy": tenth(c.y), "r0": tenth(*r0), "r1": tenth(*r1),
+                "startAngle": tenth(a0.to_degrees()), "endAngle": tenth(a1.to_degrees()),
+            }),
+        };
+        let theme = self.theme();
+        let axes: Vec<Value> = self
+            .layout
+            .grids
+            .iter()
+            .flat_map(|g| g.axes.iter())
+            .map(|a| {
+                let ticks: Vec<Value> = match &a.scale {
+                    crate::scale::Scale::Value(s) => s.ticks().into_iter().map(|t| json!(t)).collect(),
+                    // The categories the window shows.
+                    crate::scale::Scale::Category { count, .. } => {
+                        a.categories.iter().skip(a.offset.max(0.0) as usize).take(*count).map(|c| json!(c)).collect()
+                    }
+                };
+                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks})
+            })
+            .collect();
+        json!({
+            "dark": theme.dark,
+            "background": theme.background.css(),
+            "text": theme.text_primary.css(),
+            "palette": theme.palette.iter().map(|c| c.css()).collect::<Vec<_>>(),
+            "grids": self.layout.grids.iter().map(|g| rect(&g.rect)).collect::<Vec<_>>(),
+            "axes": axes,
+            "legend": self.layout.legend.iter().map(|(_, n)| json!({"name": n, "selected": !self.hidden.contains(n)})).collect::<Vec<_>>(),
+            "sliders": self.layout.sliders.iter().map(|s| json!({"dataZoomIndex": s.index, "start": s.window[0], "end": s.window[1]})).collect::<Vec<_>>(),
+            "items": self.layout.hits.iter().map(|h| json!({
+                "seriesIndex": h.series, "seriesName": h.series_name, "dataIndex": h.index,
+                "name": h.name, "value": h.raw, "color": h.color.css(),
+                "shape": shape(&h.shape),
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// What the tooltip shows now, as lines of text; empty when none shows.
+    pub fn tooltip_text(&self) -> &str {
+        self.layout.tooltip.as_deref().unwrap_or("")
     }
 
     pub fn press(&mut self, p: Point) -> Response {
         let mut r = Response::default();
-        if let Some(name) = self.layout.legend.iter().find(|(rect, _)| rect.contains(p)).map(|(_, n)| n.clone()) {
+        if let Some(name) = self
+            .layout
+            .legend
+            .iter()
+            .find(|(rect, _)| rect.contains(p))
+            .map(|(_, n)| n.clone())
+        {
             if !self.hidden.remove(&name) {
                 self.hidden.insert(name.clone());
             }
             self.prev = Some(self.shown.clone());
-            let selected: serde_json::Map<String, Value> = self.layout.legend
+            let selected: serde_json::Map<String, Value> = self
+                .layout
+                .legend
                 .iter()
                 .map(|(_, n)| n.clone())
                 .map(|n| {
@@ -302,14 +532,20 @@ impl Chart {
                     (n, json!(on))
                 })
                 .collect();
-            r.events.push(json!({"type": "legendselectchanged", "name": name, "selected": selected}));
+            r.events
+                .push(json!({"type": "legendselectchanged", "name": name, "selected": selected}));
             r.repaint = true;
             r.animate = true;
             return r;
         }
         if let Some(s) = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()) {
             let part = s.part_at(p).unwrap();
-            self.drag = Drag::Slider { index: s.index, part, from: p, window: s.window };
+            self.drag = Drag::Slider {
+                index: s.index,
+                part,
+                from: p,
+                window: s.window,
+            };
             self.active_slider = Some(s.index);
             r.repaint = true;
             return r;
@@ -342,32 +578,55 @@ impl Chart {
                 }
             }
             Drag::Slider { .. } => {
-                self.active_slider = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()).map(|s| s.index);
+                self.active_slider = self
+                    .layout
+                    .sliders
+                    .iter()
+                    .find(|s| s.part_at(p).is_some())
+                    .map(|s| s.index);
                 r.repaint = true;
             }
             _ => {}
         }
+        // The pointer is still where it was: it shows what it is over now,
+        // not the cursor of the drag that ended.
+        let over = self.pointer_move(p);
+        r.cursor = over.cursor;
+        r.repaint |= over.repaint;
+        r.events.extend(over.events);
         r
     }
 
     /// The wheel, in notches (positive away from the person: zoom in).
     pub fn wheel(&mut self, p: Point, notches: f64) -> Response {
         let mut r = Response::default();
-        let Some(index) = self.inside_zoom_at(p) else { return r };
+        let Some(index) = self.inside_zoom_at(p) else {
+            return r;
+        };
         let z = zooms(&self.option)[index].clone();
         if z.lock || crate::option::flag(&z.opt, "zoomOnMouseWheel") == Some(false) {
             return r;
         }
-        let Some(g) = self.layout.grids.iter().find(|g| g.rect.contains(p)) else { return r };
+        let Some(g) = self.layout.grids.iter().find(|g| g.rect.contains(p)) else {
+            return r;
+        };
         let rect = g.rect;
         let scale = 1.25f64.powf(-notches);
         for key in &z.axes {
             let w = self.zoom.get(key).copied().unwrap_or([z.start, z.end]);
-            let at = if key.starts_with('x') { (p.x - rect.x) / rect.w.max(1.0) } else { (rect.bottom() - p.y) / rect.h.max(1.0) };
-            self.zoom.insert(key.clone(), zoom_about(w, at, scale, z.min_span, z.max_span));
+            let at = if key.starts_with('x') {
+                (p.x - rect.x) / rect.w.max(1.0)
+            } else {
+                (rect.bottom() - p.y) / rect.h.max(1.0)
+            };
+            self.zoom.insert(
+                key.clone(),
+                zoom_about(w, at, scale, z.min_span, z.max_span),
+            );
         }
         let w = self.window_of(index);
-        r.events.push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
+        r.events
+            .push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
         r.repaint = true;
         r
     }
@@ -375,8 +634,14 @@ impl Chart {
     /// `dispatchAction({type: 'dataZoom'})`: a window set from outside.
     pub fn zoom_to(&mut self, index: usize, start: f64, end: f64) -> Response {
         let mut r = Response::default();
-        let Some(z) = zooms(&self.option).get(index).cloned() else { return r };
-        self.set_window(index, clamp_window([start, end], z.min_span, z.max_span), &mut r);
+        let Some(z) = zooms(&self.option).get(index).cloned() else {
+            return r;
+        };
+        self.set_window(
+            index,
+            clamp_window([start, end], z.min_span, z.max_span),
+            &mut r,
+        );
         r
     }
 
@@ -386,12 +651,20 @@ impl Chart {
             self.hidden.insert(name.to_owned());
         }
         self.prev = Some(self.shown.clone());
-        Response { repaint: true, animate: true, ..Default::default() }
+        Response {
+            repaint: true,
+            animate: true,
+            ..Default::default()
+        }
     }
 
     fn window_of(&self, index: usize) -> [f64; 2] {
         let z = &zooms(&self.option)[index];
-        z.axes.iter().find_map(|a| self.zoom.get(a)).copied().unwrap_or([z.start, z.end])
+        z.axes
+            .iter()
+            .find_map(|a| self.zoom.get(a))
+            .copied()
+            .unwrap_or([z.start, z.end])
     }
 
     fn set_window(&mut self, index: usize, w: [f64; 2], r: &mut Response) {
@@ -402,7 +675,8 @@ impl Chart {
         for a in &z.axes {
             self.zoom.insert(a.clone(), w);
         }
-        r.events.push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
+        r.events
+            .push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
         r.repaint = true;
     }
 
@@ -410,7 +684,11 @@ impl Chart {
         let g = self.layout.grids.iter().find(|g| g.rect.contains(p))?;
         zooms(&self.option)
             .into_iter()
-            .find(|z| z.inside && crate::option::flag(&z.opt, "disabled") != Some(true) && g.axes.iter().any(|a| z.axes.contains(&a.key)))
+            .find(|z| {
+                z.inside
+                    && crate::option::flag(&z.opt, "disabled") != Some(true)
+                    && g.axes.iter().any(|a| z.axes.contains(&a.key))
+            })
             .map(|z| z.index)
     }
 }
@@ -445,8 +723,20 @@ mod tests {
         let s = c.build((600.0, 400.0), &Estimate, Anim::default());
         let bars = c.layout().hits.iter().filter(|h| h.series == 0).count();
         assert_eq!(bars, 3);
-        let labels: Vec<&str> = s.marks.iter().filter_map(|m| if let Mark::Text(t) = m { Some(t.text.as_str()) } else { None }).collect();
-        for l in ["Mon", "Tue", "Wed", "0", "10", "20", "30", "40", "Sales", "Cost"] {
+        let labels: Vec<&str> = s
+            .marks
+            .iter()
+            .filter_map(|m| {
+                if let Mark::Text(t) = m {
+                    Some(t.text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for l in [
+            "Mon", "Tue", "Wed", "0", "10", "20", "30", "40", "Sales", "Cost",
+        ] {
             assert!(labels.contains(&l), "{l} missing from {labels:?}");
         }
     }
@@ -474,8 +764,21 @@ mod tests {
         c.pointer_move(Point::new(g.x + g.w / 6.0, g.y + g.h / 2.0));
         let s = c.build((600.0, 400.0), &Estimate, Anim::default());
         assert!(count(&s, |m| matches!(m, Mark::Shadow { .. })) == 1);
-        let texts: Vec<&str> = s.marks.iter().filter_map(|m| if let Mark::Text(t) = m { Some(t.text.as_str()) } else { None }).collect();
-        assert!(texts.iter().filter(|t| **t == "Mon").count() >= 2, "{texts:?}");
+        let texts: Vec<&str> = s
+            .marks
+            .iter()
+            .filter_map(|m| {
+                if let Mark::Text(t) = m {
+                    Some(t.text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert!(
+            texts.iter().filter(|t| **t == "Mon").count() >= 2,
+            "{texts:?}"
+        );
         assert!(texts.contains(&"5") && texts.contains(&"3"));
     }
 
@@ -502,11 +805,30 @@ mod tests {
         c.set_option(&bars(), true);
         c.build((600.0, 400.0), &Estimate, Anim::default());
         c.set_option(&json!({"series": [{"data": [30, 2, 6]}]}), false);
-        let s = c.build((600.0, 400.0), &Estimate, Anim { reveal: 1.0, morph: 0.5, reduced: true });
+        let s = c.build(
+            (600.0, 400.0),
+            &Estimate,
+            Anim {
+                reveal: 1.0,
+                morph: 0.5,
+                reduced: true,
+            },
+        );
         // Both the old bars and the new ones are drawn, each half seen.
-        let halves = count(&s, |m| matches!(m, Mark::Rect { fill: Some(Fill::Solid(c)), .. } if (c.a - 0.5).abs() < 0.01));
+        let halves = count(
+            &s,
+            |m| matches!(m, Mark::Rect { fill: Some(Fill::Solid(c)), .. } if (c.a - 0.5).abs() < 0.01),
+        );
         assert!(halves >= 6, "{halves}");
-        let moving = c.build((600.0, 400.0), &Estimate, Anim { reveal: 1.0, morph: 0.5, reduced: false });
+        let moving = c.build(
+            (600.0, 400.0),
+            &Estimate,
+            Anim {
+                reveal: 1.0,
+                morph: 0.5,
+                reduced: false,
+            },
+        );
         let _ = moving;
     }
 }

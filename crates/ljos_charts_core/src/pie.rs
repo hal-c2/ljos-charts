@@ -35,7 +35,12 @@ pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
             let color = style
                 .and_then(|s| crate::option::color(s, "color"))
                 .unwrap_or_else(|| ctx.theme.series_color(i));
-            Slice { name, value, color, item: d.item }
+            Slice {
+                name,
+                value,
+                color,
+                item: d.item,
+            }
         })
         .collect()
 }
@@ -60,7 +65,16 @@ struct Laid {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, opt: &Value, nth: usize, series_name: &str) {
+fn pie(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    area: Rect,
+    si: usize,
+    opt: &Value,
+    nth: usize,
+    series_name: &str,
+) {
     let items = slices(ctx, opt, nth);
     let (w, h) = (area.w, area.h);
     let center = match opt.get("center") {
@@ -77,7 +91,9 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
             parse_percent(&r[0], half).unwrap_or(0.0),
             parse_percent(&r[1], half).unwrap_or(half * 0.5),
         ),
-        Some(v @ (Value::Number(_) | Value::String(_))) => (0.0, parse_percent(v, half).unwrap_or(half * 0.5)),
+        Some(v @ (Value::Number(_) | Value::String(_))) => {
+            (0.0, parse_percent(v, half).unwrap_or(half * 0.5))
+        }
         _ => (0.0, half * 0.5),
     };
     if r0 > r1 {
@@ -100,7 +116,11 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
         .iter()
         .enumerate()
         .map(|(k, s)| {
-            let v = if ctx.hidden.contains(&s.name) || !s.value.is_finite() { 0.0 } else { s.value.max(0.0) };
+            let v = if ctx.hidden.contains(&s.name) || !s.value.is_finite() {
+                0.0
+            } else {
+                s.value.max(0.0)
+            };
             ctx.tween_value(si, k, 0, v)
         })
         .collect();
@@ -116,7 +136,11 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
         .iter()
         .map(|v| {
             if sum == 0.0 {
-                if *v == 0.0 && sum == 0.0 { available / items.len().max(1) as f64 } else { 0.0 }
+                if *v == 0.0 && sum == 0.0 {
+                    available / items.len().max(1) as f64
+                } else {
+                    0.0
+                }
             } else if rose == Some("area") {
                 if *v > 0.0 { available / shown } else { 0.0 }
             } else {
@@ -125,7 +149,11 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
         })
         .collect();
     if min_angle > 0.0 {
-        let small: f64 = angles.iter().filter(|a| **a > 0.0 && **a < min_angle).map(|a| min_angle - a).sum();
+        let small: f64 = angles
+            .iter()
+            .filter(|a| **a > 0.0 && **a < min_angle)
+            .map(|a| min_angle - a)
+            .sum();
         let big: f64 = angles.iter().filter(|a| **a >= min_angle).sum();
         if big > 0.0 && small < big {
             for a in &mut angles {
@@ -150,10 +178,17 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
             Some(_) if max > 0.0 => r0 + (r1 - r0) * (values[k] / max),
             _ => r1,
         };
-        laid.push(Laid { k, a0: a0.min(a1), a1: a0.max(a1), r0, r1: rr });
+        laid.push(Laid {
+            k,
+            a0: a0.min(a1),
+            a1: a0.max(a1),
+            r0,
+            r1: rr,
+        });
     }
 
-    let border_w = num(opt, "itemStyle.borderWidth").unwrap_or(if r0 > 0.0 || pad > 0.0 { 0.0 } else { 1.0 });
+    let border_w =
+        num(opt, "itemStyle.borderWidth").unwrap_or(if r0 > 0.0 || pad > 0.0 { 0.0 } else { 1.0 });
     let border_c = crate::option::color(opt, "itemStyle.borderColor").unwrap_or(ctx.theme.surface);
     let radius_corner = num(opt, "itemStyle.borderRadius").unwrap_or(0.0);
     let scale_size = num(opt, "emphasis.scaleSize").unwrap_or(5.0);
@@ -165,26 +200,59 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
     for l in &laid {
         let s = &items[l.k];
         let hovered = ctx.hover == Some((si, l.k));
-        let selected = s.item.as_ref().and_then(|i| i.get("selected")).and_then(Value::as_bool).unwrap_or(false);
+        let selected = s
+            .item
+            .as_ref()
+            .and_then(|i| i.get("selected"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let mid = (l.a0 + l.a1) / 2.0;
-        let shift = if selected { num(opt, "selectedOffset").unwrap_or(10.0) } else { 0.0 };
+        let shift = if selected {
+            num(opt, "selectedOffset").unwrap_or(10.0)
+        } else {
+            0.0
+        };
         let cc = Point::new(c.x + shift * mid.cos(), c.y + shift * mid.sin());
         let r1 = if hovered { l.r1 + scale_size } else { l.r1 };
         let mut path = sector(cc, l.r0, r1, l.a0, l.a1, radius_corner);
         path.close();
         let style = s.item.as_ref().and_then(|v| v.get("itemStyle"));
-        let fill = fill_of(style.and_then(|st| st.get("color")), Rect::new(cc.x - r1, cc.y - r1, r1 * 2.0, r1 * 2.0), s.color);
-        let opacity = style.and_then(|st| num(st, "opacity")).or(num(opt, "itemStyle.opacity")).unwrap_or(1.0) as f32;
-        let stroke = (border_w > 0.0 && l.a1 - l.a0 < TAU - 1e-6).then_some(Stroke { color: border_c, width: border_w });
-        scene.marks.push(crate::scene::Mark::Path { path, fill: Some(fill.faded(opacity)), stroke });
+        let fill = fill_of(
+            style.and_then(|st| st.get("color")),
+            Rect::new(cc.x - r1, cc.y - r1, r1 * 2.0, r1 * 2.0),
+            s.color,
+        );
+        let opacity = style
+            .and_then(|st| num(st, "opacity"))
+            .or(num(opt, "itemStyle.opacity"))
+            .unwrap_or(1.0) as f32;
+        let stroke = (border_w > 0.0 && l.a1 - l.a0 < TAU - 1e-6).then_some(Stroke {
+            color: border_c,
+            width: border_w,
+        });
+        scene.marks.push(crate::scene::Mark::Path {
+            path,
+            fill: Some(fill.faded(opacity)),
+            stroke,
+        });
         let total: f64 = values.iter().sum();
-        let pct = if total > 0.0 { round(values[l.k] / total * 100.0, 2) } else { 0.0 };
+        let pct = if total > 0.0 {
+            round(values[l.k] / total * 100.0, 2)
+        } else {
+            0.0
+        };
         let value_text = add_commas(round(s.value, 10));
         let pct_text = crate::number::js_number(pct);
         out.hits.push(Hit {
             series: si,
             index: l.k,
-            shape: HitShape::Sector { c: cc, r0: l.r0, r1, a0: l.a0, a1: l.a1 },
+            shape: HitShape::Sector {
+                c: cc,
+                r0: l.r0,
+                r1,
+                a0: l.a0,
+                a1: l.a1,
+            },
             series_name: series_name.to_owned(),
             name: s.name.clone(),
             value: value_text.clone(),
@@ -193,7 +261,15 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
             raw: serde_json::json!(s.value),
         });
         if label_show && grow >= 1.0 {
-            let label = template(fmt, &Fields { series: series_name, name: &s.name, value: &value_text, percent: &pct_text });
+            let label = template(
+                fmt,
+                &Fields {
+                    series: series_name,
+                    name: &s.name,
+                    value: &value_text,
+                    percent: &pct_text,
+                },
+            );
             labels.push((l.k, cc, mid, label));
         }
     }
@@ -209,9 +285,21 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
                 (c, color.unwrap_or(ctx.theme.text_primary))
             } else {
                 let r = (l.r0 + l.r1) / 2.0;
-                (Point::new(cc.x + r * mid.cos(), cc.y + r * mid.sin()), color.unwrap_or(ctx.theme.text_on(items[k].color)))
+                (
+                    Point::new(cc.x + r * mid.cos(), cc.y + r * mid.sin()),
+                    color.unwrap_or(ctx.theme.text_on(items[k].color)),
+                )
             };
-            scene.text(Text { at: at_pt, text: label, size, color: text_color, align: Align::Center, baseline: Baseline::Middle, bold: false, rotate: 0.0 });
+            scene.text(Text {
+                at: at_pt,
+                text: label,
+                size,
+                color: text_color,
+                align: Align::Center,
+                baseline: Baseline::Middle,
+                bold: false,
+                rotate: 0.0,
+            });
         }
         return;
     }
@@ -235,7 +323,14 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
             let (cos, sin) = (mid.cos(), mid.sin());
             let edge = Point::new(cc.x + l.r1 * cos, cc.y + l.r1 * sin);
             let bend = Point::new(cc.x + (l.r1 + len1) * cos, cc.y + (l.r1 + len1) * sin);
-            Outer { right: cos >= 0.0, y: bend.y, edge, bend, label, color: items[k].color }
+            Outer {
+                right: cos >= 0.0,
+                y: bend.y,
+                edge,
+                bend,
+                label,
+                color: items[k].color,
+            }
         })
         .collect();
     // avoidLabelOverlap: push labels apart on each side, then pull back into view.
@@ -267,14 +362,28 @@ fn pie(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, si: usize, op
     }
     for o in outer {
         let bend = Point::new(o.bend.x, o.y);
-        let end = Point::new(if o.right { bend.x + len2 } else { bend.x - len2 }, o.y);
+        let end = Point::new(
+            if o.right {
+                bend.x + len2
+            } else {
+                bend.x - len2
+            },
+            o.y,
+        );
         if line_show {
-            let line_color = crate::option::color(opt, "labelLine.lineStyle.color").unwrap_or(o.color);
+            let line_color =
+                crate::option::color(opt, "labelLine.lineStyle.color").unwrap_or(o.color);
             let mut p = Path::new();
             p.move_to(o.edge);
             p.line_to(bend);
             p.line_to(end);
-            scene.stroke_path(p, Stroke { color: line_color, width: 1.0 });
+            scene.stroke_path(
+                p,
+                Stroke {
+                    color: line_color,
+                    width: 1.0,
+                },
+            );
         }
         let pad = 5.0;
         scene.text(Text {

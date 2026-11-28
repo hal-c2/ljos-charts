@@ -45,7 +45,10 @@ pub fn place(opt: &Value, container: Rect, size: (f64, f64)) -> Rect {
             _ => Some(size.1),
         };
     }
-    let (w, h) = (width.unwrap_or(0.0).max(0.0), height.unwrap_or(0.0).max(0.0));
+    let (w, h) = (
+        width.unwrap_or(0.0).max(0.0),
+        height.unwrap_or(0.0).max(0.0),
+    );
     match left_word.as_deref() {
         Some("center") | Some("middle") => left = Some((cw - w) / 2.0),
         Some("right") => left = Some(cw - w),
@@ -181,19 +184,32 @@ mod tests {
 
     #[test]
     fn the_default_grid() {
-        let r = place(&json!({"left": "15%", "top": 65, "right": "10%", "bottom": 80}), Rect::new(0.0, 0.0, 600.0, 400.0), (0.0, 0.0));
+        let r = place(
+            &json!({"left": "15%", "top": 65, "right": "10%", "bottom": 80}),
+            Rect::new(0.0, 0.0, 600.0, 400.0),
+            (0.0, 0.0),
+        );
         assert_eq!(r, Rect::new(90.0, 65.0, 450.0, 255.0));
     }
 
     #[test]
     fn centred_boxes() {
-        let r = place(&json!({"left": "center", "bottom": 15}), Rect::new(0.0, 0.0, 600.0, 400.0), (100.0, 20.0));
+        let r = place(
+            &json!({"left": "center", "bottom": 15}),
+            Rect::new(0.0, 0.0, 600.0, 400.0),
+            (100.0, 20.0),
+        );
         assert_eq!(r, Rect::new(250.0, 365.0, 100.0, 20.0));
     }
 
     #[test]
     fn templates() {
-        let f = Fields { series: "S", name: "Mon", value: "12", percent: "40" };
+        let f = Fields {
+            series: "S",
+            name: "Mon",
+            value: "12",
+            percent: "40",
+        };
         assert_eq!(template("{a}: {b} {c} ({d}%)", &f), "S: Mon 12 (40%)");
         assert_eq!(template("{value} °C", &f), "12 °C");
     }

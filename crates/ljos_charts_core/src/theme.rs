@@ -154,7 +154,10 @@ impl Theme {
             Value::String(s) if s == "dark" => Self::dark(),
             Value::String(s) if s == "light" => Self::light(),
             Value::Object(o) => {
-                let dark = o.get("dark").and_then(Value::as_bool).unwrap_or(system_dark);
+                let dark = o
+                    .get("dark")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(system_dark);
                 let mut t = if dark { Self::dark() } else { Self::light() };
                 t.overlay(value);
                 t
@@ -171,10 +174,18 @@ impl Theme {
 
     /// Colours an option or theme object sets, over these.
     pub fn overlay(&mut self, value: &Value) {
-        let color = |key: &str| value.get(key).and_then(Value::as_str).and_then(Color::parse);
+        let color = |key: &str| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .and_then(Color::parse)
+        };
         if let Some(list) = value.get("color").and_then(Value::as_array) {
-            let p: Vec<Color> =
-                list.iter().filter_map(Value::as_str).filter_map(Color::parse).collect();
+            let p: Vec<Color> = list
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(Color::parse)
+                .collect();
             if !p.is_empty() {
                 self.palette = p;
             }
@@ -218,7 +229,11 @@ impl Theme {
 
     /// Text that reads on `fill`: the theme's own text, or white on a dark fill.
     pub fn text_on(&self, fill: Color) -> Color {
-        if fill.luminance() < 0.4 { Color::WHITE } else { neutral(80) }
+        if fill.luminance() < 0.4 {
+            Color::WHITE
+        } else {
+            neutral(80)
+        }
     }
 }
 

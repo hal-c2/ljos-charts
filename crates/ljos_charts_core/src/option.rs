@@ -59,8 +59,18 @@ pub fn num_or(v: &Value, paths: &[&str], default: f64) -> f64 {
 
 /// Keys whose lists merge item by item; any other list is replaced.
 const COMPONENT_LISTS: [&str; 12] = [
-    "series", "xAxis", "yAxis", "grid", "legend", "dataZoom", "dataset", "title", "tooltip",
-    "visualMap", "radar", "polar",
+    "series",
+    "xAxis",
+    "yAxis",
+    "grid",
+    "legend",
+    "dataZoom",
+    "dataset",
+    "title",
+    "tooltip",
+    "visualMap",
+    "radar",
+    "polar",
 ];
 
 /// `setOption(next)` without `notMerge`: `next` laid over `base`.

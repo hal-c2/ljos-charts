@@ -64,7 +64,15 @@ impl Color {
                     let s = parts.get(1)?.trim_end_matches('%').parse::<f32>().ok()? / 100.0;
                     let l = parts.get(2)?.trim_end_matches('%').parse::<f32>().ok()? / 100.0;
                     let a = parts.get(3).map_or(Some(1.0), |p| alpha(p))?;
-                    Some(Hsla { h: h / 360.0, s, l, a }.to_rgba())
+                    Some(
+                        Hsla {
+                            h: h / 360.0,
+                            s,
+                            l,
+                            a,
+                        }
+                        .to_rgba(),
+                    )
                 }
                 _ => None,
             };
@@ -73,17 +81,28 @@ impl Color {
     }
 
     pub fn with_alpha(self, a: f32) -> Self {
-        Self { a: a.clamp(0.0, 1.0), ..self }
+        Self {
+            a: a.clamp(0.0, 1.0),
+            ..self
+        }
     }
 
     /// The colour faded by `opacity` (0 to 1), as a mark's `opacity` does.
     pub fn faded(self, opacity: f32) -> Self {
-        Self { a: (self.a * opacity).clamp(0.0, 1.0), ..self }
+        Self {
+            a: (self.a * opacity).clamp(0.0, 1.0),
+            ..self
+        }
     }
 
     pub fn lerp(self, to: Color, t: f32) -> Self {
         let m = |a: f32, b: f32| a + (b - a) * t;
-        Self::rgba(m(self.r, to.r), m(self.g, to.g), m(self.b, to.b), m(self.a, to.a))
+        Self::rgba(
+            m(self.r, to.r),
+            m(self.g, to.g),
+            m(self.b, to.b),
+            m(self.a, to.a),
+        )
     }
 
     pub fn to_hsla(self) -> Hsla {
@@ -93,9 +112,18 @@ impl Color {
         let delta = max - min;
         let l = (max + min) / 2.0;
         if delta == 0.0 {
-            return Hsla { h: 0.0, s: 0.0, l, a: self.a };
+            return Hsla {
+                h: 0.0,
+                s: 0.0,
+                l,
+                a: self.a,
+            };
         }
-        let s = if l < 0.5 { delta / (max + min) } else { delta / (2.0 - max - min) };
+        let s = if l < 0.5 {
+            delta / (max + min)
+        } else {
+            delta / (2.0 - max - min)
+        };
         let dr = ((max - r) / 6.0 + delta / 2.0) / delta;
         let dg = ((max - g) / 6.0 + delta / 2.0) / delta;
         let db = ((max - b) / 6.0 + delta / 2.0) / delta;
@@ -126,7 +154,11 @@ impl Color {
     /// Relative luminance (WCAG 2), for choosing a label colour that reads on a fill.
     pub fn luminance(self) -> f32 {
         let lin = |c: f32| {
-            if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.039_28 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * lin(self.r) + 0.7152 * lin(self.g) + 0.0722 * lin(self.b)
     }
@@ -134,7 +166,13 @@ impl Color {
     /// `rgba(r,g,b,a)`, as CSS writes it.
     pub fn css(self) -> String {
         let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        format!("rgba({},{},{},{})", c(self.r), c(self.g), c(self.b), round3(self.a))
+        format!(
+            "rgba({},{},{},{})",
+            c(self.r),
+            c(self.g),
+            c(self.b),
+            round3(self.a)
+        )
     }
 }
 
@@ -157,9 +195,19 @@ fn parse_hex(hex: &str) -> Option<Color> {
     let single = |i: usize| -> Option<u8> { Some(digit(b[i])? * 17) };
     match b.len() {
         3 => Some(Color::from_u8(single(0)?, single(1)?, single(2)?, 1.0)),
-        4 => Some(Color::from_u8(single(0)?, single(1)?, single(2)?, f32::from(single(3)?) / 255.0)),
+        4 => Some(Color::from_u8(
+            single(0)?,
+            single(1)?,
+            single(2)?,
+            f32::from(single(3)?) / 255.0,
+        )),
         6 => Some(Color::from_u8(pair(0)?, pair(2)?, pair(4)?, 1.0)),
-        8 => Some(Color::from_u8(pair(0)?, pair(2)?, pair(4)?, f32::from(pair(6)?) / 255.0)),
+        8 => Some(Color::from_u8(
+            pair(0)?,
+            pair(2)?,
+            pair(4)?,
+            f32::from(pair(6)?) / 255.0,
+        )),
         _ => None,
     }
 }
@@ -219,7 +267,11 @@ pub struct Hsla {
 impl Hsla {
     pub fn to_rgba(self) -> Color {
         let Hsla { h, s, l, a } = self;
-        let m2 = if l <= 0.5 { l * (s + 1.0) } else { l + s - l * s };
+        let m2 = if l <= 0.5 {
+            l * (s + 1.0)
+        } else {
+            l + s - l * s
+        };
         let m1 = l * 2.0 - m2;
         let hue = |mut h: f32| {
             if h < 0.0 {
@@ -254,7 +306,10 @@ mod tests {
     #[test]
     fn parses_what_css_writes() {
         assert_eq!(Color::parse("#fff"), Some(Color::WHITE));
-        assert_eq!(Color::parse("#5070dd").map(|c| (c.r * 255.0).round()), Some(80.0));
+        assert_eq!(
+            Color::parse("#5070dd").map(|c| (c.r * 255.0).round()),
+            Some(80.0)
+        );
         assert_eq!(Color::parse("rgba(0, 0, 0, 0.2)").map(|c| c.a), Some(0.2));
         assert_eq!(Color::parse("red"), Some(Color::rgba(1.0, 0.0, 0.0, 1.0)));
         assert_eq!(Color::parse("nonsense"), None);

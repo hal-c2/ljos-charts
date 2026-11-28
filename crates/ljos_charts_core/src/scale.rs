@@ -83,18 +83,23 @@ impl IntervalScale {
             ];
             (interval, precision, nice_extent)
         };
-        let (mut interval, mut precision, mut nice_extent) = ticks(extent);
-        // calcNiceExtent: an end the option leaves free goes out to a tick.
+        let (interval, precision, nice_extent) = ticks(extent);
+        // An end the option leaves free goes out to a tick. The interval and
+        // the ticks stay those of the data's own extent
+        // (`coord/axisNiceTicks.ts`, then `updateIntervalOrLogScaleForNiceOrAligned`),
+        // so 0–310 is 0, 50 … 350, not 0, 100, 200, 300, 350.
         if fixed.min.is_none() {
             extent[0] = round((extent[0] / interval).floor() * interval, precision);
         }
         if fixed.max.is_none() {
             extent[1] = round((extent[1] / interval).ceil() * interval, precision);
         }
-        if fixed.min.is_none() || fixed.max.is_none() {
-            (interval, precision, nice_extent) = ticks(extent);
+        Self {
+            extent,
+            interval,
+            precision,
+            nice_tick_extent: nice_extent,
         }
-        Self { extent, interval, precision, nice_tick_extent: nice_extent }
     }
 
     /// The tick values, from the start of the extent to its end.
@@ -121,7 +126,11 @@ impl IntervalScale {
     /// Where `value` is in the extent, 0 at its start and 1 at its end.
     pub fn normalize(&self, value: f64) -> f64 {
         let span = self.extent[1] - self.extent[0];
-        if span == 0.0 { 0.5 } else { (value - self.extent[0]) / span }
+        if span == 0.0 {
+            0.5
+        } else {
+            (value - self.extent[0]) / span
+        }
     }
 
     pub fn scale(&self, t: f64) -> f64 {
@@ -134,7 +143,10 @@ impl IntervalScale {
 pub enum Scale {
     Value(IntervalScale),
     /// Categories `0..count`, each a band when the axis has a boundary gap.
-    Category { count: usize, boundary_gap: bool },
+    Category {
+        count: usize,
+        boundary_gap: bool,
+    },
 }
 
 impl Scale {
@@ -142,7 +154,10 @@ impl Scale {
     pub fn normalize(&self, value: f64) -> f64 {
         match self {
             Scale::Value(s) => s.normalize(value),
-            Scale::Category { count, boundary_gap } => {
+            Scale::Category {
+                count,
+                boundary_gap,
+            } => {
                 let n = *count as f64;
                 if *boundary_gap {
                     if n == 0.0 { 0.5 } else { (value + 0.5) / n }
@@ -159,12 +174,19 @@ impl Scale {
     pub fn value_at(&self, t: f64) -> f64 {
         match self {
             Scale::Value(s) => s.scale(t),
-            Scale::Category { count, boundary_gap } => {
+            Scale::Category {
+                count,
+                boundary_gap,
+            } => {
                 let n = *count as f64;
                 if n == 0.0 {
                     return 0.0;
                 }
-                let raw = if *boundary_gap { t * n - 0.5 } else { t * (n - 1.0) };
+                let raw = if *boundary_gap {
+                    t * n - 0.5
+                } else {
+                    t * (n - 1.0)
+                };
                 raw.round().clamp(0.0, n - 1.0)
             }
         }
@@ -174,7 +196,10 @@ impl Scale {
     pub fn band(&self) -> f64 {
         match self {
             Scale::Value(_) => 0.0,
-            Scale::Category { count, boundary_gap } => {
+            Scale::Category {
+                count,
+                boundary_gap,
+            } => {
                 let n = *count as f64;
                 if *boundary_gap {
                     1.0 / n.max(1.0)
@@ -208,8 +233,28 @@ mod tests {
     }
 
     #[test]
+    fn widening_to_a_tick_keeps_the_interval() {
+        // 0..310 in ECharts: 0..350 by 50, never a lone 350 after 300 by 100.
+        let s = IntervalScale::nice([82.0, 310.0], Fixed::default(), true, 5, None);
+        assert_eq!(s.extent, [0.0, 350.0]);
+        assert_eq!(
+            s.ticks(),
+            vec![0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 350.0]
+        );
+    }
+
+    #[test]
     fn a_fixed_end_keeps_its_value_and_gets_a_tick() {
-        let s = IntervalScale::nice([0.0, 93.0], Fixed { min: None, max: Some(95.0) }, true, 5, None);
+        let s = IntervalScale::nice(
+            [0.0, 93.0],
+            Fixed {
+                min: None,
+                max: Some(95.0),
+            },
+            true,
+            5,
+            None,
+        );
         assert_eq!(s.extent[1], 95.0);
         assert_eq!(s.ticks().last(), Some(&95.0));
     }
@@ -222,10 +267,16 @@ mod tests {
 
     #[test]
     fn categories_are_bands() {
-        let s = Scale::Category { count: 4, boundary_gap: true };
+        let s = Scale::Category {
+            count: 4,
+            boundary_gap: true,
+        };
         assert_eq!(s.normalize(0.0), 0.125);
         assert_eq!(s.value_at(0.9), 3.0);
-        let s = Scale::Category { count: 5, boundary_gap: false };
+        let s = Scale::Category {
+            count: 5,
+            boundary_gap: false,
+        };
         assert_eq!(s.normalize(4.0), 1.0);
     }
 }

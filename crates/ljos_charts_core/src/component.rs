@@ -31,8 +31,18 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
         let sub_size = num(t, "subtextStyle.fontSize").unwrap_or(12.0) as f32;
         let pad = 5.0;
         let gap = num(t, "itemGap").unwrap_or(10.0);
-        let w = ctx.measure.width(main, size, true).max(ctx.measure.width(sub, sub_size, false)) + pad * 2.0;
-        let h = f64::from(size) + if sub.is_empty() { 0.0 } else { gap + f64::from(sub_size) } + pad * 2.0;
+        let w = ctx
+            .measure
+            .width(main, size, true)
+            .max(ctx.measure.width(sub, sub_size, false))
+            + pad * 2.0;
+        let h = f64::from(size)
+            + if sub.is_empty() {
+                0.0
+            } else {
+                gap + f64::from(sub_size)
+            }
+            + pad * 2.0;
         let mut opt = json!({"left": 0, "top": 0});
         if let (Value::Object(d), Value::Object(o)) = (&mut opt, t) {
             for k in ["left", "top", "right", "bottom"] {
@@ -59,8 +69,18 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
             Align::Right => r.right() - pad,
         };
         let color = crate::option::color(t, "textStyle.color").unwrap_or(ctx.theme.text_primary);
-        scene.text(Text { at: Point::new(x, r.y + pad), text: main.to_owned(), size, color, align, baseline: Baseline::Top, bold: true, rotate: 0.0 });
-        let sub_color = crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.text_tertiary);
+        scene.text(Text {
+            at: Point::new(x, r.y + pad),
+            text: main.to_owned(),
+            size,
+            color,
+            align,
+            baseline: Baseline::Top,
+            bold: true,
+            rotate: 0.0,
+        });
+        let sub_color =
+            crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.text_tertiary);
         scene.text(Text {
             at: Point::new(x, r.y + pad + f64::from(size) + gap),
             text: sub.to_owned(),
@@ -103,7 +123,15 @@ pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
             s.name.clone()
         };
         if !name.is_empty() && !out.iter().any(|o| o.0 == name) {
-            out.push((name, s.color, if s.kind == "line" { "line" } else { "roundRect" }));
+            out.push((
+                name,
+                s.color,
+                if s.kind == "line" {
+                    "line"
+                } else {
+                    "roundRect"
+                },
+            ));
         }
     }
     out
@@ -114,12 +142,17 @@ fn nth_dataset(ctx: &Ctx, index: usize) -> usize {
     list(ctx.option, "series")
         .iter()
         .take(index)
-        .filter(|s| s.get("data").is_none() && crate::cartesian::is_cartesian(text(s, "type").unwrap_or("line")))
+        .filter(|s| {
+            s.get("data").is_none()
+                && crate::cartesian::is_cartesian(text(s, "type").unwrap_or("line"))
+        })
         .count()
 }
 
 pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
-    let Some(lg) = list(ctx.option, "legend").into_iter().next() else { return };
+    let Some(lg) = list(ctx.option, "legend").into_iter().next() else {
+        return;
+    };
     if !flag(lg, "show").unwrap_or(true) {
         return;
     }
@@ -128,7 +161,10 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
         let want: Vec<String> = only
             .iter()
             .map(|v| match v {
-                Value::Object(o) => o.get("name").map(|n| crate::data::Cell::from_json(n).label()).unwrap_or_default(),
+                Value::Object(o) => o
+                    .get("name")
+                    .map(|n| crate::data::Cell::from_json(n).label())
+                    .unwrap_or_default(),
                 v => crate::data::Cell::from_json(v).label(),
             })
             .collect();
@@ -148,7 +184,10 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
     let vertical = text(lg, "orient") == Some("vertical");
     let text_gap = 5.0;
     let row_h = ih.max(f64::from(size));
-    let widths: Vec<f64> = names.iter().map(|n| iw + text_gap + ctx.measure.width(&n.0, size, false)).collect();
+    let widths: Vec<f64> = names
+        .iter()
+        .map(|n| iw + text_gap + ctx.measure.width(&n.0, size, false))
+        .collect();
     // Lay items in rows (or columns), wrapping at the area's edge.
     let max_w = area.w - pad * 2.0;
     let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
@@ -166,9 +205,12 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
         x += w + gap;
     }
     rows.retain(|r| !r.is_empty());
-    let row_w = |r: &Vec<usize>| r.iter().map(|i| widths[*i]).sum::<f64>() + gap * (r.len().saturating_sub(1)) as f64;
+    let row_w = |r: &Vec<usize>| {
+        r.iter().map(|i| widths[*i]).sum::<f64>() + gap * (r.len().saturating_sub(1)) as f64
+    };
     let total_w = rows.iter().map(row_w).fold(0.0, f64::max) + pad * 2.0;
-    let total_h = rows.len() as f64 * row_h + (rows.len().saturating_sub(1)) as f64 * gap + pad * 2.0;
+    let total_h =
+        rows.len() as f64 * row_h + (rows.len().saturating_sub(1)) as f64 * gap + pad * 2.0;
     let mut opt = json!({"left": "center", "bottom": 15});
     if let (Value::Object(d), Value::Object(o)) = (&mut opt, lg) {
         for k in ["left", "top", "right", "bottom"] {
@@ -184,10 +226,17 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
         }
     }
     let r = place(&opt, area, (total_w, total_h));
-    let text_color = crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary);
+    let text_color =
+        crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary);
     for (ri, row) in rows.iter().enumerate() {
         let y = r.y + pad + ri as f64 * (row_h + gap);
-        let mut x = r.x + pad + if vertical { 0.0 } else { (r.w - pad * 2.0 - row_w(row)) / 2.0 };
+        let mut x = r.x
+            + pad
+            + if vertical {
+                0.0
+            } else {
+                (r.w - pad * 2.0 - row_w(row)) / 2.0
+            };
         for &i in row {
             let (name, color, icon) = &names[i];
             let on = !ctx.hidden.contains(name);
@@ -195,18 +244,32 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
             let cy = y + row_h / 2.0;
             let icon = text(lg, "icon").unwrap_or(icon);
             if icon == "line" {
-                let stroke = Stroke { color: c, width: 2.0 };
+                let stroke = Stroke {
+                    color: c,
+                    width: 2.0,
+                };
                 scene.line(Point::new(x, cy), Point::new(x + iw, cy), stroke);
                 let r = ih / 2.0 * 0.6;
                 scene.marks.push(Mark::Path {
                     path: Path::circle(Point::new(x + iw / 2.0, cy), r),
                     fill: Some(Fill::Solid(ctx.theme.surface)),
-                    stroke: Some(Stroke { color: c, width: 2.0 }),
+                    stroke: Some(Stroke {
+                        color: c,
+                        width: 2.0,
+                    }),
                 });
             } else if icon == "circle" {
-                scene.fill_path(Path::circle(Point::new(x + iw / 2.0, cy), ih / 2.0), Fill::Solid(c));
+                scene.fill_path(
+                    Path::circle(Point::new(x + iw / 2.0, cy), ih / 2.0),
+                    Fill::Solid(c),
+                );
             } else {
-                scene.rounded(Rect::new(x, cy - ih / 2.0, iw, ih), if icon == "rect" { 0.0 } else { 3.0 }, Some(Fill::Solid(c)), None);
+                scene.rounded(
+                    Rect::new(x, cy - ih / 2.0, iw, ih),
+                    if icon == "rect" { 0.0 } else { 3.0 },
+                    Some(Fill::Solid(c)),
+                    None,
+                );
             }
             scene.text(Text {
                 at: Point::new(x + iw + text_gap, cy),
@@ -218,7 +281,8 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
                 bold: false,
                 rotate: 0.0,
             });
-            out.legend.push((Rect::new(x, y, widths[i], row_h), name.clone()));
+            out.legend
+                .push((Rect::new(x, y, widths[i], row_h), name.clone()));
             x += widths[i] + gap;
         }
     }
@@ -253,7 +317,11 @@ pub fn snap_axis(layout: &Layout, p: Point) -> Option<AxisSnap<'_>> {
             let mut best: Option<(f64, f64)> = None;
             for t in &grid.tracks {
                 for (b, _, at_pt, _) in &t.items {
-                    let d = if base.horizontal { (at_pt.x - p.x).abs() } else { (at_pt.y - p.y).abs() };
+                    let d = if base.horizontal {
+                        (at_pt.x - p.x).abs()
+                    } else {
+                        (at_pt.y - p.y).abs()
+                    };
                     if best.is_none_or(|(bd, _)| d < bd) {
                         best = Some((d, *b));
                     }
@@ -262,25 +330,37 @@ pub fn snap_axis(layout: &Layout, p: Point) -> Option<AxisSnap<'_>> {
             best?.1
         }
     };
-    Some(AxisSnap { grid, value, px: base.to_px(value) })
+    Some(AxisSnap {
+        grid,
+        value,
+        px: base.to_px(value),
+    })
 }
 
 /// The tooltip for a pointer at `p`, and the axis pointer under it.
-pub fn tooltip(ctx: &Ctx, scene: &mut Scene, layout: &Layout, p: Point, hit: Option<&Hit>) {
-    let Some(tip) = list(ctx.option, "tooltip").into_iter().next() else { return };
+pub fn tooltip(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    layout: &Layout,
+    p: Point,
+    hit: Option<&Hit>,
+) -> Option<String> {
+    let tip = list(ctx.option, "tooltip").into_iter().next()?;
     if !flag(tip, "show").unwrap_or(true) {
-        return;
+        return None;
     }
     let trigger = text(tip, "trigger").unwrap_or("item");
     let content = match trigger {
         "axis" => {
-            let Some(snap) = snap_axis(layout, p) else { return };
+            let snap = snap_axis(layout, p)?;
             axis_pointer(ctx, scene, tip, &snap);
             let base = snap.grid.base.as_ref().unwrap();
             let mut rows = Vec::new();
             let mut first_value = String::new();
             for t in &snap.grid.tracks {
-                if let Some((_, v, _, _)) = t.items.iter().find(|(b, ..)| (b - snap.value).abs() < 1e-9) {
+                if let Some((_, v, _, _)) =
+                    t.items.iter().find(|(b, ..)| (b - snap.value).abs() < 1e-9)
+                {
                     if first_value.is_empty() {
                         first_value = v.clone();
                     }
@@ -288,25 +368,77 @@ pub fn tooltip(ctx: &Ctx, scene: &mut Scene, layout: &Layout, p: Point, hit: Opt
                 }
             }
             if rows.is_empty() {
-                return;
+                return None;
             }
             let header = base.label(snap.value);
             let text = text(tip, "formatter").map(|f| {
-                template(f, &Fields { series: &rows[0].1, name: &header, value: &first_value, percent: "" })
+                template(
+                    f,
+                    &Fields {
+                        series: &rows[0].1,
+                        name: &header,
+                        value: &first_value,
+                        percent: "",
+                    },
+                )
             });
-            TipContent { header, rows, border: None, text }
+            TipContent {
+                header,
+                rows,
+                border: None,
+                text,
+            }
         }
-        "none" => return,
+        "none" => return None,
         _ => {
-            let Some(h) = hit else { return };
+            let h = hit?;
             let text = text(tip, "formatter").map(|f| {
-                template(f, &Fields { series: &h.series_name, name: &h.name, value: &h.value, percent: h.percent.as_deref().unwrap_or("") })
+                template(
+                    f,
+                    &Fields {
+                        series: &h.series_name,
+                        name: &h.name,
+                        value: &h.value,
+                        percent: h.percent.as_deref().unwrap_or(""),
+                    },
+                )
             });
-            let (header, row_name) = if h.series_name.is_empty() { (String::new(), h.name.clone()) } else { (h.series_name.clone(), h.name.clone()) };
-            TipContent { header, rows: vec![(h.color, row_name, h.value.clone())], border: Some(h.color), text }
+            let (header, row_name) = if h.series_name.is_empty() {
+                (String::new(), h.name.clone())
+            } else {
+                (h.series_name.clone(), h.name.clone())
+            };
+            TipContent {
+                header,
+                rows: vec![(h.color, row_name, h.value.clone())],
+                border: Some(h.color),
+                text,
+            }
         }
     };
     draw_tip(ctx, scene, tip, &content, p);
+    Some(content.plain())
+}
+
+impl TipContent {
+    /// The tooltip as lines of text, as a screen reader or a test reads it.
+    pub fn plain(&self) -> String {
+        if let Some(t) = &self.text {
+            return t.clone();
+        }
+        let mut lines: Vec<String> = Vec::new();
+        if !self.header.is_empty() {
+            lines.push(self.header.clone());
+        }
+        for (_, name, value) in &self.rows {
+            lines.push(if name.is_empty() {
+                value.clone()
+            } else {
+                format!("{name} {value}")
+            });
+        }
+        lines.join("\n")
+    }
 }
 
 fn axis_pointer(ctx: &Ctx, scene: &mut Scene, tip: &Value, snap: &AxisSnap) {
@@ -319,7 +451,8 @@ fn axis_pointer(ctx: &Ctx, scene: &mut Scene, tip: &Value, snap: &AxisSnap) {
                 Scale::Category { .. } => (base.end - base.start).abs() * base.scale.band(),
                 _ => 10.0,
             };
-            let color = crate::option::color(tip, "axisPointer.shadowStyle.color").unwrap_or(ctx.theme.pointer_shadow);
+            let color = crate::option::color(tip, "axisPointer.shadowStyle.color")
+                .unwrap_or(ctx.theme.pointer_shadow);
             let rect = if base.horizontal {
                 Rect::new(snap.px - band / 2.0, r.y, band, r.h)
             } else {
@@ -329,8 +462,12 @@ fn axis_pointer(ctx: &Ctx, scene: &mut Scene, tip: &Value, snap: &AxisSnap) {
         }
         "none" => {}
         _ => {
-            let color = crate::option::color(tip, "axisPointer.lineStyle.color").unwrap_or(ctx.theme.pointer_line);
-            let stroke = Stroke { color, width: num(tip, "axisPointer.lineStyle.width").unwrap_or(1.0) };
+            let color = crate::option::color(tip, "axisPointer.lineStyle.color")
+                .unwrap_or(ctx.theme.pointer_line);
+            let stroke = Stroke {
+                color,
+                width: num(tip, "axisPointer.lineStyle.width").unwrap_or(1.0),
+            };
             let x = snap.px.floor() + 0.5;
             let (a, b) = if base.horizontal {
                 (Point::new(x, r.y), Point::new(x, r.bottom()))
@@ -338,7 +475,11 @@ fn axis_pointer(ctx: &Ctx, scene: &mut Scene, tip: &Value, snap: &AxisSnap) {
                 (Point::new(r.x, x), Point::new(r.right(), x))
             };
             let solid = text(tip, "axisPointer.lineStyle.type") == Some("solid");
-            if solid { scene.line(a, b, stroke) } else { scene.dashed(a, b, stroke, [4.0, 4.0]) }
+            if solid {
+                scene.line(a, b, stroke)
+            } else {
+                scene.dashed(a, b, stroke, [4.0, 4.0])
+            }
         }
     }
 }
@@ -349,19 +490,40 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
     let line = f64::from(size) * 1.5;
     let marker = 10.0;
     let m = ctx.measure;
-    let lines: Vec<String> = c.text.as_ref().map(|t| t.split("<br/>").flat_map(|l| l.split('\n')).map(str::to_owned).collect()).unwrap_or_default();
+    let lines: Vec<String> = c
+        .text
+        .as_ref()
+        .map(|t| {
+            t.split("<br/>")
+                .flat_map(|l| l.split('\n'))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
     let (w, h) = if c.text.is_some() {
-        let w = lines.iter().map(|l| m.width(l, size, false)).fold(0.0, f64::max);
+        let w = lines
+            .iter()
+            .map(|l| m.width(l, size, false))
+            .fold(0.0, f64::max);
         (w, lines.len() as f64 * line)
     } else {
         let head_w = m.width(&c.header, size, false);
         let row_w = c
             .rows
             .iter()
-            .map(|(_, n, v)| marker + 5.0 + m.width(n, size, false) + if n.is_empty() { 0.0 } else { 20.0 } + m.width(v, size, true))
+            .map(|(_, n, v)| {
+                marker
+                    + 5.0
+                    + m.width(n, size, false)
+                    + if n.is_empty() { 0.0 } else { 20.0 }
+                    + m.width(v, size, true)
+            })
             .fold(0.0, f64::max);
         let rows_h = c.rows.len() as f64 * line;
-        (head_w.max(row_w), rows_h + if c.header.is_empty() { 0.0 } else { line })
+        (
+            head_w.max(row_w),
+            rows_h + if c.header.is_empty() { 0.0 } else { line },
+        )
     };
     let (bw, bh) = (w + pad * 2.0, h + pad * 2.0);
     let (cw, ch) = ctx.size;
@@ -375,10 +537,25 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
     }
     let rect = Rect::new(x, y, bw, bh);
     let bg = crate::option::color(tip, "backgroundColor").unwrap_or(ctx.theme.tooltip_background);
-    let border = crate::option::color(tip, "borderColor").or(c.border).unwrap_or(ctx.theme.tooltip_border);
+    let border = crate::option::color(tip, "borderColor")
+        .or(c.border)
+        .unwrap_or(ctx.theme.tooltip_border);
     let text_color = crate::option::color(tip, "textStyle.color").unwrap_or(ctx.theme.text_primary);
-    scene.marks.push(Mark::Shadow { rect: Rect::new(x + 1.0, y + 2.0, bw, bh), radius: 4.0, blur: 10.0, color: ctx.theme.shadow });
-    scene.rounded(rect, 4.0, Some(Fill::Solid(bg)), Some(Stroke { color: border, width: num(tip, "borderWidth").unwrap_or(1.0) }));
+    scene.marks.push(Mark::Shadow {
+        rect: Rect::new(x + 1.0, y + 2.0, bw, bh),
+        radius: 4.0,
+        blur: 10.0,
+        color: ctx.theme.shadow,
+    });
+    scene.rounded(
+        rect,
+        4.0,
+        Some(Fill::Solid(bg)),
+        Some(Stroke {
+            color: border,
+            width: num(tip, "borderWidth").unwrap_or(1.0),
+        }),
+    );
     let mut cy = y + pad + line / 2.0;
     let t = |s: &str, at: Point, align: Align, bold: bool, color: Color| Text {
         at,
@@ -392,19 +569,46 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
     };
     if c.text.is_some() {
         for l in &lines {
-            scene.text(t(l, Point::new(x + pad, cy), Align::Left, false, text_color));
+            scene.text(t(
+                l,
+                Point::new(x + pad, cy),
+                Align::Left,
+                false,
+                text_color,
+            ));
             cy += line;
         }
         return;
     }
     if !c.header.is_empty() {
-        scene.text(t(&c.header, Point::new(x + pad, cy), Align::Left, false, text_color));
+        scene.text(t(
+            &c.header,
+            Point::new(x + pad, cy),
+            Align::Left,
+            false,
+            text_color,
+        ));
         cy += line;
     }
     for (color, name, value) in &c.rows {
-        scene.fill_path(Path::circle(Point::new(x + pad + marker / 2.0, cy), marker / 2.0), Fill::Solid(*color));
-        scene.text(t(name, Point::new(x + pad + marker + 5.0, cy), Align::Left, false, text_color));
-        scene.text(t(value, Point::new(x + bw - pad, cy), Align::Right, true, text_color));
+        scene.fill_path(
+            Path::circle(Point::new(x + pad + marker / 2.0, cy), marker / 2.0),
+            Fill::Solid(*color),
+        );
+        scene.text(t(
+            name,
+            Point::new(x + pad + marker + 5.0, cy),
+            Align::Left,
+            false,
+            text_color,
+        ));
+        scene.text(t(
+            value,
+            Point::new(x + bw - pad, cy),
+            Align::Right,
+            true,
+            text_color,
+        ));
         cy += line;
     }
 }
