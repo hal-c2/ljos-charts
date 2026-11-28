@@ -1,0 +1,27 @@
+ljos-charts
+Copyright 2026 the ljos-charts authors
+
+This product is a derived work of Apache ECharts and of ZRender, ported to
+Rust and to Ljós. Each ported file names the file of ECharts or ZRender it
+came from.
+
+It is not affiliated with or endorsed by The Apache Software Foundation.
+
+-------------------------------------------------------------------------
+Apache ECharts (https://github.com/apache/echarts), version 6.1.0,
+commit 34f4d927eafe251f26f63afd3aeefa30f2feba30, licensed under the
+Apache License, Version 2.0 (LICENSE):
+
+Apache ECharts
+Copyright 2017-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+
+-------------------------------------------------------------------------
+ZRender (https://github.com/ecomfe/zrender), version 6.1.0,
+commit 24f08c7303dd474e0e6de7dab2ba8793684c3f1f, licensed under the
+BSD 3-Clause License (LICENSE-zrender):
+
+Copyright (c) 2017, Baidu Inc.
+All rights reserved.
