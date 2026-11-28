@@ -1,26 +1,48 @@
 # Ljós Charts: design
 
-Ljós Charts is Apache ECharts ported to Ljós. An app writes the same
-option object an ECharts page writes, and gets the same chart natively
-(egui, through Ljós's display list) and on the web (ljos-web), from one Rust
-source. This document says how that is split, and what Ljós still lacks.
+Ljós Charts is Apache ECharts ported to Ljós. An app declares a chart from
+typed elements (`LineSeries`, `ValueAxis`, `Legend`, …) and gets ECharts'
+chart natively (egui, through Ljós's display list) and on the web
+(ljos-web), from one Rust source. This document says how that is split, and what Ljós still lacks.
 
 It is a derived work of Apache ECharts and ZRender (see `NOTICE`). It is not
 affiliated with or endorsed by the Apache Software Foundation.
 
 ## 1. Shape
 
+A chart is declared, not handed over. The app nests typed elements in a
+`Chart`, binds their properties like any other item's, and feeds them data
+from a model, an array or a Rust column source:
+
+```qml
+import Ljos.Charts
+
+Chart {
+    Title { text: "Weekly visits" }
+    Tooltip { trigger: "axis" }
+    Legend {}
+    CategoryAxis { categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }
+    ValueAxis {}
+    LineSeries { name: "Visits"; smooth: true; values: [820, 932, 901, 934, 1290, 1330, 1320] }
+    LineSeries {
+        name: "Sign-ups"
+        step: "middle"
+        model: signups          // a ListModel, a Ljos.Models model, any item model
+        valueRole: "count"      // appending a row streams the point in
+    }
+}
 ```
- QML / TypeScript app                       ljos_charts (item)             ljos_charts_core (pure Rust)
- ───────────────────                        ──────────────────             ────────────────────────────
- Chart { option: JSON.stringify(opt) } ──►  Chart: QmlObject         ──►   Chart::set_option(json, notMerge)
-   NumberAnimation on reveal / morph        read(): props → core            model: merge, theme, defaults
-   HoverHandler → hover(x, y)               paint: Scene → display list     layout: grid, legend, title, axes
-   onChartEvent(json)                       pointer/wheel hooks → core      series: line, bar, scatter, pie, …
-                                                                            interaction: hover, legend, zoom
-                                                                            Chart::build(size, measure, anim)
-                                                                                 → Scene of marks
-                                                                            svg::to_svg(scene) for DOM/SVG
+
+```
+ QML / TypeScript app                 ljos_charts (native types)            ljos_charts_core (pure Rust)
+ ───────────────────                  ──────────────────────────            ────────────────────────────
+ Chart {                         ──►  Chart: Item, default list      ──►    Chart::set_component(slot, value)
+   LineSeries { values; model }       elements; each element's              Chart::set_columns(series, cols)
+   ValueAxis { min: … }               `change` hook marks it dirty          model: merge, theme, defaults
+   Legend {} Tooltip {} …             read(): dirty elements only           layout, series, interaction
+ }                                    model listener: rows → columns        Chart::build(size, measure, anim)
+ NumberAnimation on reveal / morph    paint: Scene → display list                → Scene of marks
+ signals: clicked, legendToggled …    pointer/wheel hooks → core            svg::to_svg(scene) for DOM/SVG
 ```
 
 Two crates:
@@ -32,30 +54,195 @@ Two crates:
   selection, and the dataZoom windows. It knows nothing of Ljós or egui. Its
   output is a `Scene`: rectangles, paths, text and shadows in pixels. It
   builds for wasm32 unchanged.
-- **`ljos_charts`** is the Ljós item `Chart` (module `Ljos.Charts`). It reads
-  its properties, hands them to the core, and translates the scene into
-  Ljós's display list. With `features = ["web"]` the same file builds against
-  ljos-web's facade, and `ljos-web faces` gives it a face in the page.
+- **`ljos_charts`** is the module `Ljos.Charts`: the item `Chart` and the
+  element types below. It reads the elements, hands each one's part to the
+  core, and translates the scene into Ljós's display list. With
+  `features = ["web"]` the same file builds against ljos-web's facade, and
+  `ljos-web faces` gives every type a face in the page.
 
-## 2. The option model
+## 2. The API
 
-The option is ECharts' own (https://echarts.apache.org/en/option.html), so
-an existing ECharts option works unchanged, and so does ECharts' documentation.
-The TypeScript types are ECharts' `EChartsOption`: an app that writes
-TypeScript imports them from the `echarts` package as types only
-(`import type { EChartsOption } from "echarts"`), which costs nothing at run
-time, and `JSON.stringify` hands the object over.
+- DECISION: the chart is a tree of native types, declared once in Rust
+  (`#[derive(QmlObject)]`) for both runtimes. No option object, no JSON
+  text: every property is typed, bindable, and seen by the observer as
+  itself. This replaces the first slice's `option: JSON.stringify(…)`,
+  which hid the chart from bindings, from the type checker and from the
+  observer, and re-read the whole option on every change.
+- DECISION: Ljós's own names. A type says what it is (`LineSeries`,
+  `CategoryAxis`, `PlotArea`); a property says what it sets, flat, with the
+  ECharts style object folded into its name (`lineWidth`, not
+  `lineStyle.width`). Section 2.4 maps every ECharts key the port reads to
+  its type and property, so ECharts' documentation stays usable.
+- DECISION: an unset property is `undefined` (`Option<T>` in Rust) and the
+  chart uses ECharts' default for it, which often depends on the series type
+  or the theme. Setting it back to `undefined` restores the default.
+- DECISION: closed sets of values (`trigger`, `orient`, `step`, symbol names)
+  are strings, checked against their list: an unknown one is a warning and
+  the default. Both runtimes read strings the same way today; when the web
+  facade has enumerations they become enums with the same names.
 
-- DECISION: the option crosses as JSON text (`option: string`), not as a
-  `var`. QML's `var` crosses natively as a QJSValue tree and on the web as a
-  JS object; JSON is the one form both sides already agree on, and `serde_json`
-  is what the core reads. The cost is one stringify on the JS side and one
-  parse in Rust per change, which the benchmarks below include.
-- `setOption(json, notMerge)` merges like ECharts (`src/model/Global.ts`
-  `mergeOption`): components match by `id`, then `name`, then index; arrays of
-  `data` replace. `notMerge` replaces the whole option.
+### 2.1 Types
 
-What the core reads today:
+`Chart` extends `Item`. Its default property is `elements`, a list of the
+types below in any order; the order of series is the order they are
+declared in, which is the legend's order and the palette's.
+
+| Type | What it is |
+|---|---|
+| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `cursor` (written by the chart) |
+| `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign` |
+| `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected) |
+| `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template) |
+| `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `containLabel` |
+| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter`, `plotArea`; `categories` on `CategoryAxis`; `logBase` on `LogAxis` |
+| `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first x axis by default), `start`, `end`, `startValue`, `endValue`, `filterMode` |
+| `ColorScale` | a continuous visualMap: `min`, `max`, `colors`, `dimension`, `series`, `calculable`, `orient`, `left`, `top`, `right`, `bottom` |
+| `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max`, `colors`, the rest as `ColorScale` |
+| `Dataset` | a table several series read by column: `model` or `rows`, `dimensions`; a series names it with `dataset` and its columns with `xRole`/`valueRole` |
+| `RadarAxes` | the radar coordinate system: `indicators` (`[{ name, max }]`), `shape`, `center`, `radius` |
+| `ParallelAxis` | one axis of a parallel chart: `name`, `kind` (`value`, `category`), `categories`, `min`, `max` |
+
+Every series has `name`, `color`, `opacity`, the label properties
+(`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,
+`labelColor`, `labelSize`), `emphasisFocus`, `animation`, and the data
+properties of 2.2. Cartesian series have `xAxis` and `yAxis` (an axis
+element; the first of each dimension by default).
+
+| Series | Its own properties |
+|---|---|
+| `LineSeries` | `smooth`, `step` (`start`, `middle`, `end`), `stack`, `symbol`, `symbolSize`, `showSymbol`, `lineWidth`, `lineType` (`solid`, `dashed`, `dotted`), `connectNulls`, `sampling`, `area` (fill under the line), `areaColor`, `areaOpacity` |
+| `AreaSeries` | a `LineSeries` with `area` true |
+| `BarSeries` | `stack`, `barWidth`, `barGap`, `barCategoryGap`, `borderRadius`, `borderColor`, `borderWidth`, `showBackground` |
+| `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large` |
+| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `clockwise`, `padAngle`, `borderRadius`, `borderColor`, `borderWidth` |
+| `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth` |
+| `BoxplotSeries` | `boxWidth`, `borderColor`, `borderWidth` |
+| `HeatmapSeries` | (cell values; the colours come from a `ColorScale` or `ColorSteps`) |
+| `RadarSeries` | `symbol`, `symbolSize`, `lineWidth`, `area`, `areaOpacity` |
+| `GaugeSeries` | `min`, `max`, `startAngle`, `endAngle`, `splitNumber`, `radius`, `progress`, `progressWidth`, `pointer`, `detailFormatter`, `detailAnimates` |
+| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient`, `funnelAlign`, `left`, `top`, `width`, `height` |
+| `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbolSize`, `roam`, `draggable`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `lineWidth`, `lineOpacity`, `curveness`, `repulsion`, `edgeLength`, `gravity` |
+| `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom` |
+| `TreemapSeries` | `root`, `leafDepth`, `roam`, `nodeClick` (`zoomToNode`, `link`, `false`), `breadcrumb`, `gapWidth`, `borderColor` |
+| `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick` |
+| `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `curveness` |
+| `ParallelSeries` | `rows` or `model`, `lineWidth`, `lineOpacity`, `smooth` |
+
+### 2.2 Data
+
+A series takes its data from exactly one of these; the first one set wins,
+in this order:
+
+1. **`source`**, a `ChartData` object: a column store in Rust. An app's Rust
+   code (or a bench, or a stream) fills it with `ChartData::set_columns` and
+   `ChartData::append`, which hand the core whole `f64` columns without a
+   value per point crossing into QML. This is the path for series of
+   10 000 points and more.
+2. **`model`**, any item model (`ListModel`, a `Ljos.Models` model, a model a
+   native type provides), with roles named by `xRole`, `valueRole` (the y, or
+   the value of a pie slice), `nameRole`, and for candlestick and boxplot
+   `openRole`, `closeRole`, `lowRole`, `highRole`. The chart listens to the
+   model: rows inserted at the end are appended to the series' columns and
+   the chart draws the new points (`appendData`); other changes re-read the
+   rows the change names.
+3. **Arrays**: `values` (`list<real>`), with `xValues` for a value x axis
+   (scatter, a line over numbers) and `names` for the item names (pie,
+   funnel, the categories a series brings). Candlestick takes `open`,
+   `close`, `low`, `high`; boxplot `min`, `q1`, `median`, `q3`, `max`.
+4. **Structured data** where the data is a tree or a graph: `root` (a tree of
+   `{ name, value, children }`) on tree, treemap and sunburst; `nodes` and
+   `links` on graph and sankey; `items` on any series for ECharts' per-item
+   form (`{ name, value, itemStyle, label }`) when items differ in style.
+   These are plain QML values (`var`), not text.
+
+- DECISION: the core keeps a series' numbers as columns (`Vec<f64>` per
+  dimension), not as a JSON array of points. Arrays and models fill the
+  columns; a `ChartData` hands them over. ECharts' `SeriesData` is columnar
+  too (`src/data/DataStore.ts`).
+
+### 2.3 Changes are incremental
+
+Every element property has a `change` hook. A change marks that element and
+that part dirty and asks the chart to repaint; the chart's paint read reads
+only the dirty elements and patches only their part of the core
+(`set_component` for a component, `set_columns` for a series' data). An
+axis's `min` changing does not re-read 1 000 series' data; a row appended to
+a model appends one point. Layout still runs again on a change, as ECharts'
+does.
+
+The chart's state is the elements', so there is no `setOption`, no
+`getOption` and no `notMerge`: an app changes a property, and the chart
+moves to it (`morph`, section 6).
+
+Signals replace the event JSON: `clicked(seriesIndex, dataIndex, name,
+value)`, `hovered(seriesIndex, dataIndex)`, `legendToggled(name, shown)`,
+`zoomed(index, start, end)`, and `animate()`. Methods: `hover(x, y)`,
+`leave()`, `zoomTo(index, start, end)`, `toggleLegend(name)`,
+`zoomWindow(index)` (`list<real>`), `pointOf(part)` (`list<real>`),
+`hiddenSeries()` (`list<string>`), `tooltipText()`. `describe()` stays as a
+diagnostic for scenarios and the observer.
+
+Logic an app writes about a chart (a formatter, a handler, a data
+transform) is typed TypeScript in the app; the chart's own types have
+TypeScript declarations from the same Rust source.
+
+### 2.4 From ECharts
+
+`fromOption` is a secondary path for bringing an existing ECharts chart
+over: `ljos-charts from-option option.json` (and `ljos_charts::from_option`
+in Rust) writes the equivalent `Chart { … }` QML, from the same table the
+types are declared with, and refuses a key it has no property for rather
+than drop it. It is a one-time conversion, not a run-time path.
+
+The table below is the whole mapping the port reads. ECharts' style objects
+fold into flat names by one rule each: `lineStyle.x` → `lineX`,
+`areaStyle.x` → `areaX`, `itemStyle.x` → `x` on the series, `label.show` →
+`labelVisible`, `label.x` → `labelX`, `emphasis.focus` → `emphasisFocus`,
+`edgeLabel.show` → `edgeLabelVisible`, `edgeLabel.x` → `edgeLabelX`.
+
+| ECharts | Ljós |
+|---|---|
+| `title.text`, `.subtext`, `.left`, `.top` | `Title` `text`, `subtext`, `left`, `top` |
+| `legend.data`, `.selected`, `.selectedMode`, `.orient`, `.top` … | `Legend` `names`, `hidden` (the names `selected` maps to false), `selectedMode`, `orient`, `top` … |
+| `tooltip.trigger`, `.formatter`, `.axisPointer.type` | `Tooltip` `trigger`, `formatter`, `pointer` |
+| `grid.left`/`top`/`right`/`bottom`, `.containLabel` | `PlotArea` `left`, `top`, `right`, `bottom`, `containLabel` |
+| `xAxis`, `yAxis` with `type: "value"` / `"category"` / `"time"` / `"log"` | `ValueAxis` / `CategoryAxis` / `TimeAxis` / `LogAxis` with `dimension: "x"` / `"y"` |
+| `xAxis.data` | `CategoryAxis.categories` |
+| `xAxis.boundaryGap`, `.scale`, `.min`, `.max`, `.name`, `.position`, `.inverse`, `.splitNumber` | the same names on the axis |
+| `xAxis.splitLine.show`, `.splitArea.show`, `.axisLabel.rotate`, `.axisLabel.formatter` | `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter` |
+| `series[i].xAxisIndex`, `.yAxisIndex`, `xAxis.gridIndex` | `xAxis`, `yAxis` (the element), `plotArea` (the element) |
+| `dataZoom.type`, `.start`, `.end`, `.startValue`, `.endValue`, `.filterMode`, `.xAxisIndex` | `DataZoom` `kind`, `start`, `end`, `startValue`, `endValue`, `filterMode`, `axis` |
+| `visualMap` `type: "continuous"` / `"piecewise"` | `ColorScale` / `ColorSteps` |
+| `visualMap.min`, `.max`, `.inRange.color`, `.calculable`, `.orient`, `.left`, `.bottom`, `.pieces`, `.seriesIndex`, `.dimension` | `min`, `max`, `colors`, `calculable`, `orient`, `left`, `bottom`, `pieces`, `series`, `dimension` |
+| `dataset.source`, `.dimensions` | `Dataset` `rows` (or `model`), `dimensions` |
+| `series[i].encode.x`, `.encode.y`, `.datasetIndex` | `xRole`, `valueRole`, `dataset` |
+| `radar.indicator`, `.shape`, `.center`, `.radius` | `RadarAxes` `indicators`, `shape`, `center`, `radius` |
+| `parallelAxis[i].name`, `.type`, `.data`, `.min`, `.max` | `ParallelAxis` `name`, `kind`, `categories`, `min`, `max` |
+| `series` `type: "line"` (with `areaStyle`: `AreaSeries`), `"bar"`, `"scatter"`, `"pie"`, `"candlestick"`, `"boxplot"`, `"heatmap"`, `"radar"`, `"gauge"`, `"funnel"`, `"graph"`, `"tree"`, `"treemap"`, `"sunburst"`, `"sankey"`, `"parallel"` | `LineSeries`, `BarSeries`, `ScatterSeries`, `PieSeries`, `CandlestickSeries`, `BoxplotSeries`, `HeatmapSeries`, `RadarSeries`, `GaugeSeries`, `FunnelSeries`, `GraphSeries`, `TreeSeries`, `TreemapSeries`, `SunburstSeries`, `SankeySeries`, `ParallelSeries` |
+| `series[i].data` of numbers | `values` |
+| `series[i].data` of `[x, y]` | `xValues`, `values` |
+| `series[i].data` of `{ name, value }` all plain | `names`, `values` |
+| `series[i].data` of items with their own style | `items` |
+| `series[i].data` of `[open, close, low, high]` (candlestick) | `open`, `close`, `low`, `high` |
+| `series[i].data` of `[min, q1, median, q3, max]` (boxplot) | `min`, `q1`, `median`, `q3`, `max` |
+| `series[i].data` of `[x, y, value]` (heatmap) | `xValues`, `yValues`, `values` |
+| `series[i].data` (tree, treemap, sunburst) | `root` (one root; several roots are its `children`) |
+| `series[i].data`/`.nodes`, `.links`/`.edges` (graph, sankey) | `nodes`, `links` |
+| `series[i].data` (parallel), (radar) | `rows`, `rows` |
+| `series[i].lineStyle.width`, `.type`, `.opacity`, `.curveness` | `lineWidth`, `lineType`, `lineOpacity`, `curveness` |
+| `series[i].areaStyle`, `.areaStyle.color`, `.opacity` | `area: true`, `areaColor`, `areaOpacity` |
+| `series[i].itemStyle.color`, `.borderColor`, `.borderWidth`, `.borderRadius`, `.opacity` | `color`, `borderColor`, `borderWidth`, `borderRadius`, `opacity` |
+| `series[i].label.show`, `.position`, `.formatter`, `.rotate` | `labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate` |
+| `series[i].edgeSymbol`, `.edgeSymbolSize`, `.edgeLabel.show`, `.edgeLabel.fontSize` | `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize` |
+| `series[i].detail.formatter`, `.detail.valueAnimation`, `.progress.show`, `.progress.width` | `detailFormatter`, `detailAnimates`, `progress`, `progressWidth` |
+| `series[i].breadcrumb.show` | `breadcrumb` |
+| any other `series[i].key` the port reads (`smooth`, `step`, `stack`, `symbol`, `symbolSize`, `showSymbol`, `radius`, `center`, `sort`, `gap`, `layout`, `roam`, `initialTreeDepth`, …) | the same name |
+| `color` (the palette), `backgroundColor`, `textStyle.color` | `Chart` `palette`, `backgroundColor`, `textColor` |
+| `animation` | `Chart.animation`, or a series' `animation` |
+
+### 2.5 What the core reads
+
+The elements become ECharts' option inside Rust, and the core reads it:
 
 | Component | Ported from | State |
 |---|---|---|
@@ -107,8 +294,9 @@ nearest for an axis tooltip, without re-running layout.
 | Drawing | `ljos_charts` item | the display list natively, the same ops replayed on the web |
 | Time: entrance, data morph | QML `NumberAnimation`s | Ljós animations, so reduced motion and the app's motion rules apply |
 | Pointer input | Ljós pointer/wheel hooks plus a `HoverHandler` | stacking, grabs and focus are Ljós's |
-| Colours | the app's palette, through `theme` and `dark` | section 7 |
-| Option, events | QML properties and a signal | the app owns the option |
+| Colours | `Ljos.Design`'s tokens, or `theme`, `palette` | section 7 |
+| The chart, events | typed element properties and typed signals | the app owns the chart; section 2 |
+| Large data | `ChartData` columns filled in Rust | no value per point crosses into QML |
 
 On the web, the Rust is the same Rust built for wasm32 (`ljos-web faces`), so
 data processing, layout and hit testing run as wasm, which ljos-web's render
@@ -157,7 +345,7 @@ clock: two properties say where it is, and QML animates them.
 
 - `reveal` (0 → 1) is the entrance: lines draw along their length, bars grow
   from the axis, pie sectors sweep, symbols scale in.
-- `morph` (0 → 1) moves from the last layout to the new one when the option or
+- `morph` (0 → 1) moves from the last layout to the new one when a property or
   a legend toggle or a zoom changes the data. The item emits `animate()` and
   the app's `NumberAnimation` restarts.
 
@@ -179,12 +367,20 @@ Durations stay as they are: change is still shown, only the travel goes.
 
 ## 7. Light and dark from the app's palette
 
-`theme` is `""` (the default), `"light"`, `"dark"`, or a theme object in
-ECharts' format (`src/theme/dark.ts` is the model) as JSON. `dark` follows the
-app (`Qt.styleHints.colorScheme` in the demos). A theme object may carry a
-`light` and a `dark` part; the chart picks one by `dark`. An app passes its own
-palette there: series colours, text, axis lines and the background, so a chart
-sits in the app rather than on an ECharts-coloured card.
+- DECISION: a chart's colours are the app's design tokens. When the app
+  uses `Ljos.Design`, the chart reads its `Colors` singleton (a tracked read,
+  so a change of scheme, contrast or seed hue repaints the chart):
+  `canvas` is the background, `text` and `textMuted` the titles and labels,
+  `border` the axis lines and split lines, `surface` what marks sit on and
+  the tooltip's ground, and `Colors.dark` picks the dark variant of
+  everything else. The series palette is `accent`, `info`, `success`,
+  `warning`, `danger` and `link`, then ECharts' own nine for the rest, so a
+  chart's first series is in the app's accent colour.
+- Without `Ljos.Design`, `theme` is `"light"` or `"dark"` (ECharts' own,
+  `src/theme/dark.ts`), and an empty `theme` follows `dark`.
+- `palette` (`list<color>`), `backgroundColor` and `textColor` on `Chart`
+  override any of it, and a series' `color` overrides the palette for that
+  series.
 
 ## 8. Ljós primitives that are missing
 
@@ -202,9 +398,12 @@ than in this repository:
 4. **Pointer position on hover move** in the item hook. `PointerItem.hover`
    only says in or out, so the demos add a `HoverHandler` and call
    `hover(x, y)`. A hover-move hook would make `Chart` work without it.
-5. **A structured value across the boundary** (`serde_json::Value` as a
-   `QmlValue`, both natively and in ljos-web's facade), so `option` can be an
-   object rather than JSON text.
+5. **Object lists, item models and structured values in ljos-web's
+   facade.** Natively a type has `#[qml(list)]` lists, reads any item model
+   (`Engine::model_from_value`, with its change listener) and takes a
+   `serde_json::Value`; the web facade had none of the three, and the
+   elements need all of them (the `elements` list, `model`, and `root`,
+   `nodes`, `links`, `items`). They go to ljos-ui and ljos-web, not here.
 6. **Text measurement without layout** in the paint context: the core asks
    only for a width, and a full layout per label is more than it needs.
 7. **An off-screen picture for a crate's own types** in the `ljos` CLI
@@ -246,7 +445,7 @@ Not ported yet:
 The radar's colours come from the theme's neutral steps rather than ECharts' fixed greys. Its
 scale is always `splitNumber` equal parts.
 
-The force layout seeds its random start from a fixed value, so the same option settles the same
+The force layout seeds its random start from a fixed value, so the same graph settles the same
 way on every platform and every run, which a scenario or a picture test can rely on.
 
 ## 10. Testing
