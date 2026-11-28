@@ -156,7 +156,9 @@ class Web {
     d.page = page;
     d.problems = [];
     page.on("pageerror", (e) => d.problems.push(e.message));
-    const q = new URLSearchParams({ scene, ...settings });
+    // Time on the page moves only when a step says so, as the native driver
+    // steps it: a real wait would read the frame a loaded machine reached.
+    const q = new URLSearchParams({ scene, ...settings, clock: "manual" });
     await page.goto(`${env.url}/?${q}`);
     await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
     d.box = await page.locator("#app").boundingBox();
@@ -175,7 +177,7 @@ class Web {
       return null;
     }
     if (s.leave) return page.mouse.move(box.x + box.width + 40, box.y + box.height + 40).then(() => null);
-    if (s.advance != null) return page.waitForTimeout(s.advance).then(() => null);
+    if (s.advance != null) return page.evaluate((ms) => window.clock.advance(ms), s.advance).then(() => null);
     if (s.call) {
       return page.evaluate(([name, args]) => {
         const v = window.scene.chart[name](...args);
