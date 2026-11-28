@@ -68,6 +68,12 @@ pub struct Chart {
 }
 
 impl Default for Chart {
+    // `Item` is a unit struct on the web and holds state natively; one
+    // spelling serves both.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        allow(clippy::default_constructed_unit_structs)
+    )]
     fn default() -> Self {
         Self {
             item: Item::default(),

@@ -1,0 +1,504 @@
+//! Sankey series.
+//!
+//! Ported from ECharts `src/chart/sankey/sankeyLayout.ts` (node values, the
+//! columns by topological wave with `justify` moving sinks right, the
+//! scale shared by all columns, collisions resolved down then up, 32
+//! relaxations right-to-left and left-to-right, the edges' offsets on each
+//! node), `SankeySeries.ts` (the defaults: a box 5 %/5 %/20 %/5 %, nodes
+//! 20 wide 8 apart, links grey at 0.2 with curveness 0.5),
+//! `SankeyView.ts` (the ribbons) and `sankeyVisual.ts` (node colours along
+//! the palette by value).
+
+use super::{boxed, item_color, number};
+use crate::color::Color;
+use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
+use crate::option::{at, color, flag, list, num, text};
+use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stop, Text};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+struct N<'a> {
+    item: &'a Value,
+    name: String,
+    value: f64,
+    depth: usize,
+    x: f64,
+    y: f64,
+    dy: f64,
+    outs: Vec<usize>,
+    ins: Vec<usize>,
+}
+
+struct E<'a> {
+    item: &'a Value,
+    from: usize,
+    to: usize,
+    value: f64,
+    dy: f64,
+    sy: f64,
+    ty: f64,
+}
+
+pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
+    let opt = s.opt;
+    let b = boxed(
+        opt,
+        json!({"left": "5%", "top": "5%", "right": "20%", "bottom": "5%"}),
+        area,
+    );
+    let vertical = text(opt, "orient") == Some("vertical");
+    let node_w = num(opt, "nodeWidth").unwrap_or(20.0);
+    let gap = num(opt, "nodeGap").unwrap_or(8.0);
+    let (width, height) = if vertical { (b.h, b.w) } else { (b.w, b.h) };
+
+    let items = if opt.get("data").is_some() {
+        list(opt, "data")
+    } else {
+        list(opt, "nodes")
+    };
+    let mut nodes: Vec<N> = Vec::new();
+    let mut by_name: HashMap<String, usize> = HashMap::new();
+    for item in items {
+        let name = item
+            .get("name")
+            .map(|n| crate::data::Cell::from_json(n).label())
+            .unwrap_or_default();
+        by_name.insert(name.clone(), nodes.len());
+        nodes.push(N {
+            item,
+            name,
+            value: num(item, "value").unwrap_or(0.0),
+            depth: 0,
+            x: 0.0,
+            y: 0.0,
+            dy: 0.0,
+            outs: Vec::new(),
+            ins: Vec::new(),
+        });
+    }
+    let link_items = if opt.get("links").is_some() {
+        list(opt, "links")
+    } else {
+        list(opt, "edges")
+    };
+    let mut edges: Vec<E> = Vec::new();
+    let find = |v: Option<&Value>, by_name: &HashMap<String, usize>, n: usize| -> Option<usize> {
+        match v? {
+            Value::Number(k) => k.as_u64().map(|k| k as usize).filter(|k| *k < n),
+            other => by_name
+                .get(&crate::data::Cell::from_json(other).label())
+                .copied(),
+        }
+    };
+    for item in link_items {
+        let (Some(from), Some(to)) = (
+            find(item.get("source"), &by_name, nodes.len()),
+            find(item.get("target"), &by_name, nodes.len()),
+        ) else {
+            continue;
+        };
+        let value = ctx.tween_value(
+            s.index,
+            10_000 + edges.len(),
+            0,
+            num(item, "value").unwrap_or(0.0),
+        );
+        nodes[from].outs.push(edges.len());
+        nodes[to].ins.push(edges.len());
+        edges.push(E {
+            item,
+            from,
+            to,
+            value,
+            dy: 0.0,
+            sy: 0.0,
+            ty: 0.0,
+        });
+    }
+    if nodes.is_empty() {
+        return;
+    }
+    for n in &mut nodes {
+        let o: f64 = n.outs.iter().map(|&e| edges[e].value).sum();
+        let i: f64 = n.ins.iter().map(|&e| edges[e].value).sum();
+        n.value = o.max(i).max(n.value);
+    }
+
+    // Columns: Kahn's waves.
+    let mut indeg: Vec<usize> = nodes.iter().map(|n| n.ins.len()).collect();
+    let mut wave: Vec<usize> = (0..nodes.len()).filter(|&k| indeg[k] == 0).collect();
+    let mut x = 0;
+    let mut seen = 0;
+    while !wave.is_empty() {
+        let mut next = Vec::new();
+        for &k in &wave {
+            nodes[k].depth = num(nodes[k].item, "depth")
+                .filter(|d| *d >= 0.0)
+                .map_or(x, |d| d as usize);
+            seen += 1;
+            for &e in &nodes[k].outs {
+                let t = edges[e].to;
+                indeg[t] -= 1;
+                if indeg[t] == 0 {
+                    next.push(t);
+                }
+            }
+        }
+        wave = next;
+        x += 1;
+    }
+    if seen < nodes.len() {
+        // A cycle: ECharts refuses it.
+        return;
+    }
+    let max_depth = nodes
+        .iter()
+        .map(|n| n.depth)
+        .max()
+        .unwrap_or(0)
+        .max(x.saturating_sub(1));
+    match text(opt, "nodeAlign").unwrap_or("justify") {
+        "left" => {}
+        "right" => {
+            // Each node's distance from a sink.
+            let mut height = vec![0usize; nodes.len()];
+            let mut level: Vec<usize> = (0..nodes.len())
+                .filter(|&k| nodes[k].outs.is_empty())
+                .collect();
+            let mut h = 0;
+            let mut guard = 0;
+            while !level.is_empty() && guard <= nodes.len() {
+                let mut next = Vec::new();
+                for &k in &level {
+                    height[k] = h;
+                    for &e in &nodes[k].ins {
+                        next.push(edges[e].from);
+                    }
+                }
+                next.sort_unstable();
+                next.dedup();
+                level = next;
+                h += 1;
+                guard += 1;
+            }
+            for (k, n) in nodes.iter_mut().enumerate() {
+                if num(n.item, "depth").is_none() {
+                    n.depth = max_depth.saturating_sub(height[k]);
+                }
+            }
+        }
+        _ => {
+            for n in &mut nodes {
+                if n.outs.is_empty() && num(n.item, "depth").is_none() {
+                    n.depth = max_depth;
+                }
+            }
+        }
+    }
+    let kx = if max_depth > 0 {
+        (width - node_w) / max_depth as f64
+    } else {
+        0.0
+    };
+    for n in &mut nodes {
+        n.x = n.depth as f64 * kx;
+    }
+    let mut columns: Vec<Vec<usize>> = vec![Vec::new(); max_depth + 1];
+    for (k, n) in nodes.iter().enumerate() {
+        columns[n.depth.min(max_depth)].push(k);
+    }
+    columns.retain(|c| !c.is_empty());
+
+    let ky = columns
+        .iter()
+        .map(|c| {
+            let sum: f64 = c.iter().map(|&k| nodes[k].value).sum();
+            if sum > 0.0 {
+                (height - (c.len() as f64 - 1.0) * gap) / sum
+            } else {
+                f64::INFINITY
+            }
+        })
+        .fold(f64::INFINITY, f64::min);
+    let ky = if ky.is_finite() { ky.max(0.0) } else { 0.0 };
+    for c in &columns {
+        for (i, &k) in c.iter().enumerate() {
+            nodes[k].y = i as f64;
+            nodes[k].dy = nodes[k].value * ky;
+        }
+    }
+    for e in &mut edges {
+        e.dy = e.value * ky;
+    }
+    let sort = !matches!(opt.get("sort"), Some(Value::Null));
+    let resolve = |nodes: &mut Vec<N>, columns: &[Vec<usize>]| {
+        for c in columns {
+            let mut c = c.clone();
+            if sort {
+                c.sort_by(|a, b| nodes[*a].y.total_cmp(&nodes[*b].y));
+            }
+            let mut y0 = 0.0;
+            for &k in &c {
+                if y0 - nodes[k].y > 0.0 {
+                    nodes[k].y = y0;
+                }
+                y0 = nodes[k].y + nodes[k].dy + gap;
+            }
+            let over = y0 - gap - height;
+            if over > 0.0 {
+                let last = *c.last().unwrap_or(&0);
+                nodes[last].y -= over;
+                let mut y0 = nodes[last].y;
+                for &k in c.iter().rev().skip(1) {
+                    let d = nodes[k].y + nodes[k].dy + gap - y0;
+                    if d > 0.0 {
+                        nodes[k].y -= d;
+                    }
+                    y0 = nodes[k].y;
+                }
+            }
+        }
+    };
+    resolve(&mut nodes, &columns);
+    let iterations = if nodes.iter().any(|n| n.value == 0.0) {
+        0
+    } else {
+        num(opt, "layoutIterations").unwrap_or(32.0) as usize
+    };
+    let center = |n: &N| n.y + n.dy / 2.0;
+    let mut alpha = 1.0;
+    for _ in 0..iterations {
+        alpha *= 0.99;
+        for c in columns.iter().rev() {
+            for &k in c {
+                if nodes[k].outs.is_empty() {
+                    continue;
+                }
+                let (mut sum, mut w) = (0.0, 0.0);
+                for &e in &nodes[k].outs {
+                    sum += center(&nodes[edges[e].to]) * edges[e].value;
+                    w += edges[e].value;
+                }
+                let y = if w > 0.0 {
+                    sum / w
+                } else {
+                    nodes[k]
+                        .outs
+                        .iter()
+                        .map(|&e| center(&nodes[edges[e].to]))
+                        .sum::<f64>()
+                        / nodes[k].outs.len() as f64
+                };
+                let d = (y - center(&nodes[k])) * alpha;
+                nodes[k].y += d;
+            }
+        }
+        resolve(&mut nodes, &columns);
+        for c in &columns {
+            for &k in c {
+                if nodes[k].ins.is_empty() {
+                    continue;
+                }
+                let (mut sum, mut w) = (0.0, 0.0);
+                for &e in &nodes[k].ins {
+                    sum += center(&nodes[edges[e].from]) * edges[e].value;
+                    w += edges[e].value;
+                }
+                let y = if w > 0.0 {
+                    sum / w
+                } else {
+                    nodes[k]
+                        .ins
+                        .iter()
+                        .map(|&e| center(&nodes[edges[e].from]))
+                        .sum::<f64>()
+                        / nodes[k].ins.len() as f64
+                };
+                let d = (y - center(&nodes[k])) * alpha;
+                nodes[k].y += d;
+            }
+        }
+        resolve(&mut nodes, &columns);
+    }
+    for k in 0..nodes.len() {
+        let mut outs = nodes[k].outs.clone();
+        outs.sort_by(|a, b| nodes[edges[*a].to].y.total_cmp(&nodes[edges[*b].to].y));
+        let mut sy = 0.0;
+        for e in outs {
+            edges[e].sy = sy;
+            sy += edges[e].dy;
+        }
+        let mut ins = nodes[k].ins.clone();
+        ins.sort_by(|a, b| nodes[edges[*a].from].y.total_cmp(&nodes[edges[*b].from].y));
+        let mut ty = 0.0;
+        for e in ins {
+            edges[e].ty = ty;
+            ty += edges[e].dy;
+        }
+    }
+
+    // Node colours: along the palette by value.
+    let (vmin, vmax) = nodes
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), n| {
+            (a.min(n.value), b.max(n.value))
+        });
+    let palette: Vec<Color> = (0..ctx.theme.palette.len().max(1))
+        .map(|i| ctx.theme.series_color(i))
+        .collect();
+    let colors: Vec<Color> = nodes
+        .iter()
+        .map(|n| {
+            let t = if vmax > vmin {
+                (n.value - vmin) / (vmax - vmin)
+            } else {
+                0.0
+            };
+            let v = t * (palette.len() - 1) as f64;
+            let (i, j) = (v.floor() as usize, v.ceil() as usize);
+            let fallback = palette[i].lerp(palette[j], (v - i as f64) as f32);
+            item_color(n.item, color(opt, "itemStyle.color").unwrap_or(fallback))
+        })
+        .collect();
+
+    let grow = ctx.grow();
+    let to_screen = |px: f64, py: f64| {
+        if vertical {
+            Point::new(b.x + py, b.y + px)
+        } else {
+            Point::new(b.x + px, b.y + py)
+        }
+    };
+    let curve = num(opt, "lineStyle.curveness").unwrap_or(0.5);
+    let base_opacity = num(opt, "lineStyle.opacity").unwrap_or(0.2) as f32;
+    let hover = ctx.hover.filter(|(si, _)| *si == s.index);
+    for (k, e) in edges.iter().enumerate() {
+        let (n1, n2) = (&nodes[e.from], &nodes[e.to]);
+        let extent = e.dy.max(1.0);
+        let (x1, y1, x2, y2) = (n1.x + node_w, n1.y + e.sy, n2.x, n2.y + e.ty);
+        let x2 = x1 + (x2 - x1) * grow;
+        let (cx1, cx2) = (
+            x1 * (1.0 - curve) + x2 * curve,
+            x1 * curve + x2 * (1.0 - curve),
+        );
+        let mut path = Path::new();
+        path.move_to(to_screen(x1, y1));
+        path.cubic_to(to_screen(cx1, y1), to_screen(cx2, y2), to_screen(x2, y2));
+        path.line_to(to_screen(x2, y2 + extent));
+        path.cubic_to(
+            to_screen(cx2, y2 + extent),
+            to_screen(cx1, y1 + extent),
+            to_screen(x1, y1 + extent),
+        );
+        path.close();
+        let style = |p: &str| at(e.item, p).or_else(|| at(opt, p));
+        let lit = hover.is_some_and(|(_, i)| i == nodes.len() + k || i == e.from || i == e.to);
+        let opacity = if lit {
+            0.5
+        } else {
+            style("lineStyle.opacity")
+                .and_then(Value::as_f64)
+                .map_or(base_opacity, |o| o as f32)
+        };
+        let fill = match style("lineStyle.color").and_then(Value::as_str) {
+            Some("source") => Fill::Solid(colors[e.from].faded(opacity)),
+            Some("target") => Fill::Solid(colors[e.to].faded(opacity)),
+            Some("gradient") => Fill::Linear {
+                start: to_screen(x1, y1),
+                end: to_screen(x2, y1),
+                stops: vec![
+                    Stop {
+                        offset: 0.0,
+                        color: colors[e.from].faded(opacity),
+                    },
+                    Stop {
+                        offset: 1.0,
+                        color: colors[e.to].faded(opacity),
+                    },
+                ],
+            },
+            Some(c) => Fill::Solid(
+                Color::parse(c)
+                    .unwrap_or(ctx.theme.neutral(50))
+                    .faded(opacity),
+            ),
+            None => Fill::Solid(ctx.theme.neutral(50).faded(opacity)),
+        };
+        scene.fill_path(path, fill);
+        let mid = to_screen((x1 + x2) / 2.0, (y1 + y2) / 2.0 + extent / 2.0);
+        let r = (extent / 2.0).max(3.0);
+        out.hits.push(Hit {
+            series: s.index,
+            index: nodes.len() + k,
+            shape: HitShape::Rect(Rect::new(mid.x - r, mid.y - r, 2.0 * r, 2.0 * r)),
+            series_name: s.display_name().to_owned(),
+            name: format!("{} > {}", n1.name, n2.name),
+            value: number(e.value),
+            percent: None,
+            color: colors[e.from],
+            raw: e.item.get("value").cloned().unwrap_or(Value::Null),
+        });
+    }
+    let label_show = flag(opt, "label.show").unwrap_or(true);
+    let size = ctx.font(at(opt, "label"), 12.0);
+    for (k, n) in nodes.iter().enumerate() {
+        let r = if vertical {
+            Rect::new(b.x + n.y, b.y + n.x, n.dy, node_w)
+        } else {
+            Rect::new(b.x + n.x, b.y + n.y, node_w, n.dy)
+        };
+        scene.rect(r, Fill::Solid(colors[k].faded(grow.max(0.0) as f32)));
+        if label_show {
+            let pos =
+                text(opt, "label.position").unwrap_or(if vertical { "bottom" } else { "right" });
+            let (at_p, align, baseline) = match pos {
+                "left" => (
+                    Point::new(r.x - 5.0, r.y + r.h / 2.0),
+                    Align::Right,
+                    Baseline::Middle,
+                ),
+                "inside" => (
+                    Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0),
+                    Align::Center,
+                    Baseline::Middle,
+                ),
+                "top" => (
+                    Point::new(r.x + r.w / 2.0, r.y - 5.0),
+                    Align::Center,
+                    Baseline::Bottom,
+                ),
+                "bottom" => (
+                    Point::new(r.x + r.w / 2.0, r.y + r.h + 5.0),
+                    Align::Center,
+                    Baseline::Top,
+                ),
+                _ => (
+                    Point::new(r.x + r.w + 5.0, r.y + r.h / 2.0),
+                    Align::Left,
+                    Baseline::Middle,
+                ),
+            };
+            scene.text(Text {
+                at: at_p,
+                text: n.name.clone(),
+                size,
+                color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
+                align,
+                baseline,
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+        out.hits.push(Hit {
+            series: s.index,
+            index: k,
+            shape: HitShape::Rect(r),
+            series_name: s.display_name().to_owned(),
+            name: n.name.clone(),
+            value: number(n.value),
+            percent: None,
+            color: colors[k],
+            raw: n.item.get("value").cloned().unwrap_or(Value::Null),
+        });
+    }
+}

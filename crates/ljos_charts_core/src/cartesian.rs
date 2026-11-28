@@ -9,7 +9,11 @@
 //! (`calcBarWidthAndOffset`, `layout`), `src/processor/dataStack.ts`
 //! (`samesign` stacking), `src/chart/line/LineView.ts` and `poly.ts`
 //! (segments, `smooth`, `step`, area), `src/chart/bar/BarView.ts`,
-//! `src/chart/scatter/ScatterView.ts` and `src/util/symbol.ts`.
+//! `src/chart/scatter/ScatterView.ts` and `src/util/symbol.ts`; candlestick
+//! from `src/chart/candlestick/candlestickLayout.ts`, `CandlestickSeries.ts`
+//! and `CandlestickView.ts`; boxplot from `src/chart/boxplot/boxplotLayout.ts`,
+//! `BoxplotSeries.ts` and `BoxplotView.ts`; heatmap from
+//! `src/chart/heatmap/HeatmapView.ts` and `HeatmapSeries.ts`.
 
 use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name, series_data};
@@ -26,7 +30,25 @@ use std::collections::HashMap;
 
 /// The series types drawn on a grid.
 pub fn is_cartesian(kind: &str) -> bool {
-    matches!(kind, "line" | "bar" | "scatter" | "effectScatter")
+    matches!(
+        kind,
+        "line" | "bar" | "scatter" | "effectScatter" | "candlestick" | "k" | "boxplot" | "heatmap"
+    )
+}
+
+/// The series whose items are several values at one base: `[open, close,
+/// lowest, highest]` or `[min, Q1, median, Q3, max]`.
+fn is_multi(kind: &str) -> bool {
+    matches!(kind, "candlestick" | "k" | "boxplot")
+}
+
+/// What each of a multi-value item's values is called in its tooltip.
+fn multi_names(kind: &str) -> &'static [&'static str] {
+    if kind == "boxplot" {
+        &["min", "Q1", "median", "Q3", "max"]
+    } else {
+        &["open", "close", "lowest", "highest"]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +110,8 @@ struct Laid<'a> {
     names: Vec<Option<String>>,
     raw: Vec<Value>,
     styles: Vec<Option<Value>>,
+    /// A multi-value item's values, in the order the option writes them.
+    vals: Vec<Vec<f64>>,
 }
 
 fn axis_kind(opt: &Value, fallback: Kind) -> Kind {
@@ -219,7 +243,11 @@ fn grid<'a>(
             continue;
         }
         let base_is_y = xs[xi].kind != Kind::Category && ys[yi].kind == Kind::Category;
-        let shape = Shape::Cartesian { base_is_y };
+        let shape = match s.kind {
+            "boxplot" => Shape::Tuple { width: 6 },
+            k if is_multi(k) => Shape::Tuple { width: 5 },
+            _ => Shape::Cartesian { base_is_y },
+        };
         let nth = if s.opt.get("data").is_none() {
             nth_on_dataset += 1;
             nth_on_dataset - 1
@@ -238,7 +266,43 @@ fn grid<'a>(
         let mut names = Vec::new();
         let mut raw = Vec::new();
         let mut styles = Vec::new();
+        let mut vals = Vec::new();
+        let multi = is_multi(s.kind);
         for (i, d) in data.iter().enumerate() {
+            if multi {
+                let base_def = if base_is_y { &mut ys[yi] } else { &mut xs[xi] };
+                let Some(base) = base_def.cell(d.get(0)) else {
+                    continue;
+                };
+                let v: Vec<f64> = d
+                    .dims
+                    .iter()
+                    .skip(1)
+                    .map(|c| c.num().unwrap_or(f64::NAN))
+                    .collect();
+                let lo = v
+                    .iter()
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .fold(f64::INFINITY, f64::min);
+                let hi = v
+                    .iter()
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .fold(f64::NEG_INFINITY, f64::max);
+                items.push(Item {
+                    index: i,
+                    base,
+                    from: lo.is_finite().then_some(lo),
+                    to: if hi.is_finite() { hi } else { f64::NAN },
+                    extra: None,
+                });
+                names.push(d.name.clone());
+                raw.push(Value::Array(d.dims.iter().skip(1).map(cell_json).collect()));
+                styles.push(d.item.clone());
+                vals.push(v);
+                continue;
+            }
             let x = xs[xi].cell(d.get(0));
             let y = ys[yi].cell(d.get(1));
             let (base, value) = if base_is_y { (y, x) } else { (x, y) };
@@ -258,6 +322,7 @@ fn grid<'a>(
                 _ => Value::Array(d.dims.iter().map(cell_json).collect()),
             });
             styles.push(d.item.clone());
+            vals.push(Vec::new());
         }
         laid.push(Laid {
             s,
@@ -268,6 +333,7 @@ fn grid<'a>(
             names,
             raw,
             styles,
+            vals,
         });
     }
     if laid.is_empty() {
@@ -333,6 +399,7 @@ fn grid<'a>(
             retain_by(&mut l.names, &keep);
             retain_by(&mut l.raw, &keep);
             retain_by(&mut l.styles, &keep);
+            retain_by(&mut l.vals, &keep);
         }
         if let Some(w) = windows.get(&axis_of(l, false)) {
             let (lo, hi) = (w[0], w[1]);
@@ -348,6 +415,9 @@ fn grid<'a>(
     let mut stacks: HashMap<(String, String, u64), (f64, f64)> = HashMap::new();
     for l in &mut laid {
         let si = l.s.index;
+        if is_multi(l.s.kind) || l.s.kind == "heatmap" {
+            continue;
+        }
         let stack = text(l.s.opt, "stack").map(str::to_owned);
         let base_key = axis_of(l, true);
         for it in &mut l.items {
@@ -574,6 +644,7 @@ fn grid<'a>(
 
     // Bars share each band of their base axis.
     let bar_slots = bar_layout(&laid, &infos, &axis_of);
+    let box_slots = box_layout(&laid, &infos, &axis_of);
 
     let mut order: Vec<usize> = (0..laid.len()).collect();
     order.sort_by_key(|&i| {
@@ -639,6 +710,43 @@ fn grid<'a>(
             "line" => draw_line(
                 ctx, scene, out, l, rect, reveal, value_base, &point, &mut track,
             ),
+            "candlestick" | "k" => {
+                let width = candle_width(l, &infos[&base_key]);
+                draw_multi(
+                    ctx,
+                    scene,
+                    out,
+                    l,
+                    &infos[&base_key],
+                    rect,
+                    width,
+                    0.0,
+                    &point,
+                    &mut track,
+                );
+            }
+            "boxplot" => {
+                let (width, offset) = box_slots.get(&l.s.index).copied().unwrap_or((10.0, 0.0));
+                draw_multi(
+                    ctx,
+                    scene,
+                    out,
+                    l,
+                    &infos[&base_key],
+                    rect,
+                    width,
+                    offset,
+                    &point,
+                    &mut track,
+                );
+            }
+            "heatmap" => {
+                let axes = [
+                    &infos[&format!("x{}", l.x_axis)],
+                    &infos[&format!("y{}", l.y_axis)],
+                ];
+                draw_heatmap(ctx, scene, out, l, rect, axes, &point, &mut track);
+            }
             _ => draw_scatter(ctx, scene, out, l, rect, grow, &point, &mut track),
         }
         scene.fade_from(first, ctx.entrance_opacity());
@@ -1096,7 +1204,7 @@ fn draw_axis(
             }
             (false, "middle" | "center") => {
                 txt.at = Point::new(c + out_dir * (gap + extent + margin), t);
-                txt.rotate = -std::f64::consts::FRAC_PI_2 * out_dir.signum() * -1.0;
+                txt.rotate = std::f64::consts::FRAC_PI_2 * out_dir.signum();
                 txt.rotate = if out_dir < 0.0 {
                     -std::f64::consts::FRAC_PI_2
                 } else {
@@ -1420,14 +1528,26 @@ fn emphasis(fill: &Fill) -> Fill {
 }
 
 fn display_value(l: &Laid, k: usize, it: &Item) -> String {
-    if l.s.kind == "scatter" || l.s.kind == "effectScatter" {
-        if let Value::Array(a) = &l.raw[k] {
-            return a
-                .iter()
-                .map(|v| Cell::from_json(v).label())
-                .collect::<Vec<_>>()
-                .join(", ");
-        }
+    let number = |v: f64| crate::number::add_commas(crate::number::round(v, 10));
+    if is_multi(l.s.kind) {
+        return multi_names(l.s.kind)
+            .iter()
+            .zip(&l.vals[k])
+            .map(|(n, v)| format!("{n}: {}", number(*v)))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
+    if l.s.kind == "heatmap" {
+        return it.extra.map_or_else(|| "-".to_owned(), number);
+    }
+    if (l.s.kind == "scatter" || l.s.kind == "effectScatter")
+        && let Value::Array(a) = &l.raw[k]
+    {
+        return a
+            .iter()
+            .map(|v| Cell::from_json(v).label())
+            .collect::<Vec<_>>()
+            .join(", ");
     }
     let v = match it.from {
         Some(f) if text(l.s.opt, "stack").is_some() => it.to - f,
@@ -1957,4 +2077,328 @@ fn shadow_of(laid: &[Laid], axis: &AxisInfo, fulls: &HashMap<String, [f64; 2]>) 
         .step_by(step)
         .map(|(t, v)| (t, (v - lo) / range))
         .collect()
+}
+
+/// The band one item of `l` has along its base axis, in pixels.
+fn band_px(l: &Laid, base: &AxisInfo) -> f64 {
+    let length = (base.end - base.start).abs();
+    match base.scale {
+        Scale::Category { .. } => length * base.scale.band(),
+        Scale::Value(_) => length / l.items.len().max(1) as f64,
+    }
+}
+
+/// candlestickLayout.ts `calculateCandleWidth`.
+fn candle_width(l: &Laid, base: &AxisInfo) -> f64 {
+    let band = band_px(l, base);
+    let pct = |key: &str, default: f64| {
+        l.s.opt
+            .get(key)
+            .and_then(|v| parse_percent(v, band))
+            .unwrap_or(default)
+    };
+    match l.s.opt.get("barWidth").and_then(|v| parse_percent(v, band)) {
+        Some(w) => w,
+        None => (band / 2.0)
+            .min(pct("barMaxWidth", band))
+            .max(pct("barMinWidth", 1.0)),
+    }
+}
+
+/// boxplotLayout.ts: the boxplots on one base axis share its band, each a
+/// box of `boxWidth` bounds with gaps of 30 % of a box between them.
+fn box_layout(
+    laid: &[Laid],
+    infos: &HashMap<String, AxisInfo>,
+    axis_of: &dyn Fn(&Laid, bool) -> String,
+) -> HashMap<usize, (f64, f64)> {
+    let mut out = HashMap::new();
+    let mut by_axis: Vec<(String, Vec<&Laid>)> = Vec::new();
+    for l in laid.iter().filter(|l| l.s.kind == "boxplot" && l.s.visible) {
+        let key = axis_of(l, true);
+        match by_axis.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, v)) => v.push(l),
+            None => by_axis.push((key, vec![l])),
+        }
+    }
+    for (key, boxes) in by_axis {
+        let band = band_px(boxes[0], &infos[&key]);
+        let n = boxes.len() as f64;
+        let available = band * 0.8 - 2.0;
+        let gap = available / n * 0.3;
+        let mut width = (available - gap * (n - 1.0)) / n;
+        let bounds = match at(boxes[0].s.opt, "boxWidth") {
+            Some(Value::Array(b)) if b.len() == 2 => [
+                parse_percent(&b[0], band).unwrap_or(7.0),
+                parse_percent(&b[1], band).unwrap_or(50.0),
+            ],
+            _ => [7.0, 50.0],
+        };
+        width = width.clamp(bounds[0].min(bounds[1]), bounds[1].max(bounds[0]));
+        let mut offset = width / 2.0 - available / 2.0;
+        for l in boxes {
+            out.insert(l.s.index, (width, offset));
+            offset += gap + width;
+        }
+    }
+    out
+}
+
+/// A rectangle across the base axis at `at` (its centre, in pixels along
+/// the base) from value pixel `v0` to `v1`.
+fn across(base_is_y: bool, at: f64, width: f64, v0: f64, v1: f64) -> Rect {
+    if base_is_y {
+        Rect::new(v0.min(v1), at - width / 2.0, (v1 - v0).abs(), width)
+    } else {
+        Rect::new(at - width / 2.0, v0.min(v1), width, (v1 - v0).abs())
+    }
+}
+
+/// Candlesticks (`[open, close, lowest, highest]`: a body from open to
+/// close, a wick from lowest to highest, red rising and green falling, as
+/// CandlestickSeries' defaults) and boxplots (`[min, Q1, median, Q3, max]`:
+/// a box from Q1 to Q3, whiskers out to min and max, lines across at min,
+/// median and max).
+#[allow(clippy::too_many_arguments)]
+fn draw_multi(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    l: &Laid,
+    base: &AxisInfo,
+    rect: Rect,
+    width: f64,
+    offset: f64,
+    point: &dyn Fn(f64, f64) -> Point,
+    track: &mut Track,
+) {
+    let candle = l.s.kind != "boxplot";
+    let opt = l.s.opt;
+    let up = crate::option::color(opt, "itemStyle.color").unwrap_or_else(|| {
+        if candle {
+            Color::parse("#eb5454").unwrap_or(Color::BLACK)
+        } else {
+            ctx.theme.surface
+        }
+    });
+    let down = crate::option::color(opt, "itemStyle.color0")
+        .unwrap_or_else(|| Color::parse("#47b262").unwrap_or(Color::BLACK));
+    let up_border = crate::option::color(opt, "itemStyle.borderColor").unwrap_or(if candle {
+        up
+    } else {
+        l.s.color
+    });
+    let down_border = crate::option::color(opt, "itemStyle.borderColor0").unwrap_or(down);
+    let border_w = num(opt, "itemStyle.borderWidth").unwrap_or(1.0);
+    let along = |p: Point| if l.base_is_y { p.y } else { p.x };
+    let across_px = |p: Point| if l.base_is_y { p.x } else { p.y };
+    let mut prev_close: Option<f64> = None;
+    for (k, it) in l.items.iter().enumerate() {
+        let v = &l.vals[k];
+        if v.len() < if candle { 4 } else { 5 } || v.iter().any(|x| !x.is_finite()) {
+            prev_close = None;
+            continue;
+        }
+        let px = |value: f64| across_px(point(it.base, value));
+        let c = along(point(it.base, v[0])) + offset;
+        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let hovered = ctx.hover == Some((l.s.index, it.index));
+        let stroke_w = if hovered { border_w + 1.0 } else { border_w };
+        let (shape, color) = if candle {
+            let (open, close, low, high) = (v[0], v[1], v[2], v[3]);
+            // A flat candle takes the sign of the change from the last close.
+            let rising = match close.partial_cmp(&open) {
+                Some(std::cmp::Ordering::Greater) => true,
+                Some(std::cmp::Ordering::Less) => false,
+                _ => prev_close.is_none_or(|p| close >= p),
+            };
+            prev_close = Some(close);
+            let (fill, border) = if rising {
+                (
+                    style_color(style, "color").unwrap_or(up),
+                    style_color(style, "borderColor").unwrap_or(up_border),
+                )
+            } else {
+                (
+                    style_color(style, "color0").unwrap_or(down),
+                    style_color(style, "borderColor0").unwrap_or(down_border),
+                )
+            };
+            let stroke = Stroke {
+                color: border,
+                width: stroke_w,
+            };
+            let body = across(l.base_is_y, c, width, px(open), px(close));
+            let (b0, b1) = (px(open.max(close)), px(open.min(close)));
+            let wick = |a: f64, b: f64| {
+                if l.base_is_y {
+                    (Point::new(a, c), Point::new(b, c))
+                } else {
+                    (Point::new(c, a), Point::new(c, b))
+                }
+            };
+            let (a, b) = wick(px(high), b0);
+            scene.line(a, b, stroke);
+            let (a, b) = wick(b1, px(low));
+            scene.line(a, b, stroke);
+            scene.rounded(body, 0.0, Some(Fill::Solid(fill)), Some(stroke));
+            (across(l.base_is_y, c, width, px(low), px(high)), fill)
+        } else {
+            let fill = style_color(style, "color").unwrap_or(up);
+            let border = style_color(style, "borderColor").unwrap_or(up_border);
+            let stroke = Stroke {
+                color: border,
+                width: stroke_w,
+            };
+            let (min, q1, median, q3, max) = (v[0], v[1], v[2], v[3], v[4]);
+            let at_v = |a: f64, value: f64| {
+                if l.base_is_y {
+                    Point::new(px(value), a)
+                } else {
+                    Point::new(a, px(value))
+                }
+            };
+            let half = width / 2.0;
+            scene.rounded(
+                across(l.base_is_y, c, width, px(q1), px(q3)),
+                0.0,
+                Some(Fill::Solid(fill)),
+                Some(stroke),
+            );
+            scene.line(at_v(c, q3), at_v(c, max), stroke);
+            scene.line(at_v(c, q1), at_v(c, min), stroke);
+            for value in [min, median, max] {
+                scene.line(at_v(c - half, value), at_v(c + half, value), stroke);
+            }
+            (across(l.base_is_y, c, width, px(min), px(max)), border)
+        };
+        if rect.intersect(&shape).is_none() {
+            continue;
+        }
+        let value_text = display_value(l, k, it);
+        let anchor = if l.base_is_y {
+            Point::new(shape.right(), c)
+        } else {
+            Point::new(c, shape.y)
+        };
+        track
+            .items
+            .push((it.base, value_text.clone(), anchor, it.index));
+        out.hits.push(Hit {
+            series: l.s.index,
+            index: it.index,
+            shape: HitShape::Rect(shape),
+            series_name: l.s.display_name().to_owned(),
+            name: item_name(l, k, base, it.base),
+            value: value_text,
+            percent: None,
+            color,
+            raw: l.raw[k].clone(),
+        });
+    }
+}
+
+/// Heatmap cells on two category axes, coloured by the visualMap that
+/// covers the series (or the series' colour when none does).
+#[allow(clippy::too_many_arguments)]
+fn draw_heatmap(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    l: &Laid,
+    rect: Rect,
+    axes: [&AxisInfo; 2],
+    point: &dyn Fn(f64, f64) -> Point,
+    track: &mut Track,
+) {
+    let size = |a: &AxisInfo| match a.scale {
+        Scale::Category { .. } => (a.end - a.start).abs() * a.scale.band(),
+        Scale::Value(_) => 1.0,
+    };
+    let (w, h) = (size(axes[0]), size(axes[1]));
+    let map = crate::visual_map::for_series(ctx, l.s.index);
+    let border_w = num(l.s.opt, "itemStyle.borderWidth").unwrap_or(0.0);
+    let border_c =
+        crate::option::color(l.s.opt, "itemStyle.borderColor").unwrap_or(ctx.theme.surface);
+    let label_show = flag(l.s.opt, "label.show").unwrap_or(false);
+    let label_size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
+    for (k, it) in l.items.iter().enumerate() {
+        let Some(value) = it.extra.filter(|v| v.is_finite()) else {
+            continue;
+        };
+        if !it.to.is_finite() {
+            continue;
+        }
+        let p = point(it.base, it.to);
+        let cell = Rect::new(
+            (p.x - w / 2.0).round(),
+            (p.y - h / 2.0).round(),
+            w.round(),
+            h.round(),
+        );
+        let Some(shown) = rect.intersect(&cell) else {
+            continue;
+        };
+        let color = match &map {
+            Some(m) => match m.color(value) {
+                Some(c) => c,
+                None => continue,
+            },
+            None => l.s.color,
+        };
+        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let color = style_color(style, "color").unwrap_or(color);
+        let hovered = ctx.hover == Some((l.s.index, it.index));
+        let fill = if hovered {
+            emphasis(&Fill::Solid(color))
+        } else {
+            Fill::Solid(color)
+        };
+        let stroke = (border_w > 0.0).then_some(Stroke {
+            color: border_c,
+            width: border_w,
+        });
+        scene.rounded(shown, 0.0, Some(fill), stroke);
+        if hovered {
+            scene.marks.push(crate::scene::Mark::Shadow {
+                rect: shown,
+                radius: 0.0,
+                blur: 10.0,
+                color: ctx.theme.shadow,
+            });
+        }
+        let value_text = display_value(l, k, it);
+        if label_show {
+            scene.text(Text {
+                at: Point::new(shown.x + shown.w / 2.0, shown.y + shown.h / 2.0),
+                text: value_text.clone(),
+                size: label_size,
+                color: crate::option::color(l.s.opt, "label.color")
+                    .unwrap_or(ctx.theme.text_on(color)),
+                align: Align::Center,
+                baseline: Baseline::Middle,
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+        track.items.push((it.base, value_text.clone(), p, it.index));
+        let name = match (
+            axes[0].categories.get(it.base as usize),
+            axes[1].categories.get(it.to as usize),
+        ) {
+            (Some(x), Some(y)) => format!("{x}, {y}"),
+            _ => l.names[k].clone().unwrap_or_default(),
+        };
+        out.hits.push(Hit {
+            series: l.s.index,
+            index: it.index,
+            shape: HitShape::Rect(shown),
+            series_name: l.s.display_name().to_owned(),
+            name,
+            value: value_text,
+            percent: None,
+            color,
+            raw: l.raw[k].clone(),
+        });
+    }
 }

@@ -22,6 +22,7 @@ pub mod scene;
 pub mod series;
 pub mod svg;
 pub mod theme;
+pub mod visual_map;
 pub mod zoom;
 
 pub use chart::{Chart, Response};

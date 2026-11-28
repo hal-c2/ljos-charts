@@ -324,7 +324,7 @@ impl Chart {
             .map(|s| s.index);
         r.repaint = hover != self.hover
             || slider != self.active_slider
-            || list(&self.option, "tooltip").first().is_some();
+            || !list(&self.option, "tooltip").is_empty();
         if hover != self.hover {
             self.hover_events(hover, &mut r);
         }
@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn the_wheel_zooms_inside_and_the_slider_follows() {
         let mut c = Chart::new();
-        let data: Vec<f64> = (0..100).map(|i| f64::from(i)).collect();
+        let data: Vec<f64> = (0..100).map(f64::from).collect();
         c.set_option(&json!({"xAxis": {"type": "category"}, "yAxis": {}, "dataZoom": [{"type": "inside"}, {"type": "slider"}], "series": [{"type": "line", "data": data}]}), true);
         c.build((600.0, 400.0), &Estimate, Anim::default());
         let g = c.layout().grids[0].rect;

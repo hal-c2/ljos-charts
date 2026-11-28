@@ -99,7 +99,7 @@ pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
     let mut out: Vec<(String, Color, &'static str)> = Vec::new();
     let mut nth_pie = 0;
     for s in ctx.series() {
-        if s.kind == "pie" || s.kind == "funnel" {
+        if matches!(s.kind, "pie" | "funnel" | "radar") {
             let on_dataset = s.opt.get("data").is_none();
             for sl in crate::pie::slices(ctx, s.opt, nth_pie) {
                 if !sl.name.is_empty() && !out.iter().any(|o| o.0 == sl.name) {
@@ -433,6 +433,8 @@ impl TipContent {
         for (_, name, value) in &self.rows {
             lines.push(if name.is_empty() {
                 value.clone()
+            } else if value.is_empty() {
+                name.clone()
             } else {
                 format!("{name} {value}")
             });

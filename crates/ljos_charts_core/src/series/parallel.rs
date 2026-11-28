@@ -1,0 +1,363 @@
+//! Parallel series and the parallel coordinate system they are drawn on.
+//!
+//! Ported from ECharts `src/coord/parallel/Parallel.ts` and
+//! `ParallelModel.ts` (the box 80/60/80/60, the axes evenly spaced across
+//! it, each with its own nice scale, low values at the bottom),
+//! `src/component/parallel/install.ts` and `src/coord/axisDefault.ts` (the
+//! axis defaults), `src/chart/parallel/ParallelSeries.ts` and
+//! `ParallelView.ts` (one polyline per item, width 1 at 0.45 opacity).
+//! Brushing an axis (`areaSelect`) and expanding axes are not ported yet.
+
+use super::{boxed, number};
+use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
+use crate::option::{at, color, list, num, text};
+use crate::scale::{Fixed, IntervalScale};
+use crate::scene::{Align, Baseline, Path, Point, Rect, Scene, Stroke, Text};
+use serde_json::{Value, json};
+
+enum AxisScale {
+    Value(IntervalScale),
+    Category(Vec<String>),
+}
+
+impl AxisScale {
+    /// 0 at the low end to 1 at the high end.
+    fn t(&self, v: &Value) -> Option<f64> {
+        match self {
+            AxisScale::Value(s) => {
+                let x = v.as_f64().or_else(|| v.as_str()?.parse().ok())?;
+                Some(s.normalize(x))
+            }
+            AxisScale::Category(c) => {
+                let label = crate::data::Cell::from_json(v).label();
+                let i = c.iter().position(|n| *n == label)? as f64;
+                Some((i + 0.5) / c.len().max(1) as f64)
+            }
+        }
+    }
+}
+
+pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
+    let opt = s.opt;
+    let pi = num(opt, "parallelIndex").unwrap_or(0.0) as usize;
+    let parallels = list(ctx.option, "parallel");
+    let coord = parallels.get(pi).copied().unwrap_or(&Value::Null);
+    let defaults = coord.get("parallelAxisDefault");
+    let mut axes: Vec<&Value> = list(ctx.option, "parallelAxis")
+        .into_iter()
+        .filter(|a| num(a, "parallelIndex").unwrap_or(0.0) as usize == pi)
+        .collect();
+    axes.sort_by_key(|a| num(a, "dim").unwrap_or(0.0) as i64);
+    if axes.is_empty() {
+        return;
+    }
+    let get = |a: &Value, p: &str| {
+        at(a, p)
+            .or_else(|| defaults.and_then(|d| at(d, p)))
+            .cloned()
+    };
+    let b = boxed(
+        coord,
+        json!({"left": 80, "top": 60, "right": 80, "bottom": 60}),
+        area,
+    );
+    let vertical = text(coord, "layout") == Some("vertical");
+    let raw: Vec<&Value> = opt
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().collect())
+        .unwrap_or_default();
+    let values = |row: &Value| -> Vec<Value> {
+        match row {
+            Value::Array(a) => a.clone(),
+            Value::Object(_) => row
+                .get("value")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    };
+    // Every axis's scale, from the data of every series on this system.
+    let all_rows: Vec<Vec<Value>> = list(ctx.option, "series")
+        .into_iter()
+        .filter(|o| {
+            text(o, "type") == Some("parallel")
+                && num(o, "parallelIndex").unwrap_or(0.0) as usize == pi
+        })
+        .flat_map(|o| {
+            o.get("data")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|r| values(&r))
+        .collect();
+    let scales: Vec<AxisScale> = axes
+        .iter()
+        .map(|a| {
+            let dim = num(a, "dim").unwrap_or(0.0) as usize;
+            if get(a, "type").as_ref().and_then(Value::as_str) == Some("category") {
+                let cats = get(a, "data")
+                    .and_then(|d| d.as_array().cloned())
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|v| crate::data::Cell::from_json(v.get("value").unwrap_or(v)).label())
+                    .collect();
+                return AxisScale::Category(cats);
+            }
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for r in &all_rows {
+                if let Some(v) = r.get(dim).and_then(|v| v.as_f64()) {
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+            }
+            let fixed = Fixed {
+                min: get(a, "min").and_then(|v| v.as_f64()),
+                max: get(a, "max").and_then(|v| v.as_f64()),
+            };
+            let include_zero = !get(a, "scale").and_then(|v| v.as_bool()).unwrap_or(false);
+            let split = get(a, "splitNumber")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(5.0) as u32;
+            AxisScale::Value(IntervalScale::nice(
+                [lo, hi],
+                fixed,
+                include_zero,
+                split,
+                None,
+            ))
+        })
+        .collect();
+    let n = axes.len();
+    let (len, across) = if vertical { (b.w, b.h) } else { (b.h, b.w) };
+    let step = if n > 1 { across / (n - 1) as f64 } else { 0.0 };
+    // Horizontal: the axes stand upright, low at the bottom.
+    let point = |i: usize, t: f64, inverse: bool| {
+        let t = if inverse { 1.0 - t } else { t };
+        if vertical {
+            Point::new(b.x + t * len, b.y + step * i as f64)
+        } else {
+            Point::new(b.x + step * i as f64, b.y + b.h - t * len)
+        }
+    };
+    let inverse: Vec<bool> = axes
+        .iter()
+        .map(|a| get(a, "inverse").and_then(|v| v.as_bool()).unwrap_or(false))
+        .collect();
+
+    // The lines first, under the axes.
+    let width = num(opt, "lineStyle.width").unwrap_or(1.0);
+    let opacity = num(opt, "lineStyle.opacity").unwrap_or(0.45) as f32;
+    let line_color = color(opt, "lineStyle.color").unwrap_or(s.color);
+    let grow = ctx.grow();
+    let hover = ctx.hover.filter(|(si, _)| *si == s.index).map(|(_, i)| i);
+    for (k, row) in raw.iter().enumerate() {
+        let vals = values(row);
+        let pts: Vec<Point> = axes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                let dim = num(a, "dim").unwrap_or(0.0) as usize;
+                let v = vals.get(dim)?;
+                let t = scales[i].t(v)?;
+                Some(point(i, t, inverse[i]))
+            })
+            .collect();
+        if pts.len() < 2 {
+            continue;
+        }
+        // The entrance draws the lines from the first axis across, as
+        // ParallelView's clip widens.
+        let reach = pts[0].x + (pts.last().map_or(0.0, |p| p.x) - pts[0].x) * grow;
+        let mut path = Path::new();
+        path.move_to(pts[0]);
+        for w in pts.windows(2) {
+            let (p, q) = (w[0], w[1]);
+            if vertical || q.x <= reach {
+                path.line_to(q);
+            } else {
+                let t = if q.x > p.x {
+                    ((reach - p.x) / (q.x - p.x)).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                path.line_to(Point::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
+                break;
+            }
+        }
+        let item_style = if row.is_object() {
+            color(row, "lineStyle.color")
+        } else {
+            None
+        };
+        let o = if row.is_object() {
+            num(row, "lineStyle.opacity").map_or(opacity, |o| o as f32)
+        } else {
+            opacity
+        };
+        let lit = hover == Some(k);
+        scene.stroke_path(
+            path,
+            Stroke {
+                color: item_style
+                    .unwrap_or(line_color)
+                    .faded(if lit { 1.0 } else { o }),
+                width: if lit { width + 1.0 } else { width },
+            },
+        );
+        let name = if row.is_object() {
+            text(row, "name").unwrap_or_default().to_owned()
+        } else {
+            String::new()
+        };
+        let value = axes
+            .iter()
+            .map(|a| {
+                let dim = num(a, "dim").unwrap_or(0.0) as usize;
+                let v = vals.get(dim).map_or("-".to_owned(), |v| {
+                    v.as_f64()
+                        .map_or_else(|| crate::data::Cell::from_json(v).label(), number)
+                });
+                format!("{}: {}", text(a, "name").unwrap_or_default(), v)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        for p in &pts {
+            out.hits.push(Hit {
+                series: s.index,
+                index: k,
+                shape: HitShape::Circle(*p, 4.0),
+                series_name: s.display_name().to_owned(),
+                name: name.clone(),
+                value: value.clone(),
+                percent: None,
+                color: item_style.unwrap_or(line_color),
+                raw: Value::Array(vals.clone()),
+            });
+        }
+    }
+
+    // The axes, once, under the first parallel series of this system.
+    let first = ctx
+        .series()
+        .into_iter()
+        .find(|o| {
+            o.kind == "parallel"
+                && o.visible
+                && num(o.opt, "parallelIndex").unwrap_or(0.0) as usize == pi
+        })
+        .map(|o| o.index);
+    if first != Some(s.index) {
+        return;
+    }
+    let theme = ctx.theme;
+    for (i, a) in axes.iter().enumerate() {
+        let a0 = point(i, 0.0, false);
+        let a1 = point(i, 1.0, false);
+        let axis_color = get(a, "axisLine.lineStyle.color")
+            .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
+            .unwrap_or(theme.axis_line);
+        if get(a, "axisLine.show")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+        {
+            scene.line(
+                a0,
+                a1,
+                Stroke {
+                    color: axis_color,
+                    width: 1.0,
+                },
+            );
+        }
+        let label_size = theme.font_size;
+        let label_color = get(a, "axisLabel.color")
+            .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
+            .unwrap_or(theme.axis_label);
+        let ticks: Vec<(f64, String)> = match &scales[i] {
+            AxisScale::Value(sc) => sc
+                .ticks()
+                .into_iter()
+                .map(|t| (sc.normalize(t), number(t)))
+                .collect(),
+            AxisScale::Category(c) => c
+                .iter()
+                .enumerate()
+                .map(|(k, n)| ((k as f64 + 0.5) / c.len().max(1) as f64, n.clone()))
+                .collect(),
+        };
+        for (t, label) in ticks {
+            let p = point(i, t, inverse[i]);
+            if vertical {
+                scene.line(
+                    p,
+                    Point::new(p.x, p.y + 5.0),
+                    Stroke {
+                        color: axis_color,
+                        width: 1.0,
+                    },
+                );
+            } else {
+                scene.line(
+                    p,
+                    Point::new(p.x - 5.0, p.y),
+                    Stroke {
+                        color: axis_color,
+                        width: 1.0,
+                    },
+                );
+            }
+            if get(a, "axisLabel.show")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true)
+            {
+                scene.text(Text {
+                    at: if vertical {
+                        Point::new(p.x, p.y + 8.0)
+                    } else {
+                        Point::new(p.x - 8.0, p.y)
+                    },
+                    text: label,
+                    size: label_size,
+                    color: label_color,
+                    align: if vertical {
+                        Align::Center
+                    } else {
+                        Align::Right
+                    },
+                    baseline: if vertical {
+                        Baseline::Top
+                    } else {
+                        Baseline::Middle
+                    },
+                    bold: false,
+                    rotate: 0.0,
+                });
+            }
+        }
+        if let Some(name) = text(a, "name") {
+            let gap = get(a, "nameGap").and_then(|v| v.as_f64()).unwrap_or(15.0);
+            let end = point(i, 1.0, false);
+            scene.text(Text {
+                at: if vertical {
+                    Point::new(end.x + gap, end.y)
+                } else {
+                    Point::new(end.x, end.y - gap)
+                },
+                text: name.to_owned(),
+                size: theme.font_size,
+                color: theme.axis_label,
+                align: if vertical { Align::Left } else { Align::Center },
+                baseline: if vertical {
+                    Baseline::Middle
+                } else {
+                    Baseline::Bottom
+                },
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+    }
+}

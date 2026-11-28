@@ -1,7 +1,157 @@
-//! The series beyond the first slice: each in its own module, laid out
-//! after the grids and pies.
+//! The series beyond the first slice, each in its own module, laid out
+//! after the grids and pies: radar, gauge, funnel, treemap, sunburst, tree,
+//! graph, sankey and parallel. The visualMap a heatmap reads is drawn here
+//! too, over them all.
 
+mod funnel;
+mod gauge;
+mod graph;
+mod parallel;
+mod radar;
+mod sankey;
+mod sunburst;
+mod tree;
+mod treemap;
+
+use crate::color::Color;
 use crate::model::{Ctx, Layout};
-use crate::scene::{Rect, Scene};
+use crate::number::parse_percent;
+use crate::scene::{Point, Rect, Scene};
+use serde_json::Value;
 
-pub fn layout(_ctx: &Ctx, _scene: &mut Scene, _out: &mut Layout, _area: Rect) {}
+pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
+    for s in ctx.series() {
+        if !s.visible {
+            continue;
+        }
+        let first = scene.len();
+        match s.kind {
+            "radar" => radar::draw(ctx, scene, out, area, &s),
+            "gauge" => gauge::draw(ctx, scene, out, area, &s),
+            "funnel" => funnel::draw(ctx, scene, out, area, &s),
+            "treemap" => treemap::draw(ctx, scene, out, area, &s),
+            "sunburst" => sunburst::draw(ctx, scene, out, area, &s),
+            "tree" => tree::draw(ctx, scene, out, area, &s),
+            "graph" => graph::draw(ctx, scene, out, area, &s),
+            "sankey" => sankey::draw(ctx, scene, out, area, &s),
+            "parallel" => parallel::draw(ctx, scene, out, area, &s),
+            _ => continue,
+        }
+        scene.fade_from(first, ctx.entrance_opacity());
+    }
+    crate::visual_map::draw(ctx, scene, area);
+}
+
+/// `center` and `radius` as pie, radar, gauge and sunburst read them: the
+/// centre as fractions of the area, the radii of half its shorter side.
+pub(crate) fn polar(opt: &Value, area: Rect, radius: (f64, &str)) -> (Point, f64, f64) {
+    let (w, h) = (area.w, area.h);
+    let (cx, cy) = match opt.get("center") {
+        Some(Value::Array(c)) if c.len() == 2 => (
+            parse_percent(&c[0], w).unwrap_or(w / 2.0),
+            parse_percent(&c[1], h).unwrap_or(h / 2.0),
+        ),
+        _ => (w / 2.0, h / 2.0),
+    };
+    let half = w.min(h) / 2.0;
+    let default = parse_percent(&Value::from(radius.1), half).unwrap_or(half * 0.75);
+    let (r0, r1) = match opt.get("radius") {
+        Some(Value::Array(r)) if r.len() == 2 => (
+            parse_percent(&r[0], half).unwrap_or(radius.0),
+            parse_percent(&r[1], half).unwrap_or(default),
+        ),
+        Some(v @ (Value::Number(_) | Value::String(_))) => {
+            (0.0, parse_percent(v, half).unwrap_or(default))
+        }
+        _ => (radius.0, default),
+    };
+    (Point::new(area.x + cx, area.y + cy), r0.min(r1), r0.max(r1))
+}
+
+/// An item's own colour (`itemStyle.color` on the item), else `fallback`.
+pub(crate) fn item_color(item: &Value, fallback: Color) -> Color {
+    crate::option::color(item, "itemStyle.color").unwrap_or(fallback)
+}
+
+/// A number with ECharts' thousands separators, as tooltips show values.
+pub(crate) fn number(v: f64) -> String {
+    crate::number::add_commas(crate::number::round(v, 10))
+}
+
+/// The value of a tree or graph item: `value`, or its first entry when a list.
+pub(crate) fn value_of(item: &Value) -> Option<f64> {
+    match item.get("value")? {
+        Value::Array(a) => a.first()?.as_f64(),
+        v => v.as_f64(),
+    }
+}
+
+/// A series' box (`left`, `top`, `right`, `bottom`, `width`, `height`) over
+/// the type's own defaults, as `getLayoutRect` places it.
+pub(crate) fn boxed(opt: &Value, defaults: Value, area: Rect) -> Rect {
+    let mut o = defaults;
+    if let Value::Object(d) = &mut o {
+        for k in ["left", "top", "right", "bottom", "width", "height"] {
+            if let Some(v) = opt.get(k) {
+                d.insert(k.to_owned(), v.clone());
+            }
+        }
+    }
+    crate::layout::place(&o, area, (area.w, area.h))
+}
+
+/// A node of a tree, treemap or sunburst's `data`: its value is its own,
+/// else the sum of its children's (ECharts `src/data/Tree.ts`).
+pub(crate) struct Node<'a> {
+    pub item: &'a Value,
+    pub name: String,
+    pub value: f64,
+    pub children: Vec<Node<'a>>,
+}
+
+impl<'a> Node<'a> {
+    pub fn of(item: &'a Value) -> Self {
+        let children: Vec<Node> = crate::option::list(item, "children")
+            .into_iter()
+            .map(Node::of)
+            .collect();
+        let sum: f64 = children.iter().map(|c| c.value).sum();
+        Node {
+            item,
+            name: crate::option::text(item, "name")
+                .unwrap_or_default()
+                .to_owned(),
+            value: value_of(item).filter(|v| v.is_finite()).unwrap_or(sum),
+            children,
+        }
+    }
+    pub fn height(&self) -> usize {
+        1 + self.children.iter().map(Node::height).max().unwrap_or(0)
+    }
+    /// `sort` as treemap and sunburst read it: `desc` (the default), `asc`
+    /// or anything else for the data's own order.
+    pub fn sort(&mut self, how: Option<&str>) {
+        match how.unwrap_or("desc") {
+            "desc" => self.children.sort_by(|a, b| b.value.total_cmp(&a.value)),
+            "asc" => self.children.sort_by(|a, b| a.value.total_cmp(&b.value)),
+            _ => {}
+        }
+        for c in &mut self.children {
+            c.sort(how);
+        }
+    }
+}
+
+/// A root over a series' `data` list.
+pub(crate) fn root(opt: &Value) -> Node<'_> {
+    let children: Vec<Node> = crate::option::list(opt, "data")
+        .into_iter()
+        .map(Node::of)
+        .collect();
+    Node {
+        item: opt,
+        name: String::new(),
+        value: children.iter().map(|c| c.value).sum(),
+        children,
+    }
+}

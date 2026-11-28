@@ -1,0 +1,300 @@
+//! Gauge series.
+//!
+//! Ported from ECharts `src/chart/gauge/GaugeSeries.ts` (the defaults: a
+//! 75 % radius from 225° to −45°, ten splits of five ticks, a 10 px axis
+//! line, the pointer at 60 % of the radius, the title and detail offset
+//! below the centre) and `GaugeView.ts` (the axis line as one ring sector
+//! per colour stop, split lines, ticks and labels around the inside, the
+//! pointer, progress, title and detail), with `PointerPath.ts` (the
+//! pointer's kite shape).
+
+use super::{item_color, number, polar};
+use crate::color::Color;
+use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
+use crate::number::parse_percent;
+use crate::option::{at, color, flag, list, num, text};
+use crate::pie::sector;
+use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text};
+use serde_json::Value;
+
+/// The `[[stop, colour]…]` of `axisLine.lineStyle.color`.
+fn stops(s: &Value, ctx: &Ctx) -> Vec<(f64, Color)> {
+    let out: Vec<(f64, Color)> = match at(s, "axisLine.lineStyle.color") {
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|p| {
+                let p = p.as_array()?;
+                Some((p.first()?.as_f64()?, Color::parse(p.get(1)?.as_str()?)?))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    if out.is_empty() {
+        vec![(1.0, ctx.theme.neutral(10))]
+    } else {
+        out
+    }
+}
+
+/// `getColor(percent)`: the first stop at or past `p`.
+fn stop_color(stops: &[(f64, Color)], p: f64) -> Color {
+    stops
+        .iter()
+        .find(|(at, _)| *at >= p)
+        .or(stops.last())
+        .map_or(Color::BLACK, |(_, c)| *c)
+}
+
+/// `offsetCenter` as fractions of the radius.
+fn offset(opt: &Value, path: &str, r: f64, default: (f64, f64)) -> (f64, f64) {
+    match at(opt, path) {
+        Some(Value::Array(a)) if a.len() == 2 => (
+            parse_percent(&a[0], r).unwrap_or(default.0 * r),
+            parse_percent(&a[1], r).unwrap_or(default.1 * r),
+        ),
+        _ => (default.0 * r, default.1 * r),
+    }
+}
+
+pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
+    let opt = s.opt;
+    let theme = ctx.theme;
+    let (c, _, r) = polar(opt, area, (0.0, "75%"));
+    // Screen angles (y down): ECharts negates the option's degrees.
+    let a0 = -num(opt, "startAngle").unwrap_or(225.0).to_radians();
+    let a1 = -num(opt, "endAngle").unwrap_or(-45.0).to_radians();
+    let clockwise = flag(opt, "clockwise").unwrap_or(true);
+    let (a0, a1) = if clockwise {
+        (
+            a0,
+            if a1 < a0 {
+                a1 + std::f64::consts::TAU
+            } else {
+                a1
+            },
+        )
+    } else {
+        (
+            a0,
+            if a1 > a0 {
+                a1 - std::f64::consts::TAU
+            } else {
+                a1
+            },
+        )
+    };
+    let min = num(opt, "min").unwrap_or(0.0);
+    let max = num(opt, "max").unwrap_or(100.0);
+    let span = if max == min { 1.0 } else { max - min };
+    let angle_of = |v: f64| a0 + (a1 - a0) * ((v - min) / span).clamp(0.0, 1.0);
+    let at_r = |a: f64, rr: f64| Point::new(c.x + rr * a.cos(), c.y + rr * a.sin());
+    let stops = stops(opt, ctx);
+    let line_w = num(opt, "axisLine.lineStyle.width").unwrap_or(10.0);
+
+    if flag(opt, "axisLine.show").unwrap_or(true) {
+        let mut prev = 0.0;
+        for (p, col) in &stops {
+            let p = p.clamp(0.0, 1.0);
+            let (s0, s1) = (a0 + (a1 - a0) * prev, a0 + (a1 - a0) * p);
+            let (lo, hi) = if s0 <= s1 { (s0, s1) } else { (s1, s0) };
+            scene.fill_path(sector(c, r - line_w, r, lo, hi, 0.0), Fill::Solid(*col));
+            prev = p;
+        }
+    }
+
+    let split = num(opt, "splitNumber").unwrap_or(10.0).max(1.0) as usize;
+    let sub = num(opt, "axisTick.splitNumber").unwrap_or(5.0).max(1.0) as usize;
+    let split_len = num(opt, "splitLine.length").unwrap_or(10.0);
+    let split_dist = num(opt, "splitLine.distance").unwrap_or(10.0);
+    let tick_len = num(opt, "axisTick.length").unwrap_or(6.0);
+    let tick_dist = num(opt, "axisTick.distance").unwrap_or(10.0);
+    let label_dist = num(opt, "axisLabel.distance").unwrap_or(15.0);
+    let label_size = ctx.font(at(opt, "axisLabel"), theme.font_size);
+    let label_color = color(opt, "axisLabel.color");
+    let line_color = |path: &str, default: Color| {
+        color(opt, &format!("{path}.lineStyle.color")).unwrap_or(default)
+    };
+    for i in 0..=split {
+        let t = i as f64 / split as f64;
+        let a = a0 + (a1 - a0) * t;
+        if flag(opt, "splitLine.show").unwrap_or(true) {
+            let d = split_dist + line_w;
+            scene.line(
+                at_r(a, r - d),
+                at_r(a, r - d - split_len),
+                Stroke {
+                    color: line_color("splitLine", theme.neutral(70)),
+                    width: num(opt, "splitLine.lineStyle.width").unwrap_or(3.0),
+                },
+            );
+        }
+        if flag(opt, "axisLabel.show").unwrap_or(true) {
+            let v = crate::number::round(t * (max - min) + min, 10);
+            let label = match at(opt, "axisLabel.formatter") {
+                Some(Value::String(f)) => f.replace("{value}", &number(v)),
+                _ => number(v.round()),
+            };
+            let rr = r - split_len - (label_dist + split_dist) - line_w;
+            let (ux, uy) = (a.cos(), a.sin());
+            scene.text(Text {
+                at: at_r(a, rr),
+                text: label,
+                size: label_size,
+                color: label_color
+                    .unwrap_or_else(|| stop_color(&stops, t))
+                    .with_alpha(1.0),
+                align: if ux < -0.4 {
+                    Align::Left
+                } else if ux > 0.4 {
+                    Align::Right
+                } else {
+                    Align::Center
+                },
+                baseline: if uy < -0.8 {
+                    Baseline::Top
+                } else if uy > 0.8 {
+                    Baseline::Bottom
+                } else {
+                    Baseline::Middle
+                },
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+        if i < split && flag(opt, "axisTick.show").unwrap_or(true) {
+            for j in 1..sub {
+                let a = a0 + (a1 - a0) * (i as f64 + j as f64 / sub as f64) / split as f64;
+                let d = tick_dist + line_w;
+                scene.line(
+                    at_r(a, r - d),
+                    at_r(a, r - d - tick_len),
+                    Stroke {
+                        color: line_color("axisTick", theme.neutral(60)),
+                        width: num(opt, "axisTick.lineStyle.width").unwrap_or(1.0),
+                    },
+                );
+            }
+        }
+    }
+
+    let grow = ctx.grow();
+    let data = list(opt, "data");
+    let pointer_len = at(opt, "pointer.length")
+        .and_then(|v| parse_percent(v, r))
+        .unwrap_or(0.6 * r);
+    let pointer_w = num(opt, "pointer.width").unwrap_or(6.0);
+    let progress = flag(opt, "progress.show").unwrap_or(false);
+    let progress_w = num(opt, "progress.width").unwrap_or(10.0);
+    for (k, item) in data.iter().enumerate() {
+        let Some(v) = super::value_of(item).or_else(|| item.as_f64()) else {
+            continue;
+        };
+        let v = ctx.tween_value(s.index, k, 0, v);
+        let shown = min + (v - min) * grow;
+        let a = angle_of(shown);
+        let p = ((v - min) / span).clamp(0.0, 1.0);
+        let fallback = if data.len() > 1 {
+            theme.series_color(k)
+        } else {
+            stop_color(&stops, p)
+        };
+        let col = item_color(item, color(opt, "itemStyle.color").unwrap_or(fallback));
+        let name = text(item, "name").unwrap_or_default().to_owned();
+        if progress {
+            let (lo, hi) = if a0 <= a { (a0, a) } else { (a, a0) };
+            let w = progress_w;
+            let overlap = flag(opt, "progress.overlap").unwrap_or(true);
+            let (rin, rout) = if overlap || data.len() == 1 {
+                (r - w, r)
+            } else {
+                let step = w / data.len() as f64;
+                (r - (k as f64 + 1.0) * step, r - k as f64 * step)
+            };
+            scene.fill_path(sector(c, rin, rout, lo, hi, 0.0), Fill::Solid(col));
+        }
+        if flag(opt, "pointer.show").unwrap_or(true) {
+            // PointerPath: a kite from a tail behind the centre to the tip.
+            let (dx, dy) = (a.cos(), a.sin());
+            let (nx, ny) = (-dy, dx);
+            let pt = |along: f64, side: f64| {
+                Point::new(c.x + dx * along + nx * side, c.y + dy * along + ny * side)
+            };
+            let mut path = Path::new();
+            path.move_to(pt(-pointer_w * 2.0, 0.0));
+            path.line_to(pt(0.0, pointer_w));
+            path.line_to(pt(pointer_len, 0.0));
+            path.line_to(pt(0.0, -pointer_w));
+            path.close();
+            let pcol = color(opt, "pointer.itemStyle.color").unwrap_or(col);
+            scene.fill_path(path, Fill::Solid(pcol));
+        }
+        if flag(opt, "anchor.show").unwrap_or(false) {
+            let size = num(opt, "anchor.size").unwrap_or(6.0);
+            let acol = color(opt, "anchor.itemStyle.color").unwrap_or(col);
+            scene.fill_path(Path::circle(c, size / 2.0), Fill::Solid(acol));
+        }
+        let title_show = flag(opt, "title.show").unwrap_or(true);
+        if title_show && !name.is_empty() {
+            let (ox, oy) = offset(item, "title.offsetCenter", r, (0.0, 0.2));
+            let (ox, oy) = if item.get("title").is_some() {
+                (ox, oy)
+            } else {
+                offset(opt, "title.offsetCenter", r, (0.0, 0.2))
+            };
+            scene.text(Text {
+                at: Point::new(c.x + ox, c.y + oy),
+                text: name.clone(),
+                size: ctx.font(at(opt, "title"), 16.0),
+                color: color(opt, "title.color").unwrap_or(theme.text_secondary),
+                align: Align::Center,
+                baseline: Baseline::Middle,
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+        if flag(opt, "detail.show").unwrap_or(true) {
+            let (ox, oy) = if item.get("detail").is_some() {
+                offset(item, "detail.offsetCenter", r, (0.0, 0.4))
+            } else {
+                offset(opt, "detail.offsetCenter", r, (0.0, 0.4))
+            };
+            let label = match at(opt, "detail.formatter") {
+                Some(Value::String(f)) => {
+                    f.replace("{value}", &number(crate::number::round(shown, 2)))
+                }
+                _ => number(crate::number::round(shown, 2)),
+            };
+            let dcol = match text(opt, "detail.color") {
+                Some("inherit") => col,
+                _ => color(opt, "detail.color").unwrap_or(theme.text_primary),
+            };
+            scene.text(Text {
+                at: Point::new(c.x + ox, c.y + oy),
+                text: label,
+                size: ctx.font(at(opt, "detail"), 30.0),
+                color: dcol,
+                align: Align::Center,
+                baseline: Baseline::Middle,
+                bold: true,
+                rotate: 0.0,
+            });
+        }
+        out.hits.push(Hit {
+            series: s.index,
+            index: k,
+            shape: HitShape::Sector {
+                c,
+                r0: 0.0,
+                r1: pointer_len.max(r * 0.2),
+                a0: a - 0.15,
+                a1: a + 0.15,
+            },
+            series_name: s.display_name().to_owned(),
+            name,
+            value: number(v),
+            percent: None,
+            color: col,
+            raw: item.get("value").cloned().unwrap_or(Value::Null),
+        });
+    }
+}

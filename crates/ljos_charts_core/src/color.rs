@@ -236,6 +236,7 @@ fn named(name: &str) -> Option<Color> {
         "brown" => "a52a2a",
         "gold" => "ffd700",
         "steelblue" => "4682b4",
+        "lightsteelblue" => "b0c4de",
         "tomato" => "ff6347",
         "orangered" => "ff4500",
         "crimson" => "dc143c",

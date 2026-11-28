@@ -481,7 +481,9 @@ pub fn clip_polyline(points: &[Point], r: &Rect) -> Vec<Vec<Point>> {
 /// Sutherland–Hodgman: a polygon cut to `r`.
 pub fn clip_polygon(points: &[Point], r: &Rect) -> Vec<Point> {
     let mut out = points.to_vec();
-    let edges: [(fn(Point, &Rect) -> bool, fn(Point, Point, &Rect) -> Point); 4] = [
+    type Inside = fn(Point, &Rect) -> bool;
+    type Cross = fn(Point, Point, &Rect) -> Point;
+    let edges: [(Inside, Cross); 4] = [
         (
             |p, r| p.x >= r.x,
             |a, b, r| a.lerp(b, (r.x - a.x) / (b.x - a.x)),

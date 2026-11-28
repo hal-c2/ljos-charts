@@ -219,6 +219,16 @@ impl Theme {
         }
     }
 
+    /// ECharts' `neutralNN` colour token in this theme: the light ramp, or
+    /// that ramp darkened as the dark theme darkens it.
+    pub fn neutral(&self, step: u32) -> Color {
+        if self.dark {
+            darken_neutral(neutral(step))
+        } else {
+            neutral(step)
+        }
+    }
+
     pub fn series_color(&self, index: usize) -> Color {
         if self.palette.is_empty() {
             Color::BLACK
