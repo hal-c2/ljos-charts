@@ -1,0 +1,1423 @@
+//! The rectangular coordinate system: grids, their axes, and the line, bar
+//! and scatter series drawn on them.
+//!
+//! Ported from ECharts `src/coord/cartesian/Grid.ts` (axes placed in a grid,
+//! `onZero`), `src/coord/cartesian/cartesianAxisHelper.ts`,
+//! `src/component/axis/AxisBuilder.ts` and `CartesianAxisView.ts` (axis line,
+//! ticks, labels, names, split lines), `src/coord/axisTickLabelBuilder.ts`
+//! (the automatic label interval), `src/layout/barGrid.ts`
+//! (`calcBarWidthAndOffset`, `layout`), `src/processor/dataStack.ts`
+//! (`samesign` stacking), `src/chart/line/LineView.ts` and `poly.ts`
+//! (segments, `smooth`, `step`, area), `src/chart/bar/BarView.ts`,
+//! `src/chart/scatter/ScatterView.ts` and `src/util/symbol.ts`.
+
+use crate::color::Color;
+use crate::data::{Cell, Shape, dataset_series_name, series_data};
+use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
+use crate::model::{AxisInfo, Ctx, GridInfo, Hit, HitShape, Layout, SeriesRef, Track, fill_of};
+use crate::number::{js_number, parse_percent};
+use crate::option::{at, flag, list, num, text};
+use crate::scale::{Fixed, IntervalScale, Scale};
+use crate::scene::{
+    Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text, clip_polygon, clip_polyline,
+};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+/// The series types drawn on a grid.
+pub fn is_cartesian(kind: &str) -> bool {
+    matches!(kind, "line" | "bar" | "scatter" | "effectScatter")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Category,
+    Value,
+    Time,
+    Log,
+}
+
+struct AxisDef<'a> {
+    key: String,
+    x: bool,
+    index: usize,
+    opt: &'a Value,
+    kind: Kind,
+    categories: Vec<String>,
+    /// Categories found in the data rather than written on the axis.
+    open: bool,
+}
+
+impl AxisDef<'_> {
+    fn cell(&mut self, c: &Cell) -> Option<f64> {
+        match (self.kind, c) {
+            (_, Cell::Empty) => None,
+            (Kind::Category, Cell::Str(s)) => match self.categories.iter().position(|c| c == s) {
+                Some(i) => Some(i as f64),
+                None if self.open => {
+                    self.categories.push(s.clone());
+                    Some((self.categories.len() - 1) as f64)
+                }
+                None => None,
+            },
+            (Kind::Time, Cell::Str(s)) => parse_date(s),
+            (Kind::Log, c) => c.num().filter(|v| *v > 0.0),
+            (_, c) => c.num(),
+        }
+    }
+}
+
+/// One item laid on the grid: its base value and the span of its value.
+#[derive(Clone, Copy, Debug)]
+struct Item {
+    index: usize,
+    base: f64,
+    /// Where the value starts: the stack below it, or the axis's base.
+    from: Option<f64>,
+    to: f64,
+    /// A scatter item's other values (`[x, y, size, …]` keeps `size` here).
+    extra: Option<f64>,
+}
+
+struct Laid<'a> {
+    s: SeriesRef<'a>,
+    x_axis: usize,
+    y_axis: usize,
+    base_is_y: bool,
+    items: Vec<Item>,
+    names: Vec<Option<String>>,
+    raw: Vec<Value>,
+    styles: Vec<Option<Value>>,
+}
+
+fn axis_kind(opt: &Value, fallback: Kind) -> Kind {
+    match text(opt, "type") {
+        Some("category") => Kind::Category,
+        Some("time") => Kind::Time,
+        Some("log") => Kind::Log,
+        Some("value") => Kind::Value,
+        _ => fallback,
+    }
+}
+
+fn axis_defs<'a>(option: &'a Value, x: bool, defaults: &'a Value) -> Vec<AxisDef<'a>> {
+    let key = if x { "xAxis" } else { "yAxis" };
+    let mut opts = list(option, key);
+    if opts.is_empty() {
+        opts.push(defaults);
+    }
+    opts.into_iter()
+        .enumerate()
+        .map(|(index, opt)| {
+            let kind = axis_kind(opt, if x { Kind::Category } else { Kind::Value });
+            let written: Vec<String> = match opt.get("data") {
+                Some(Value::Array(d)) => d
+                    .iter()
+                    .map(|c| match c {
+                        Value::Object(o) => o.get("value").map(|v| Cell::from_json(v).label()).unwrap_or_default(),
+                        v => Cell::from_json(v).label(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let open = written.is_empty();
+            AxisDef {
+                key: format!("{}{index}", if x { 'x' } else { 'y' }),
+                x,
+                index,
+                opt,
+                kind,
+                categories: written,
+                open,
+            }
+        })
+        .collect()
+}
+
+fn axis_grid(opt: &Value) -> usize {
+    num(opt, "gridIndex").unwrap_or(0.0) as usize
+}
+
+/// Lay out every grid and the series on them.
+pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
+    let series: Vec<SeriesRef> = ctx.series().into_iter().filter(|s| is_cartesian(s.kind)).collect();
+    if series.is_empty() {
+        return;
+    }
+    let none = json!({});
+    let mut xs = axis_defs(ctx.option, true, &none);
+    let mut ys = axis_defs(ctx.option, false, &none);
+    let mut grids = list(ctx.option, "grid");
+    if grids.is_empty() {
+        grids.push(&none);
+    }
+    for (g, grid_opt) in grids.iter().enumerate() {
+        grid(ctx, scene, out, area, g, grid_opt, &series, &mut xs, &mut ys);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn grid<'a>(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    area: Rect,
+    g: usize,
+    grid_opt: &Value,
+    all_series: &[SeriesRef<'a>],
+    xs: &mut [AxisDef<'a>],
+    ys: &mut [AxisDef<'a>],
+) {
+    let theme = ctx.theme;
+    let in_grid = |defs: &[AxisDef], i: usize| defs.get(i).is_some_and(|a| axis_grid(a.opt) == g);
+    let mut laid: Vec<Laid> = Vec::new();
+    let mut nth_on_dataset = 0usize;
+    for s in all_series {
+        let xi = num(s.opt, "xAxisIndex").unwrap_or(0.0) as usize;
+        let yi = num(s.opt, "yAxisIndex").unwrap_or(0.0) as usize;
+        if !in_grid(xs, xi) || !in_grid(ys, yi) {
+            continue;
+        }
+        let base_is_y = xs[xi].kind != Kind::Category && ys[yi].kind == Kind::Category;
+        let shape = Shape::Cartesian { base_is_y };
+        let nth = if s.opt.get("data").is_none() {
+            nth_on_dataset += 1;
+            nth_on_dataset - 1
+        } else {
+            0
+        };
+        let data = series_data(s.opt, &ctx.datasets, shape, nth);
+        let mut s = s.clone();
+        if s.name.contains('\u{0}')
+            && let Some(n) = dataset_series_name(s.opt, &ctx.datasets, shape, nth)
+        {
+            s.visible = !ctx.hidden.contains(&n);
+            s.name = n;
+        }
+        let mut items = Vec::new();
+        let mut names = Vec::new();
+        let mut raw = Vec::new();
+        let mut styles = Vec::new();
+        for (i, d) in data.iter().enumerate() {
+            let x = xs[xi].cell(d.get(0));
+            let y = ys[yi].cell(d.get(1));
+            let (base, value) = if base_is_y { (y, x) } else { (x, y) };
+            let Some(base) = base else { continue };
+            let extra = d.get(2).num();
+            items.push(Item { index: i, base, from: None, to: value.unwrap_or(f64::NAN), extra });
+            names.push(d.name.clone());
+            raw.push(match d.dims.len() {
+                0 | 1 => Value::Null,
+                2 if s.kind != "scatter" => cell_json(d.get(if base_is_y { 0 } else { 1 })),
+                _ => Value::Array(d.dims.iter().map(cell_json).collect()),
+            });
+            styles.push(d.item.clone());
+        }
+        laid.push(Laid { s, x_axis: xi, y_axis: yi, base_is_y, items, names, raw, styles });
+    }
+    if laid.is_empty() {
+        return;
+    }
+
+    // Zoom windows, from the full extent of each axis.
+    let mut windows: HashMap<String, [f64; 2]> = HashMap::new();
+    let mut fulls: HashMap<String, [f64; 2]> = HashMap::new();
+    for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        let full = if def.kind == Kind::Category {
+            [0.0, (def.categories.len().max(max_count(&laid, def)) as f64 - 1.0).max(0.0)]
+        } else {
+            data_extent(&laid, def, true)
+        };
+        fulls.insert(def.key.clone(), full);
+        if let Some(pc) = ctx.zoom.get(&def.key).filter(|pc| pc[0] > 0.0 || pc[1] < 100.0) {
+            let span = full[1] - full[0];
+            let mut w = [full[0] + span * pc[0] / 100.0, full[0] + span * pc[1] / 100.0];
+            if def.kind == Kind::Category {
+                w = [w[0].round(), w[1].round().max(w[0].round())];
+            }
+            windows.insert(def.key.clone(), w);
+        }
+    }
+    let axis_of = |l: &Laid, base: bool| -> String {
+        let x = if base { !l.base_is_y } else { l.base_is_y };
+        if x { format!("x{}", l.x_axis) } else { format!("y{}", l.y_axis) }
+    };
+    for l in &mut laid {
+        if let Some(w) = windows.get(&axis_of(l, true)) {
+            let (lo, hi) = (w[0] - 1e-9, w[1] + 1e-9);
+            let keep: Vec<bool> = l.items.iter().map(|it| it.base >= lo && it.base <= hi).collect();
+            retain_by(&mut l.items, &keep);
+            retain_by(&mut l.names, &keep);
+            retain_by(&mut l.raw, &keep);
+            retain_by(&mut l.styles, &keep);
+        }
+        if let Some(w) = windows.get(&axis_of(l, false)) {
+            let (lo, hi) = (w[0], w[1]);
+            for it in &mut l.items {
+                if !(it.to >= lo && it.to <= hi) {
+                    it.to = f64::NAN;
+                }
+            }
+        }
+    }
+
+    // Tweens, then stacks.
+    let mut stacks: HashMap<(String, String, u64), (f64, f64)> = HashMap::new();
+    for l in &mut laid {
+        let si = l.s.index;
+        let stack = text(l.s.opt, "stack").map(str::to_owned);
+        let base_key = axis_of(l, true);
+        for it in &mut l.items {
+            if it.to.is_finite() {
+                it.to = ctx.tween_value(si, it.index, 1, it.to);
+            }
+            if l.s.kind == "scatter" || l.s.kind == "effectScatter" {
+                it.base = ctx.tween_value(si, it.index, 0, it.base);
+            }
+            if let (Some(st), true) = (&stack, l.s.visible && it.to.is_finite()) {
+                let e = stacks.entry((st.clone(), base_key.clone(), it.base.to_bits())).or_insert((0.0, 0.0));
+                let v = it.to;
+                if v >= 0.0 {
+                    it.from = Some(e.0);
+                    e.0 += v;
+                    it.to = e.0;
+                } else {
+                    it.from = Some(e.1);
+                    e.1 += v;
+                    it.to = e.1;
+                }
+            }
+        }
+    }
+
+    // Scales.
+    let mut scales: HashMap<String, (Scale, f64)> = HashMap::new();
+    for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        let scale = if def.kind == Kind::Category {
+            let (offset, count) = match windows.get(&def.key) {
+                Some(w) => (w[0], (w[1] - w[0]) as usize + 1),
+                None => (0.0, def.categories.len().max(max_count(&laid, def))),
+            };
+            let boundary_gap = at(def.opt, "boundaryGap").and_then(Value::as_bool).unwrap_or(true);
+            (Scale::Category { count, boundary_gap }, offset)
+        } else {
+            let data = data_extent(&laid, def, false);
+            let fixed = Fixed {
+                min: bound(def.opt.get("min"), data[0]),
+                max: bound(def.opt.get("max"), data[1]),
+            };
+            let fixed = match windows.get(&def.key) {
+                Some(w) => Fixed { min: Some(w[0]), max: Some(w[1]) },
+                None => fixed,
+            };
+            let include_zero = !flag(def.opt, "scale").unwrap_or(false) && def.kind == Kind::Value;
+            let split = num(def.opt, "splitNumber").unwrap_or(if def.kind == Kind::Time { 6.0 } else { 5.0 }) as u32;
+            let mut s = if def.kind == Kind::Log {
+                let lg = |v: f64| v.max(1e-12).log10();
+                let mut s = IntervalScale::nice([lg(data[0]), lg(data[1])], Fixed::default(), false, split, Some(1.0));
+                s.extent = [s.extent[0].floor(), s.extent[1].ceil().max(s.extent[0].floor() + 1.0)];
+                s
+            } else {
+                IntervalScale::nice(data, fixed, include_zero, split, num(def.opt, "minInterval"))
+            };
+            let e = ctx.tween_extent(&def.key, s.extent);
+            if e != s.extent {
+                s = IntervalScale::nice(e, Fixed { min: Some(e[0]), max: Some(e[1]) }, false, split, None);
+            }
+            (Scale::Value(s), 0.0)
+        };
+        scales.insert(def.key.clone(), scale);
+    }
+
+    // The grid's rectangle, with room for labels when asked.
+    let grid_defaults = json!({"left": "15%", "top": 65, "right": "10%", "bottom": 80});
+    let mut gopt = grid_defaults;
+    if let (Value::Object(d), Value::Object(o)) = (&mut gopt, grid_opt) {
+        for (k, v) in o {
+            d.insert(k.clone(), v.clone());
+        }
+    }
+    let mut rect = place(&gopt, area, (area.w, area.h));
+    let label_size = ctx.font(at(&gopt, "axisLabel"), theme.font_size);
+    if flag(grid_opt, "containLabel").unwrap_or(false) {
+        for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+            let (scale, offset) = &scales[&def.key];
+            let size = ctx.font(at(def.opt, "axisLabel"), label_size);
+            let labels = tick_labels(def, scale, *offset, 1);
+            let widest = labels.iter().map(|(_, t)| ctx.measure.width(t, size, false)).fold(0.0, f64::max);
+            let room = if def.x { f64::from(size) + 8.0 } else { widest + 8.0 };
+            match position(def) {
+                Side::Left => rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h),
+                Side::Right => rect.w -= room,
+                Side::Top => rect = Rect::new(rect.x, rect.y + room, rect.w, rect.h - room),
+                Side::Bottom => rect.h -= room,
+            }
+        }
+    }
+
+    let infos: HashMap<String, AxisInfo> = xs
+        .iter()
+        .chain(ys.iter())
+        .filter(|a| axis_grid(a.opt) == g)
+        .map(|def| {
+            let (scale, offset) = scales[&def.key].clone();
+            let inverse = flag(def.opt, "inverse").unwrap_or(false);
+            let (mut start, mut end) = if def.x { (rect.x, rect.right()) } else { (rect.bottom(), rect.y) };
+            if inverse {
+                std::mem::swap(&mut start, &mut end);
+            }
+            let precision = match &scale {
+                Scale::Value(s) => s.precision,
+                _ => 0,
+            };
+            let info = AxisInfo {
+                key: def.key.clone(),
+                horizontal: def.x,
+                scale,
+                offset,
+                start,
+                end,
+                categories: def.categories.clone(),
+                time: def.kind == Kind::Time,
+                full: fulls[&def.key],
+                shadow: Vec::new(),
+                precision: if def.kind == Kind::Time { 0 } else { precision },
+            };
+            (def.key.clone(), info)
+        })
+        .collect();
+
+    let log_of = |key: &str| {
+        xs.iter().chain(ys.iter()).any(|a| a.key == key && a.kind == Kind::Log)
+    };
+    let px = |key: &str, v: f64| {
+        let a = &infos[key];
+        if log_of(key) { a.to_px(v.max(1e-12).log10()) } else { a.to_px(v) }
+    };
+
+    // Split lines and areas sit under everything.
+    for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        split_lines(ctx, scene, def, &infos[&def.key], rect);
+    }
+
+    // Axes, under the series.
+    let mut zero_cross: HashMap<String, f64> = HashMap::new();
+    for def in xs.iter().filter(|a| axis_grid(a.opt) == g) {
+        if let Some(y) = on_zero(def, ys, &infos, g) {
+            zero_cross.insert(def.key.clone(), y);
+        }
+    }
+    for def in ys.iter().filter(|a| axis_grid(a.opt) == g) {
+        if let Some(x) = on_zero(def, xs, &infos, g) {
+            zero_cross.insert(def.key.clone(), x);
+        }
+    }
+    let other_is_value = |def: &AxisDef| {
+        let others: &[AxisDef] = if def.x { ys } else { xs };
+        others.iter().filter(|a| axis_grid(a.opt) == g).all(|a| a.kind != Kind::Category)
+    };
+    for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        draw_axis(ctx, scene, def, &infos[&def.key], rect, zero_cross.get(&def.key).copied(), other_is_value(def));
+    }
+
+    // Bars share each band of their base axis.
+    let bar_slots = bar_layout(&laid, &infos, &axis_of);
+
+    let mut order: Vec<usize> = (0..laid.len()).collect();
+    order.sort_by_key(|&i| {
+        let z = num(laid[i].s.opt, "z").unwrap_or(match laid[i].s.kind {
+            "line" => 3.0,
+            _ => 2.0,
+        });
+        (z * 100.0) as i64
+    });
+    let grow = ctx.grow();
+    let reveal = reveal_rect(rect, &laid, grow);
+    let mut tracks = Vec::new();
+    for &li in &order {
+        let l = &laid[li];
+        if !l.s.visible {
+            continue;
+        }
+        let first = scene.len();
+        let base_key = axis_of(l, true);
+        let value_key = axis_of(l, false);
+        let point = |base: f64, v: f64| {
+            let (bx, vy) = (px(&base_key, base), px(&value_key, v));
+            if l.base_is_y { Point::new(vy, bx) } else { Point::new(bx, vy) }
+        };
+        let value_base = {
+            let info = &infos[&value_key];
+            match &info.scale {
+                Scale::Value(s) => {
+                    if log_of(&value_key) {
+                        10f64.powf(s.extent[0])
+                    } else {
+                        0f64.clamp(s.extent[0], s.extent[1])
+                    }
+                }
+                _ => 0.0,
+            }
+        };
+        let mut track = Track {
+            series: l.s.index,
+            name: l.s.display_name().to_owned(),
+            color: l.s.color,
+            kind: l.s.kind.to_owned(),
+            items: Vec::new(),
+        };
+        match l.s.kind {
+            "bar" => draw_bars(ctx, scene, out, l, &bar_slots, &infos[&base_key], rect, grow, value_base, &point, &mut track),
+            "line" => draw_line(ctx, scene, out, l, rect, reveal, value_base, &point, &mut track),
+            _ => draw_scatter(ctx, scene, out, l, rect, grow, &point, &mut track),
+        }
+        scene.fade_from(first, ctx.entrance_opacity());
+        tracks.push(track);
+    }
+
+    let mut axes: Vec<AxisInfo> = infos.into_values().collect();
+    axes.sort_by(|a, b| a.key.cmp(&b.key));
+    for a in &mut axes {
+        a.shadow = shadow_of(&laid, a, &fulls);
+    }
+    let base = laid.iter().find(|l| l.s.visible).or(laid.first()).and_then(|l| {
+        let key = axis_of(l, true);
+        axes.iter().find(|a| a.key == key).cloned()
+    });
+    out.grids.push(GridInfo { rect, base, axes, tracks });
+}
+
+fn cell_json(c: &Cell) -> Value {
+    match c {
+        Cell::Empty => Value::Null,
+        Cell::Num(n) => json!(n),
+        Cell::Str(s) => json!(s),
+    }
+}
+
+fn retain_by<T>(v: &mut Vec<T>, keep: &[bool]) {
+    let mut i = 0;
+    v.retain(|_| {
+        i += 1;
+        keep[i - 1]
+    });
+}
+
+fn max_count(laid: &[Laid], def: &AxisDef) -> usize {
+    laid.iter()
+        .filter(|l| if def.x { l.x_axis == def.index && !l.base_is_y } else { l.y_axis == def.index && l.base_is_y })
+        .flat_map(|l| l.items.iter().map(|i| i.base as usize + 1))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The data's extent on a value axis: of every series on it, or only of the shown ones.
+fn data_extent(laid: &[Laid], def: &AxisDef, all: bool) -> [f64; 2] {
+    let mut e = [f64::INFINITY, f64::NEG_INFINITY];
+    for l in laid.iter().filter(|l| all || l.s.visible) {
+        let on = if def.x { l.x_axis == def.index } else { l.y_axis == def.index };
+        if !on {
+            continue;
+        }
+        let is_base = if def.x { !l.base_is_y } else { l.base_is_y };
+        for it in &l.items {
+            let vals = if is_base { [it.base, it.base] } else { [it.from.unwrap_or(it.to), it.to] };
+            for v in vals {
+                if v.is_finite() {
+                    e[0] = e[0].min(v);
+                    e[1] = e[1].max(v);
+                }
+            }
+        }
+    }
+    if e[0] > e[1] { [0.0, 1.0] } else { e }
+}
+
+fn bound(v: Option<&Value>, data: f64) -> Option<f64> {
+    match v? {
+        Value::String(s) if s == "dataMin" || s == "dataMax" => Some(data),
+        Value::String(s) => parse_date(s).or_else(|| s.parse().ok()),
+        Value::Number(n) => n.as_f64(),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+fn position(def: &AxisDef) -> Side {
+    match text(def.opt, "position") {
+        Some("top") => Side::Top,
+        Some("bottom") => Side::Bottom,
+        Some("left") => Side::Left,
+        Some("right") => Side::Right,
+        _ => match (def.x, def.index) {
+            (true, 0) => Side::Bottom,
+            (true, _) => Side::Top,
+            (false, 0) => Side::Left,
+            (false, _) => Side::Right,
+        },
+    }
+}
+
+/// `axisLine.onZero`: an axis crosses the other at its zero when that is inside.
+fn on_zero(def: &AxisDef, others: &[AxisDef], infos: &HashMap<String, AxisInfo>, g: usize) -> Option<f64> {
+    if flag(def.opt, "axisLine.onZero") == Some(false) || text(def.opt, "position").is_some() && def.index > 0 {
+        return None;
+    }
+    let other = others.iter().find(|a| axis_grid(a.opt) == g && a.kind == Kind::Value)?;
+    if others.iter().filter(|a| axis_grid(a.opt) == g).count() > 1 && def.index > 0 {
+        return None;
+    }
+    let info = &infos[&other.key];
+    match &info.scale {
+        Scale::Value(s) if s.extent[0] < 0.0 && s.extent[1] > 0.0 => Some(info.to_px(0.0)),
+        _ => None,
+    }
+}
+
+/// `(value, label)` of each label an axis shows, every `step`th on a category axis.
+fn tick_labels(def: &AxisDef, scale: &Scale, offset: f64, step: usize) -> Vec<(f64, String)> {
+    let fmt = text(def.opt, "axisLabel.formatter");
+    let apply = |v: String| match fmt {
+        Some(f) => template(f, &Fields { value: &v, ..Default::default() }),
+        None => v,
+    };
+    match scale {
+        Scale::Category { count, .. } => (0..*count)
+            .step_by(step.max(1))
+            .map(|i| {
+                let v = i as f64 + offset;
+                let name = def.categories.get(v as usize).cloned().unwrap_or_else(|| js_number(v));
+                (v, apply(name))
+            })
+            .collect(),
+        Scale::Value(s) => s
+            .ticks()
+            .into_iter()
+            .map(|v| {
+                let label = match def.kind {
+                    Kind::Time => time_label(v, s.interval),
+                    Kind::Log => value_label(10f64.powf(v), 0),
+                    _ => value_label(v, s.precision),
+                };
+                (v, apply(label))
+            })
+            .collect(),
+    }
+}
+
+/// `axisTickLabelBuilder`'s automatic interval: every how many categories a label fits.
+fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32) -> usize {
+    let Scale::Category { count, .. } = info.scale else { return 1 };
+    if let Some(n) = num(def.opt, "axisLabel.interval") {
+        return n as usize + 1;
+    }
+    let band = (info.end - info.start).abs() * info.scale.band();
+    if band <= 0.0 || count == 0 {
+        return 1;
+    }
+    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
+    let need = if def.x && rotate == 0.0 {
+        def.categories.iter().map(|c| ctx.measure.width(c, size, false)).fold(0.0, f64::max) + 4.0
+    } else {
+        f64::from(size) * 1.3
+    };
+    ((need / band).ceil() as usize).max(1)
+}
+
+fn split_lines(ctx: &Ctx, scene: &mut Scene, def: &AxisDef, info: &AxisInfo, rect: Rect) {
+    let show_default = def.kind != Kind::Category && def.kind != Kind::Time;
+    if !flag(def.opt, "show").unwrap_or(true) {
+        return;
+    }
+    let color = crate::option::color(def.opt, "splitLine.lineStyle.color").unwrap_or(ctx.theme.split_line);
+    let width = num(def.opt, "splitLine.lineStyle.width").unwrap_or(1.0);
+    let dashed = text(def.opt, "splitLine.lineStyle.type").is_some_and(|t| t != "solid");
+    let positions: Vec<f64> = match &info.scale {
+        Scale::Category { count, boundary_gap } => {
+            let n = if *boundary_gap { *count + 1 } else { *count };
+            let band = (info.end - info.start) * info.scale.band();
+            (0..n).map(|i| info.start + band * i as f64).collect()
+        }
+        Scale::Value(s) => s.ticks().into_iter().map(|v| info.to_px(v)).collect(),
+    };
+    if flag(def.opt, "splitArea.show").unwrap_or(false) {
+        let colors = [ctx.theme.split_line.with_alpha(0.25), Color::TRANSPARENT];
+        for (i, w) in positions.windows(2).enumerate() {
+            let r = if def.x {
+                Rect::new(w[0], rect.y, w[1] - w[0], rect.h)
+            } else {
+                Rect::new(rect.x, w[1], rect.w, w[0] - w[1])
+            };
+            scene.rect(r, Fill::Solid(colors[i % 2]));
+        }
+    }
+    if !flag(def.opt, "splitLine.show").unwrap_or(show_default) {
+        return;
+    }
+    let stroke = Stroke { color, width };
+    for p in positions {
+        let p = crisp(p, width);
+        let (a, b) = if def.x {
+            (Point::new(p, rect.y), Point::new(p, rect.bottom()))
+        } else {
+            (Point::new(rect.x, p), Point::new(rect.right(), p))
+        };
+        if dashed { scene.dashed(a, b, stroke, [5.0, 5.0]) } else { scene.line(a, b, stroke) }
+    }
+}
+
+/// A one-pixel line on a pixel's middle, so it is not smeared over two.
+fn crisp(v: f64, width: f64) -> f64 {
+    if (width.round() as i64) % 2 == 1 { v.floor() + 0.5 } else { v.round() }
+}
+
+fn draw_axis(ctx: &Ctx, scene: &mut Scene, def: &AxisDef, info: &AxisInfo, rect: Rect, zero: Option<f64>, both_value: bool) {
+    if !flag(def.opt, "show").unwrap_or(true) {
+        return;
+    }
+    let theme = ctx.theme;
+    let side = position(def);
+    let offset = num(def.opt, "offset").unwrap_or(0.0);
+    let cross = zero.unwrap_or(match side {
+        Side::Bottom => rect.bottom() + offset,
+        Side::Top => rect.y - offset,
+        Side::Left => rect.x - offset,
+        Side::Right => rect.right() + offset,
+    });
+    let auto = def.kind == Kind::Category || both_value;
+    let line_color = crate::option::color(def.opt, "axisLine.lineStyle.color").unwrap_or(theme.axis_line);
+    let line_width = num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0);
+    let c = crisp(cross, line_width);
+    let along = |p: f64| if def.x { Point::new(p, c) } else { Point::new(c, p) };
+    if flag(def.opt, "axisLine.show").unwrap_or(auto) {
+        scene.line(along(info.start), along(info.end), Stroke { color: line_color, width: line_width });
+    }
+    // Ticks point away from the grid.
+    let out_dir = match side {
+        Side::Bottom | Side::Right => 1.0,
+        Side::Top | Side::Left => -1.0,
+    };
+    let inside = flag(def.opt, "axisTick.inside").unwrap_or(false);
+    let dir = if inside { -out_dir } else { out_dir };
+    let tick_len = num(def.opt, "axisTick.length").unwrap_or(5.0);
+    if flag(def.opt, "axisTick.show").unwrap_or(auto) {
+        let tick_color = crate::option::color(def.opt, "axisTick.lineStyle.color").unwrap_or(line_color);
+        let stroke = Stroke { color: tick_color, width: 1.0 };
+        let ticks: Vec<f64> = match &info.scale {
+            Scale::Category { count, boundary_gap } => {
+                let band = (info.end - info.start) * info.scale.band();
+                let align = flag(def.opt, "axisTick.alignWithLabel").unwrap_or(false);
+                if *boundary_gap && !align {
+                    (0..=*count).map(|i| info.start + band * i as f64).collect()
+                } else {
+                    (0..*count).map(|i| info.to_px(i as f64 + info.offset)).collect()
+                }
+            }
+            Scale::Value(s) => s.ticks().into_iter().map(|v| info.to_px(v)).collect(),
+        };
+        for t in ticks {
+            let t = crisp(t, 1.0);
+            let (a, b) = if def.x {
+                (Point::new(t, c), Point::new(t, c + dir * tick_len))
+            } else {
+                (Point::new(c, t), Point::new(c + dir * tick_len, t))
+            };
+            scene.line(a, b, stroke);
+        }
+    }
+    let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
+    let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
+    let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
+    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
+    let mut extent = 0.0f64;
+    if flag(def.opt, "axisLabel.show").unwrap_or(true) {
+        let step = label_step(ctx, def, info, size);
+        let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
+        let ldir = if label_inside { -out_dir } else { out_dir };
+        for (v, label) in tick_labels(def, &info.scale, info.offset, step) {
+            let p = info.to_px(v);
+            let w = ctx.measure.width(&label, size, false);
+            extent = extent.max(if def.x { f64::from(size) + w * rotate.sin().abs() } else { w });
+            let (at_pt, align, baseline) = if def.x {
+                let y = c + ldir * margin;
+                let align = if rotate == 0.0 {
+                    Align::Center
+                } else if (rotate > 0.0) == (ldir > 0.0) {
+                    Align::Right
+                } else {
+                    Align::Left
+                };
+                let baseline = if rotate != 0.0 { Baseline::Middle } else if ldir > 0.0 { Baseline::Top } else { Baseline::Bottom };
+                (Point::new(p, y), align, baseline)
+            } else {
+                let x = c + ldir * margin;
+                (Point::new(x, p), if ldir < 0.0 { Align::Right } else { Align::Left }, Baseline::Middle)
+            };
+            scene.text(Text { at: at_pt, text: label, size, color: label_color, align, baseline, bold: false, rotate: -rotate });
+        }
+    }
+    if let Some(name) = text(def.opt, "name").filter(|n| !n.is_empty()) {
+        let gap = num(def.opt, "nameGap").unwrap_or(15.0);
+        let nsize = ctx.font(at(def.opt, "nameTextStyle"), theme.font_size);
+        let color = crate::option::color(def.opt, "nameTextStyle.color").unwrap_or(theme.text_secondary);
+        let loc = text(def.opt, "nameLocation").unwrap_or("end");
+        let (first, last) = (info.start, info.end);
+        let t = match loc {
+            "start" => first,
+            "middle" | "center" => (first + last) / 2.0,
+            _ => last,
+        };
+        let dir_along = if last >= first { 1.0 } else { -1.0 };
+        let mut txt = Text { at: Point::new(0.0, 0.0), text: name.to_owned(), size: nsize, color, align: Align::Center, baseline: Baseline::Middle, bold: false, rotate: 0.0 };
+        match (def.x, loc) {
+            (true, "middle" | "center") => {
+                txt.at = Point::new(t, c + out_dir * (gap + extent.max(f64::from(size)) + margin));
+                txt.baseline = if out_dir > 0.0 { Baseline::Top } else { Baseline::Bottom };
+            }
+            (true, "start") => {
+                txt.at = Point::new(t - dir_along * gap, c);
+                txt.align = Align::Right;
+            }
+            (true, _) => {
+                txt.at = Point::new(t + dir_along * gap, c);
+                txt.align = Align::Left;
+            }
+            (false, "middle" | "center") => {
+                txt.at = Point::new(c + out_dir * (gap + extent + margin), t);
+                txt.rotate = -std::f64::consts::FRAC_PI_2 * out_dir.signum() * -1.0;
+                txt.rotate = if out_dir < 0.0 { -std::f64::consts::FRAC_PI_2 } else { std::f64::consts::FRAC_PI_2 };
+            }
+            (false, "start") => {
+                txt.at = Point::new(c, t - dir_along * gap);
+                txt.baseline = Baseline::Top;
+            }
+            (false, _) => {
+                txt.at = Point::new(c, t + dir_along * gap);
+                txt.baseline = Baseline::Bottom;
+            }
+        }
+        scene.text(txt);
+    }
+}
+
+/// `calcBarWidthAndOffset`: per bar series, its width and its offset from the band's centre.
+fn bar_layout(laid: &[Laid], infos: &HashMap<String, AxisInfo>, axis_of: &dyn Fn(&Laid, bool) -> String) -> HashMap<usize, (f64, f64)> {
+    let mut out = HashMap::new();
+    let mut by_axis: Vec<(String, Vec<&Laid>)> = Vec::new();
+    for l in laid.iter().filter(|l| l.s.kind == "bar" && l.s.visible) {
+        let key = axis_of(l, true);
+        match by_axis.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, v)) => v.push(l),
+            None => by_axis.push((key, vec![l])),
+        }
+    }
+    for (key, bars) in by_axis {
+        let info = &infos[&key];
+        let length = (info.end - info.start).abs();
+        let band = match info.scale {
+            Scale::Category { .. } => length * info.scale.band(),
+            Scale::Value(_) => {
+                let n = bars.iter().map(|l| l.items.len()).max().unwrap_or(1).max(1);
+                length / n as f64
+            }
+        };
+        struct Column {
+            stack: String,
+            width: f64,
+            max: Option<f64>,
+            min: Option<f64>,
+        }
+        let mut columns: Vec<Column> = Vec::new();
+        let mut gap_opt: Value = json!("10%");
+        let mut cat_gap_opt: Option<Value> = None;
+        let mut remained = band;
+        for (i, l) in bars.iter().enumerate() {
+            let stack = text(l.s.opt, "stack").map_or_else(|| format!("__ec_stack_{i}"), str::to_owned);
+            let width = l.s.opt.get("barWidth").and_then(|v| parse_percent(v, band));
+            let col = match columns.iter_mut().position(|c| c.stack == stack) {
+                Some(p) => p,
+                None => {
+                    columns.push(Column { stack: stack.clone(), width: 0.0, max: None, min: None });
+                    columns.len() - 1
+                }
+            };
+            let c = &mut columns[col];
+            if let Some(w) = width
+                && c.width == 0.0
+            {
+                c.width = w;
+                remained -= w.min(remained);
+            }
+            if let Some(m) = l.s.opt.get("barMaxWidth").and_then(|v| parse_percent(v, band)) {
+                c.max = Some(m);
+            }
+            if let Some(m) = l.s.opt.get("barMinWidth").and_then(|v| parse_percent(v, band)) {
+                c.min = Some(m);
+            }
+            if let Some(g) = l.s.opt.get("barGap") {
+                gap_opt = g.clone();
+            }
+            if let Some(g) = l.s.opt.get("barCategoryGap") {
+                cat_gap_opt = Some(g.clone());
+            }
+        }
+        let n = columns.len() as f64;
+        let cat_gap = cat_gap_opt.unwrap_or_else(|| json!(format!("{}%", (35.0 - n * 4.0).max(15.0))));
+        let cat_gap = parse_percent(&cat_gap, band).unwrap_or(0.0);
+        let gap = parse_percent(&gap_opt, 1.0).unwrap_or(0.0);
+        let mut auto_count = columns.iter().filter(|c| c.width == 0.0).count() as f64;
+        let auto = |remained: f64, count: f64| ((remained - cat_gap) / (count + (count - 1.0) * gap)).max(0.0);
+        let mut auto_width = auto(remained, auto_count);
+        for c in &mut columns {
+            if c.width == 0.0 {
+                let mut w = auto_width;
+                if let Some(m) = c.max.filter(|m| *m < w) {
+                    w = m.min(remained);
+                }
+                if let Some(m) = c.min.filter(|m| *m > w) {
+                    w = m;
+                }
+                if w != auto_width {
+                    c.width = w;
+                    remained -= w + gap * w;
+                    auto_count -= 1.0;
+                }
+            } else {
+                let mut w = c.width;
+                if let Some(m) = c.max {
+                    w = w.min(m);
+                }
+                if let Some(m) = c.min {
+                    w = w.max(m);
+                }
+                c.width = w;
+                remained -= w + gap * w;
+                auto_count -= 1.0;
+            }
+        }
+        auto_width = auto(remained, auto_count);
+        let mut sum = 0.0;
+        let mut last = 0.0;
+        for c in &mut columns {
+            if c.width == 0.0 {
+                c.width = auto_width;
+            }
+            last = c.width;
+            sum += c.width * (1.0 + gap);
+        }
+        sum -= last * gap;
+        let mut offset = -sum / 2.0;
+        let mut offsets: HashMap<String, (f64, f64)> = HashMap::new();
+        for c in &columns {
+            offsets.insert(c.stack.clone(), (c.width, offset));
+            offset += c.width * (1.0 + gap);
+        }
+        for (i, l) in bars.iter().enumerate() {
+            let stack = text(l.s.opt, "stack").map_or_else(|| format!("__ec_stack_{i}"), str::to_owned);
+            out.insert(l.s.index, offsets[&stack]);
+        }
+    }
+    out
+}
+
+/// How much of the grid the entrance has uncovered: lines are wiped in along their base axis.
+fn reveal_rect(rect: Rect, laid: &[Laid], t: f64) -> Rect {
+    let base_is_y = laid.first().is_some_and(|l| l.base_is_y);
+    if base_is_y {
+        Rect::new(rect.x - 50.0, rect.y - 50.0, rect.w + 100.0, (rect.h + 100.0) * t)
+    } else {
+        Rect::new(rect.x - 50.0, rect.y - 50.0, (rect.w + 100.0) * t, rect.h + 100.0)
+    }
+}
+
+fn style_color(style: Option<&Value>, path: &str) -> Option<Color> {
+    style.and_then(|s| crate::option::color(s, path))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_bars(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    l: &Laid,
+    slots: &HashMap<usize, (f64, f64)>,
+    base_info: &AxisInfo,
+    rect: Rect,
+    grow: f64,
+    value_base: f64,
+    point: &dyn Fn(f64, f64) -> Point,
+    track: &mut Track,
+) {
+    let Some(&(width, offset)) = slots.get(&l.s.index) else { return };
+    let radius = match at(l.s.opt, "itemStyle.borderRadius") {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
+        Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let min_height = num(l.s.opt, "barMinHeight").unwrap_or(0.0);
+    let show_bg = flag(l.s.opt, "showBackground").unwrap_or(false);
+    let bg = crate::option::color(l.s.opt, "backgroundStyle.color").unwrap_or(Color::from_u8(180, 180, 180, 0.2));
+    let opacity = num(l.s.opt, "itemStyle.opacity").unwrap_or(1.0) as f32;
+    let label_on = flag(l.s.opt, "label.show").unwrap_or(false);
+    let sign = if base_info.end >= base_info.start { 1.0 } else { -1.0 };
+    for (k, it) in l.items.iter().enumerate() {
+        let center = base_info.to_px(it.base);
+        let lo_b = center + sign * offset;
+        let v = it.to;
+        if !v.is_finite() {
+            continue;
+        }
+        let from = it.from.unwrap_or(value_base);
+        let p0 = point(it.base, from);
+        let p1 = point(it.base, v);
+        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let (mut r, bg_rect) = if l.base_is_y {
+            let mut x1 = p0.x + (p1.x - p0.x) * grow;
+            if (x1 - p0.x).abs() < min_height {
+                x1 = p0.x + min_height * (v - from).signum();
+            }
+            (
+                Rect::new(p0.x, lo_b, x1 - p0.x, sign * width),
+                Rect::new(rect.x, lo_b, rect.w, sign * width),
+            )
+        } else {
+            let mut y1 = p0.y + (p1.y - p0.y) * grow;
+            if (y1 - p0.y).abs() < min_height {
+                y1 = p0.y - min_height * (v - from).signum();
+            }
+            (
+                Rect::new(lo_b, p0.y, sign * width, y1 - p0.y),
+                Rect::new(lo_b, rect.y, sign * width, rect.h),
+            )
+        };
+        r = r.normalized();
+        if show_bg && let Some(b) = bg_rect.normalized().intersect(&rect) {
+            scene.rounded(b, radius, Some(Fill::Solid(bg)), None);
+        }
+        let Some(clipped) = r.intersect(&rect.inset(-0.5)).or((r.w == 0.0 || r.h == 0.0).then_some(r)) else {
+            continue;
+        };
+        let color = style_color(style, "color").unwrap_or(l.s.color);
+        let fill = fill_of(style.and_then(|s| s.get("color")).or(at(l.s.opt, "itemStyle.color")), clipped, color);
+        let hovered = ctx.hover == Some((l.s.index, it.index));
+        let fill = if hovered { emphasis(&fill) } else { fill };
+        let border = num(l.s.opt, "itemStyle.borderWidth").filter(|w| *w > 0.0).map(|w| Stroke {
+            color: crate::option::color(l.s.opt, "itemStyle.borderColor").unwrap_or(color),
+            width: w,
+        });
+        scene.rounded(clipped, radius.min(clipped.w / 2.0).min(clipped.h / 2.0), Some(fill.faded(opacity)), border);
+        let value_text = display_value(l, k, it);
+        if label_on {
+            bar_label(ctx, scene, l, clipped, &value_text, k, l.base_is_y, v < from);
+        }
+        let name = item_name(l, k, base_info, it.base);
+        track.items.push((it.base, value_text.clone(), Point::new(clipped.x + clipped.w / 2.0, clipped.y), it.index));
+        out.hits.push(Hit {
+            series: l.s.index,
+            index: it.index,
+            shape: HitShape::Rect(clipped),
+            series_name: l.s.display_name().to_owned(),
+            name,
+            value: value_text,
+            percent: None,
+            color,
+            raw: l.raw[k].clone(),
+        });
+    }
+}
+
+/// An item lit up under the pointer.
+fn emphasis(fill: &Fill) -> Fill {
+    match fill {
+        Fill::Solid(c) => Fill::Solid(c.modify_hsl(|s| s, |l| (l * 1.1).min(0.95))),
+        f => f.clone(),
+    }
+}
+
+fn display_value(l: &Laid, k: usize, it: &Item) -> String {
+    if l.s.kind == "scatter" || l.s.kind == "effectScatter" {
+        if let Value::Array(a) = &l.raw[k] {
+            return a.iter().map(|v| Cell::from_json(v).label()).collect::<Vec<_>>().join(", ");
+        }
+    }
+    let v = match it.from {
+        Some(f) if text(l.s.opt, "stack").is_some() => it.to - f,
+        _ => it.to,
+    };
+    crate::number::add_commas(crate::number::round(v, 10))
+}
+
+fn item_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
+    l.names[k].clone().unwrap_or_else(|| base.label(value))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bar_label(ctx: &Ctx, scene: &mut Scene, l: &Laid, r: Rect, value: &str, k: usize, horizontal: bool, negative: bool) {
+    let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
+    let fmt = text(l.s.opt, "label.formatter");
+    let label = match fmt {
+        Some(f) => template(f, &Fields { series: l.s.display_name(), name: l.names[k].as_deref().unwrap_or(""), value, percent: "" }),
+        None => value.to_owned(),
+    };
+    let pos = text(l.s.opt, "label.position").unwrap_or(if horizontal { "right" } else { "top" });
+    let inside = pos.starts_with("inside");
+    let color = crate::option::color(l.s.opt, "label.color").unwrap_or(if inside { ctx.theme.text_on(l.s.color) } else { ctx.theme.text_secondary });
+    let d = 5.0;
+    let (at_pt, align, baseline) = match (pos, negative) {
+        ("top", false) | ("bottom", true) => (Point::new(r.x + r.w / 2.0, r.y - d), Align::Center, Baseline::Bottom),
+        ("top", true) | ("bottom", false) => (Point::new(r.x + r.w / 2.0, r.bottom() + d), Align::Center, Baseline::Top),
+        ("right", false) | ("left", true) => (Point::new(r.right() + d, r.y + r.h / 2.0), Align::Left, Baseline::Middle),
+        ("right", true) | ("left", false) => (Point::new(r.x - d, r.y + r.h / 2.0), Align::Right, Baseline::Middle),
+        ("insideTop", _) => (Point::new(r.x + r.w / 2.0, r.y + d), Align::Center, Baseline::Top),
+        ("insideBottom", _) => (Point::new(r.x + r.w / 2.0, r.bottom() - d), Align::Center, Baseline::Bottom),
+        ("insideLeft", _) => (Point::new(r.x + d, r.y + r.h / 2.0), Align::Left, Baseline::Middle),
+        ("insideRight", _) => (Point::new(r.right() - d, r.y + r.h / 2.0), Align::Right, Baseline::Middle),
+        _ => (Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0), Align::Center, Baseline::Middle),
+    };
+    scene.text(Text { at: at_pt, text: label, size, color, align, baseline, bold: false, rotate: 0.0 });
+}
+
+/// `smooth`, as `poly.ts` draws it: control points along the neighbours' direction.
+fn smooth_path(points: &[Point], smooth: f64, path: &mut Path) {
+    if points.is_empty() {
+        return;
+    }
+    path.move_to(points[0]);
+    for i in 1..points.len() {
+        let p0 = points[i - 1];
+        let p1 = points[i];
+        let prev = if i >= 2 { points[i - 2] } else { p0 };
+        let next = if i + 1 < points.len() { points[i + 1] } else { p1 };
+        let cp = |p: Point, a: Point, b: Point, sign: f64| {
+            let (vx, vy) = (b.x - a.x, b.y - a.y);
+            let d0 = ((p.x - a.x).powi(2) + (p.y - a.y).powi(2)).sqrt();
+            let d1 = ((b.x - p.x).powi(2) + (b.y - p.y).powi(2)).sqrt();
+            let ratio = if d0 + d1 == 0.0 { 0.5 } else if sign > 0.0 { d1 / (d0 + d1) } else { d0 / (d0 + d1) };
+            Point::new(p.x + sign * vx * smooth * ratio, p.y + sign * vy * smooth * ratio)
+        };
+        let c1 = cp(p0, prev, p1, 1.0);
+        let c2 = cp(p1, p0, next, -1.0);
+        path.cubic_to(c1, c2, p1);
+    }
+}
+
+fn step_points(points: &[Point], step: &str, base_is_y: bool) -> Vec<Point> {
+    let mut out = Vec::with_capacity(points.len() * 2);
+    for (i, p) in points.iter().enumerate() {
+        if i > 0 {
+            let q = points[i - 1];
+            let mid = |a: f64, b: f64| (a + b) / 2.0;
+            if base_is_y {
+                match step {
+                    "end" => out.push(Point::new(q.x, p.y)),
+                    "middle" => {
+                        out.push(Point::new(q.x, mid(q.y, p.y)));
+                        out.push(Point::new(p.x, mid(q.y, p.y)));
+                    }
+                    _ => out.push(Point::new(p.x, q.y)),
+                }
+            } else {
+                match step {
+                    "end" => out.push(Point::new(p.x, q.y)),
+                    "middle" => {
+                        out.push(Point::new(mid(q.x, p.x), q.y));
+                        out.push(Point::new(mid(q.x, p.x), p.y));
+                    }
+                    _ => out.push(Point::new(q.x, p.y)),
+                }
+            }
+        }
+        out.push(*p);
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_line(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    l: &Laid,
+    rect: Rect,
+    reveal: Rect,
+    value_base: f64,
+    point: &dyn Fn(f64, f64) -> Point,
+    track: &mut Track,
+) {
+    let color = l.s.color;
+    let width = num(l.s.opt, "lineStyle.width").unwrap_or(2.0);
+    let line_color = crate::option::color(l.s.opt, "lineStyle.color").unwrap_or(color);
+    let smooth = match l.s.opt.get("smooth") {
+        Some(Value::Bool(true)) => 0.5,
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let step = match l.s.opt.get("step") {
+        Some(Value::Bool(true)) => Some("start"),
+        Some(Value::String(s)) => Some(s.as_str()),
+        _ => None,
+    };
+    let connect = flag(l.s.opt, "connectNulls").unwrap_or(false);
+    let clip = flag(l.s.opt, "clip").unwrap_or(true);
+    let bounds = if clip { rect.intersect(&reveal).unwrap_or(Rect::new(rect.x, rect.y, 0.0, 0.0)) } else { reveal };
+
+    // Sampling: when there are more points than pixels along the base axis.
+    let span_px = if l.base_is_y { rect.h } else { rect.w };
+    let mut keep: Vec<usize> = (0..l.items.len()).collect();
+    if let Some(how) = text(l.s.opt, "sampling").filter(|s| *s != "none")
+        && span_px > 0.0
+    {
+        let rate = (l.items.len() as f64 / span_px).round() as usize;
+        if rate > 1 {
+            let values: Vec<Option<f64>> = l.items.iter().map(|i| i.to.is_finite().then_some(i.to)).collect();
+            keep = match how {
+                "lttb" => crate::data::lttb(&values, rate),
+                "minmax" => crate::data::minmax(&values, rate),
+                _ => crate::data::fold(&values, rate, how).into_iter().map(|(i, _)| i).collect(),
+            };
+        }
+    }
+
+    // Runs of points, broken at gaps.
+    let mut runs: Vec<Vec<(Point, Point)>> = vec![Vec::new()];
+    for &k in &keep {
+        let it = &l.items[k];
+        if !it.to.is_finite() {
+            if !connect && !runs.last().is_some_and(Vec::is_empty) {
+                runs.push(Vec::new());
+            }
+            continue;
+        }
+        let top = point(it.base, it.to);
+        let bottom = point(it.base, it.from.unwrap_or(value_base));
+        runs.last_mut().unwrap().push((top, bottom));
+    }
+    let area = l.s.opt.get("areaStyle").filter(|a| a.is_object());
+    let opacity = num(l.s.opt, "lineStyle.opacity").unwrap_or(1.0) as f32;
+    let dashed = text(l.s.opt, "lineStyle.type").filter(|t| *t != "solid");
+    for run in runs.iter().filter(|r| !r.is_empty()) {
+        let tops: Vec<Point> = run.iter().map(|p| p.0).collect();
+        let tops = match step {
+            Some(s) => step_points(&tops, s, l.base_is_y),
+            None => tops,
+        };
+        if let Some(a) = area {
+            let mut poly = tops.clone();
+            let bottoms: Vec<Point> = run.iter().rev().map(|p| p.1).collect();
+            let bottoms = match step {
+                Some(s) => {
+                    let mut b: Vec<Point> = run.iter().map(|p| p.1).collect();
+                    b = step_points(&b, s, l.base_is_y);
+                    b.reverse();
+                    b
+                }
+                None => bottoms,
+            };
+            poly.extend(bottoms);
+            let poly = clip_polygon(&poly, &bounds);
+            if poly.len() > 2 {
+                let bbox = bbox_of(&poly);
+                let fill = fill_of(a.get("color"), bbox, color);
+                let op = num(a, "opacity").unwrap_or(0.7) as f32;
+                let mut path = Path::polyline(&poly);
+                path.close();
+                scene.fill_path(path, fill.faded(op));
+            }
+        }
+        if width > 0.0 {
+            let stroke = Stroke { color: line_color.faded(opacity), width };
+            for piece in clip_polyline(&tops, &bounds) {
+                let mut path = Path::new();
+                if smooth > 0.0 && step.is_none() {
+                    smooth_path(&piece, smooth, &mut path);
+                } else if let Some(t) = dashed {
+                    let dash = if t == "dotted" { [width, width * 2.0] } else { [width * 4.0, width * 2.0] };
+                    for w in piece.windows(2) {
+                        scene.dashed(w[0], w[1], stroke, dash);
+                    }
+                    continue;
+                } else {
+                    path = Path::polyline(&piece);
+                }
+                scene.stroke_path(path, stroke);
+            }
+        }
+    }
+
+    // Symbols, unless too many to see.
+    let size = symbol_size(l.s.opt, 6.0);
+    let symbol = text(l.s.opt, "symbol").unwrap_or("emptyCircle");
+    let show = flag(l.s.opt, "showSymbol").unwrap_or(true);
+    let dense = keep.len() as f64 * (size + 2.0) > span_px * 1.2 && at(l.s.opt, "showAllSymbol").and_then(Value::as_bool) != Some(true);
+    let base_info_label = |base: f64| -> String {
+        let key = if l.base_is_y { format!("y{}", l.y_axis) } else { format!("x{}", l.x_axis) };
+        out.grids.iter().flat_map(|g| g.axes.iter()).find(|a| a.key == key).map(|a| a.label(base)).unwrap_or_default()
+    };
+    let _ = base_info_label;
+    let label_on = flag(l.s.opt, "label.show").unwrap_or(false);
+    for &k in &keep {
+        let it = &l.items[k];
+        if !it.to.is_finite() {
+            continue;
+        }
+        let p = point(it.base, it.to);
+        let value_text = display_value(l, k, it);
+        track.items.push((it.base, value_text.clone(), p, it.index));
+        if !bounds.contains(p) {
+            continue;
+        }
+        let hovered = ctx.hover == Some((l.s.index, it.index));
+        if (show && !dense && symbol != "none") || hovered {
+            let s = if hovered { size * 1.5 } else { size };
+            draw_symbol(scene, symbol, p, s, color, ctx.theme.surface);
+        }
+        if label_on && !dense {
+            let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
+            scene.text(Text {
+                at: Point::new(p.x, p.y - size_of(l.s.opt) / 2.0 - 5.0),
+                text: value_text.clone(),
+                size,
+                color: crate::option::color(l.s.opt, "label.color").unwrap_or(ctx.theme.text_secondary),
+                align: Align::Center,
+                baseline: Baseline::Bottom,
+                bold: false,
+                rotate: 0.0,
+            });
+        }
+        out.hits.push(Hit {
+            series: l.s.index,
+            index: it.index,
+            shape: HitShape::Circle(p, (size / 2.0 + 3.0).max(6.0)),
+            series_name: l.s.display_name().to_owned(),
+            name: l.names[k].clone().unwrap_or_default(),
+            value: value_text,
+            percent: None,
+            color,
+            raw: l.raw[k].clone(),
+        });
+    }
+}
+
+fn size_of(opt: &Value) -> f64 {
+    symbol_size(opt, 6.0)
+}
+
+fn symbol_size(opt: &Value, default: f64) -> f64 {
+    match opt.get("symbolSize") {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(default),
+        Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(default),
+        _ => default,
+    }
+}
+
+fn bbox_of(points: &[Point]) -> Rect {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in points {
+        x0 = x0.min(p.x);
+        y0 = y0.min(p.y);
+        x1 = x1.max(p.x);
+        y1 = y1.max(p.y);
+    }
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+/// `createSymbol` for the built-in symbols.
+pub fn draw_symbol(scene: &mut Scene, symbol: &str, c: Point, size: f64, color: Color, surface: Color) {
+    let r = size / 2.0;
+    let (empty, shape) = match symbol.strip_prefix("empty") {
+        Some(rest) => (true, rest.to_ascii_lowercase()),
+        None => (false, symbol.to_owned()),
+    };
+    let path = match shape.as_str() {
+        "rect" => Path::rect(Rect::new(c.x - r, c.y - r, size, size)),
+        "roundRect" | "roundrect" => {
+            scene.rounded(Rect::new(c.x - r, c.y - r, size, size), r / 4.0, Some(Fill::Solid(if empty { surface } else { color })), empty.then_some(Stroke { color, width: 1.5 }));
+            return;
+        }
+        "triangle" => Path::polyline(&[Point::new(c.x, c.y - r), Point::new(c.x + r, c.y + r), Point::new(c.x - r, c.y + r), Point::new(c.x, c.y - r)]),
+        "diamond" => Path::polyline(&[Point::new(c.x, c.y - r), Point::new(c.x + r, c.y), Point::new(c.x, c.y + r), Point::new(c.x - r, c.y), Point::new(c.x, c.y - r)]),
+        "none" => return,
+        _ => Path::circle(c, r),
+    };
+    if empty {
+        scene.marks.push(crate::scene::Mark::Path { path, fill: Some(Fill::Solid(surface)), stroke: Some(Stroke { color, width: 1.5 }) });
+    } else {
+        scene.fill_path(path, Fill::Solid(color));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_scatter(
+    ctx: &Ctx,
+    scene: &mut Scene,
+    out: &mut Layout,
+    l: &Laid,
+    rect: Rect,
+    grow: f64,
+    point: &dyn Fn(f64, f64) -> Point,
+    track: &mut Track,
+) {
+    let size = symbol_size(l.s.opt, 10.0);
+    let symbol = text(l.s.opt, "symbol").unwrap_or("circle");
+    let opacity = num(l.s.opt, "itemStyle.opacity").unwrap_or(0.8) as f32;
+    let large = l.items.len() > num(l.s.opt, "largeThreshold").unwrap_or(2000.0) as usize;
+    for (k, it) in l.items.iter().enumerate() {
+        if !it.to.is_finite() {
+            continue;
+        }
+        let p = point(it.base, it.to);
+        if !rect.inset(-size / 2.0).contains(p) {
+            continue;
+        }
+        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let color = style_color(style, "color").unwrap_or(l.s.color).faded(opacity);
+        let hovered = ctx.hover == Some((l.s.index, it.index));
+        let s = size * grow * if hovered { 1.3 } else { 1.0 };
+        if large {
+            scene.rect(Rect::new(p.x - s / 4.0, p.y - s / 4.0, s / 2.0, s / 2.0), Fill::Solid(color));
+        } else {
+            draw_symbol(scene, symbol, p, s, color, ctx.theme.surface);
+        }
+        let value_text = display_value(l, k, it);
+        track.items.push((it.base, value_text.clone(), p, it.index));
+        if !large || out.hits.len() < 20_000 {
+            out.hits.push(Hit {
+                series: l.s.index,
+                index: it.index,
+                shape: HitShape::Circle(p, (size / 2.0).max(4.0)),
+                series_name: l.s.display_name().to_owned(),
+                name: l.names[k].clone().unwrap_or_default(),
+                value: value_text,
+                percent: None,
+                color: l.s.color,
+                raw: l.raw[k].clone(),
+            });
+        }
+        let _ = it.extra;
+    }
+}
+
+/// A slider's shadow: the first shown series on the axis, over all its data.
+fn shadow_of(laid: &[Laid], axis: &AxisInfo, fulls: &HashMap<String, [f64; 2]>) -> Vec<(f64, f64)> {
+    let Some(l) = laid.iter().find(|l| {
+        let key = if l.base_is_y { format!("y{}", l.y_axis) } else { format!("x{}", l.x_axis) };
+        key == axis.key
+    }) else {
+        return Vec::new();
+    };
+    let full = fulls.get(&axis.key).copied().unwrap_or([0.0, 1.0]);
+    let span = (full[1] - full[0]).max(1e-12);
+    let vals: Vec<(f64, f64)> = l.items.iter().filter(|i| i.to.is_finite()).map(|i| ((i.base - full[0]) / span, i.to)).collect();
+    let (lo, hi) = vals.iter().fold((f64::MAX, f64::MIN), |(a, b), (_, v)| (a.min(*v), b.max(*v)));
+    let lo = lo.min(0.0);
+    let range = (hi - lo).max(1e-12);
+    let step = (vals.len() / 400).max(1);
+    vals.into_iter().step_by(step).map(|(t, v)| (t, (v - lo) / range)).collect()
+}

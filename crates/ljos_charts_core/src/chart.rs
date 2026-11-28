@@ -1,0 +1,512 @@
+//! A chart: its option, what the person has done to it (legend toggles,
+//! zoom windows, the pointer), and the scene it draws.
+//!
+//! The flow follows ECharts `src/core/echarts.ts` (`setOption` merges, then
+//! everything is laid out again and drawn), with `src/component/legend/legendAction.ts`
+//! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
+//! and the events they send (`legendselectchanged`, `datazoom`, `click`).
+
+use crate::model::{Anim, AxisKey, Ctx, Hit, Layout, Snapshot, ease_cubic_in_out};
+use crate::option::{list, merge};
+use crate::scene::{Fill, Measure, Point, Rect, Scene};
+use crate::theme::Theme;
+use crate::zoom::{SliderPart, clamp_window, pan, zoom_about, zooms};
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What an input did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Response {
+    pub repaint: bool,
+    /// The values changed: the host plays the change (`morph` from 0 to 1).
+    pub animate: bool,
+    /// ECharts events, as `{ "type": …, … }`.
+    pub events: Vec<Value>,
+    /// The cursor the pointer should show: `"pointer"`, `"ew-resize"`, `"grab"`…
+    pub cursor: Option<&'static str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Drag {
+    None,
+    /// Pressed but not moved far: a click if released here.
+    Press(Point),
+    Slider { index: usize, part: SliderPart, from: Point, window: [f64; 2] },
+    /// Panning inside a grid.
+    Inside { index: usize, last: Point },
+}
+
+pub struct Chart {
+    option: Value,
+    theme_value: Value,
+    system_dark: bool,
+    hidden: BTreeSet<String>,
+    zoom: BTreeMap<AxisKey, [f64; 2]>,
+    pointer: Option<Point>,
+    hover: Option<(usize, usize)>,
+    drag: Drag,
+    active_slider: Option<usize>,
+    /// What was shown before the last change, which a morph moves from.
+    prev: Option<Snapshot>,
+    shown: Snapshot,
+    layout: Layout,
+}
+
+impl Default for Chart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Chart {
+    pub fn new() -> Self {
+        Self {
+            option: json!({}),
+            theme_value: Value::Null,
+            system_dark: false,
+            hidden: BTreeSet::new(),
+            zoom: BTreeMap::new(),
+            pointer: None,
+            hover: None,
+            drag: Drag::None,
+            active_slider: None,
+            prev: None,
+            shown: Snapshot::default(),
+            layout: Layout::default(),
+        }
+    }
+
+    pub fn option(&self) -> &Value {
+        &self.option
+    }
+
+    /// `setOption`: merged into what is there, or in its place with `not_merge`.
+    pub fn set_option(&mut self, next: &Value, not_merge: bool) {
+        self.prev = Some(self.shown.clone());
+        if not_merge {
+            self.option = next.clone();
+            self.hidden.clear();
+            self.zoom.clear();
+        } else {
+            merge(&mut self.option, next);
+        }
+        if next.get("dataZoom").is_some() {
+            self.zoom.extend(crate::zoom::windows(&self.option));
+        }
+        for lg in list(next, "legend") {
+            if let Some(Value::Object(sel)) = lg.get("selected") {
+                for (k, v) in sel {
+                    if v.as_bool() == Some(false) {
+                        self.hidden.insert(k.clone());
+                    } else {
+                        self.hidden.remove(k);
+                    }
+                }
+            }
+        }
+        self.hover = None;
+    }
+
+    /// The theme: `"light"`, `"dark"`, an object of colours, or null for the system's.
+    pub fn set_theme(&mut self, theme: Value, system_dark: bool) {
+        self.theme_value = theme;
+        self.system_dark = system_dark;
+    }
+
+    pub fn theme(&self) -> Theme {
+        let mut t = Theme::from_value(&self.theme_value, self.system_dark);
+        t.overlay(&self.option);
+        t
+    }
+
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// Legend names switched off.
+    pub fn hidden(&self) -> &BTreeSet<String> {
+        &self.hidden
+    }
+
+    pub fn zoom_windows(&self) -> &BTreeMap<AxisKey, [f64; 2]> {
+        &self.zoom
+    }
+
+    /// Lay the chart out at `size` and draw it.
+    pub fn build(&mut self, size: (f64, f64), measure: &dyn Measure, anim: Anim) -> Scene {
+        let theme = self.theme();
+        let morph = anim.morph.clamp(0.0, 1.0);
+        if morph >= 1.0 {
+            self.prev = None;
+        }
+        let (scene, layout, record) = if anim.reduced && morph < 1.0 && self.prev.is_some() {
+            // Reduced motion: the old values fade out under the new ones fading in.
+            let (mut old, _, _) = self.draw(size, measure, &theme, anim, 0.0);
+            let (new, layout, record) = self.draw(size, measure, &theme, anim, 1.0);
+            old.fade_from(0, 1.0 - morph as f32);
+            let mut new = new;
+            new.fade_from(0, morph as f32);
+            old.marks.extend(new.marks);
+            (old, layout, record)
+        } else {
+            let tween = if self.prev.is_some() { ease_cubic_in_out(morph) } else { 1.0 };
+            self.draw(size, measure, &theme, anim, tween)
+        };
+        self.layout = layout;
+        self.shown = record;
+        scene
+    }
+
+    fn draw(&self, size: (f64, f64), measure: &dyn Measure, theme: &Theme, anim: Anim, tween: f64) -> (Scene, Layout, Snapshot) {
+        let ctx = Ctx {
+            option: &self.option,
+            theme,
+            measure,
+            size,
+            hidden: &self.hidden,
+            zoom: &self.zoom,
+            datasets: crate::data::datasets(&self.option),
+            anim,
+            prev: self.prev.as_ref(),
+            tween,
+            record: RefCell::new(Snapshot::default()),
+            hover: self.hover,
+        };
+        let mut scene = Scene::default();
+        let mut layout = Layout::default();
+        let area = Rect::new(0.0, 0.0, size.0, size.1);
+        if theme.background.a > 0.0 {
+            scene.rect(area, Fill::Solid(theme.background));
+        }
+        crate::cartesian::layout(&ctx, &mut scene, &mut layout, area);
+        crate::pie::layout(&ctx, &mut scene, &mut layout, area);
+        crate::series::layout(&ctx, &mut scene, &mut layout, area);
+        crate::component::title(&ctx, &mut scene, area);
+        crate::component::legend(&ctx, &mut scene, &mut layout, area);
+        crate::zoom::sliders(&ctx, &mut scene, &mut layout, self.active_slider);
+        if let Some(p) = self.pointer
+            && !matches!(self.drag, Drag::Slider { .. } | Drag::Inside { .. })
+        {
+            let hit = hit_at(&layout, p);
+            crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
+        }
+        let record = ctx.record.into_inner();
+        (scene, layout, record)
+    }
+
+    /// The item under `p`, as last drawn.
+    pub fn hit(&self, p: Point) -> Option<&Hit> {
+        hit_at(&self.layout, p)
+    }
+
+    pub fn pointer_move(&mut self, p: Point) -> Response {
+        let mut r = Response::default();
+        match self.drag.clone() {
+            Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) > 4.0 => self.drag = Drag::None,
+            Drag::Slider { index, part, from, window } => {
+                let Some(s) = self.layout.sliders.iter().find(|s| s.index == index).cloned() else { return r };
+                let z = &zooms(&self.option)[index];
+                let d = if s.horizontal { p.x - from.x } else { p.y - from.y } / s.px_per_percent().max(1e-9);
+                let next = match part {
+                    SliderPart::Handle(i) => {
+                        let mut w = window;
+                        w[i] = (w[i] + d).clamp(0.0, 100.0);
+                        if w[0] > w[1] {
+                            w.swap(0, 1);
+                        }
+                        let span = (w[1] - w[0]).clamp(z.min_span, z.max_span);
+                        if i == 0 { [w[1] - span, w[1]] } else { [w[0], w[0] + span] }
+                    }
+                    SliderPart::Filler => pan(window, d),
+                    SliderPart::Track => {
+                        let a = s.percent_at(from);
+                        let b = s.percent_at(p);
+                        clamp_window([a.min(b), a.max(b)], z.min_span, z.max_span)
+                    }
+                };
+                self.set_window(index, next, &mut r);
+                r.cursor = Some(if part == SliderPart::Filler { "grabbing" } else { "ew-resize" });
+                return r;
+            }
+            Drag::Inside { index, last } => {
+                if let Some(g) = self.layout.grids.iter().find(|g| g.rect.contains(last)) {
+                    let rect = g.rect;
+                    let z = &zooms(&self.option)[index];
+                    let axes = z.axes.clone();
+                    let mut changed = false;
+                    for key in axes {
+                        let w = self.zoom.get(&key).copied().unwrap_or([0.0, 100.0]);
+                        let span = w[1] - w[0];
+                        let delta = if key.starts_with('x') { -(p.x - last.x) / rect.w.max(1.0) * span } else { (p.y - last.y) / rect.h.max(1.0) * span };
+                        let next = pan(w, delta);
+                        if next != w {
+                            self.zoom.insert(key, next);
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        let w = self.window_of(index);
+                        r.events.push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
+                        r.repaint = true;
+                    }
+                }
+                self.drag = Drag::Inside { index, last: p };
+                r.cursor = Some("grabbing");
+                return r;
+            }
+            _ => {}
+        }
+        self.pointer = Some(p);
+        let hover = self.hit(p).map(|h| (h.series, h.index));
+        let slider = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()).map(|s| s.index);
+        r.repaint = hover != self.hover || slider != self.active_slider || list(&self.option, "tooltip").first().is_some();
+        self.hover = hover;
+        self.active_slider = slider;
+        r.cursor = if let Some(s) = self.layout.sliders.iter().find_map(|s| s.part_at(p)) {
+            Some(match s {
+                SliderPart::Handle(_) => "ew-resize",
+                SliderPart::Filler => "grab",
+                SliderPart::Track => "crosshair",
+            })
+        } else if hover.is_some() || self.layout.legend.iter().any(|(r, _)| r.contains(p)) {
+            Some("pointer")
+        } else {
+            None
+        };
+        r
+    }
+
+    pub fn leave(&mut self) -> Response {
+        let repaint = self.pointer.is_some() || self.hover.is_some() || self.active_slider.is_some();
+        self.pointer = None;
+        self.hover = None;
+        if !matches!(self.drag, Drag::Slider { .. }) {
+            self.active_slider = None;
+        }
+        Response { repaint, ..Default::default() }
+    }
+
+    pub fn press(&mut self, p: Point) -> Response {
+        let mut r = Response::default();
+        if let Some(name) = self.layout.legend.iter().find(|(rect, _)| rect.contains(p)).map(|(_, n)| n.clone()) {
+            if !self.hidden.remove(&name) {
+                self.hidden.insert(name.clone());
+            }
+            self.prev = Some(self.shown.clone());
+            let selected: serde_json::Map<String, Value> = self.layout.legend
+                .iter()
+                .map(|(_, n)| n.clone())
+                .map(|n| {
+                    let on = !self.hidden.contains(&n);
+                    (n, json!(on))
+                })
+                .collect();
+            r.events.push(json!({"type": "legendselectchanged", "name": name, "selected": selected}));
+            r.repaint = true;
+            r.animate = true;
+            return r;
+        }
+        if let Some(s) = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()) {
+            let part = s.part_at(p).unwrap();
+            self.drag = Drag::Slider { index: s.index, part, from: p, window: s.window };
+            self.active_slider = Some(s.index);
+            r.repaint = true;
+            return r;
+        }
+        if self.hit(p).is_none()
+            && let Some(index) = self.inside_zoom_at(p)
+        {
+            self.drag = Drag::Inside { index, last: p };
+            return r;
+        }
+        self.drag = Drag::Press(p);
+        r
+    }
+
+    pub fn release(&mut self, p: Point) -> Response {
+        let mut r = Response::default();
+        let drag = std::mem::replace(&mut self.drag, Drag::None);
+        match drag {
+            Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) <= 4.0 => {
+                if let Some(h) = self.hit(p) {
+                    r.events.push(json!({
+                        "type": "click",
+                        "componentType": "series",
+                        "seriesIndex": h.series,
+                        "seriesName": h.series_name,
+                        "dataIndex": h.index,
+                        "name": h.name,
+                        "value": h.raw,
+                    }));
+                }
+            }
+            Drag::Slider { .. } => {
+                self.active_slider = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()).map(|s| s.index);
+                r.repaint = true;
+            }
+            _ => {}
+        }
+        r
+    }
+
+    /// The wheel, in notches (positive away from the person: zoom in).
+    pub fn wheel(&mut self, p: Point, notches: f64) -> Response {
+        let mut r = Response::default();
+        let Some(index) = self.inside_zoom_at(p) else { return r };
+        let z = zooms(&self.option)[index].clone();
+        if z.lock || crate::option::flag(&z.opt, "zoomOnMouseWheel") == Some(false) {
+            return r;
+        }
+        let Some(g) = self.layout.grids.iter().find(|g| g.rect.contains(p)) else { return r };
+        let rect = g.rect;
+        let scale = 1.25f64.powf(-notches);
+        for key in &z.axes {
+            let w = self.zoom.get(key).copied().unwrap_or([z.start, z.end]);
+            let at = if key.starts_with('x') { (p.x - rect.x) / rect.w.max(1.0) } else { (rect.bottom() - p.y) / rect.h.max(1.0) };
+            self.zoom.insert(key.clone(), zoom_about(w, at, scale, z.min_span, z.max_span));
+        }
+        let w = self.window_of(index);
+        r.events.push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
+        r.repaint = true;
+        r
+    }
+
+    /// `dispatchAction({type: 'dataZoom'})`: a window set from outside.
+    pub fn zoom_to(&mut self, index: usize, start: f64, end: f64) -> Response {
+        let mut r = Response::default();
+        let Some(z) = zooms(&self.option).get(index).cloned() else { return r };
+        self.set_window(index, clamp_window([start, end], z.min_span, z.max_span), &mut r);
+        r
+    }
+
+    /// `dispatchAction({type: 'legendToggleSelect'})`.
+    pub fn toggle_legend(&mut self, name: &str) -> Response {
+        if !self.hidden.remove(name) {
+            self.hidden.insert(name.to_owned());
+        }
+        self.prev = Some(self.shown.clone());
+        Response { repaint: true, animate: true, ..Default::default() }
+    }
+
+    fn window_of(&self, index: usize) -> [f64; 2] {
+        let z = &zooms(&self.option)[index];
+        z.axes.iter().find_map(|a| self.zoom.get(a)).copied().unwrap_or([z.start, z.end])
+    }
+
+    fn set_window(&mut self, index: usize, w: [f64; 2], r: &mut Response) {
+        let z = zooms(&self.option)[index].clone();
+        if self.window_of(index) == w {
+            return;
+        }
+        for a in &z.axes {
+            self.zoom.insert(a.clone(), w);
+        }
+        r.events.push(json!({"type": "datazoom", "dataZoomIndex": index, "start": w[0], "end": w[1]}));
+        r.repaint = true;
+    }
+
+    fn inside_zoom_at(&self, p: Point) -> Option<usize> {
+        let g = self.layout.grids.iter().find(|g| g.rect.contains(p))?;
+        zooms(&self.option)
+            .into_iter()
+            .find(|z| z.inside && crate::option::flag(&z.opt, "disabled") != Some(true) && g.axes.iter().any(|a| z.axes.contains(&a.key)))
+            .map(|z| z.index)
+    }
+}
+
+fn hit_at(layout: &Layout, p: Point) -> Option<&Hit> {
+    layout.hits.iter().rev().find(|h| h.shape.contains(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Estimate, Mark};
+
+    fn bars() -> Value {
+        json!({
+            "legend": {},
+            "tooltip": {"trigger": "axis"},
+            "xAxis": {"type": "category", "data": ["Mon", "Tue", "Wed"]},
+            "yAxis": {},
+            "series": [{"name": "Sales", "type": "bar", "data": [5, 20, 36]}, {"name": "Cost", "type": "line", "data": [3, 9, 12]}]
+        })
+    }
+
+    fn count(scene: &Scene, f: impl Fn(&Mark) -> bool) -> usize {
+        scene.marks.iter().filter(|m| f(m)).count()
+    }
+
+    #[test]
+    fn a_bar_chart_draws_its_bars_and_axis_labels() {
+        let mut c = Chart::new();
+        c.set_option(&bars(), true);
+        let s = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let bars = c.layout().hits.iter().filter(|h| h.series == 0).count();
+        assert_eq!(bars, 3);
+        let labels: Vec<&str> = s.marks.iter().filter_map(|m| if let Mark::Text(t) = m { Some(t.text.as_str()) } else { None }).collect();
+        for l in ["Mon", "Tue", "Wed", "0", "10", "20", "30", "40", "Sales", "Cost"] {
+            assert!(labels.contains(&l), "{l} missing from {labels:?}");
+        }
+    }
+
+    #[test]
+    fn the_legend_hides_a_series() {
+        let mut c = Chart::new();
+        c.set_option(&bars(), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let (rect, name) = c.layout().legend[0].clone();
+        assert_eq!(name, "Sales");
+        let r = c.press(Point::new(rect.x + 2.0, rect.y + 2.0));
+        assert_eq!(r.events[0]["type"], "legendselectchanged");
+        assert_eq!(r.events[0]["selected"]["Sales"], false);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.iter().filter(|h| h.series == 0).count(), 0);
+    }
+
+    #[test]
+    fn an_axis_tooltip_lists_every_series() {
+        let mut c = Chart::new();
+        c.set_option(&bars(), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let g = c.layout().grids[0].rect;
+        c.pointer_move(Point::new(g.x + g.w / 6.0, g.y + g.h / 2.0));
+        let s = c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert!(count(&s, |m| matches!(m, Mark::Shadow { .. })) == 1);
+        let texts: Vec<&str> = s.marks.iter().filter_map(|m| if let Mark::Text(t) = m { Some(t.text.as_str()) } else { None }).collect();
+        assert!(texts.iter().filter(|t| **t == "Mon").count() >= 2, "{texts:?}");
+        assert!(texts.contains(&"5") && texts.contains(&"3"));
+    }
+
+    #[test]
+    fn the_wheel_zooms_inside_and_the_slider_follows() {
+        let mut c = Chart::new();
+        let data: Vec<f64> = (0..100).map(|i| f64::from(i)).collect();
+        c.set_option(&json!({"xAxis": {"type": "category"}, "yAxis": {}, "dataZoom": [{"type": "inside"}, {"type": "slider"}], "series": [{"type": "line", "data": data}]}), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let g = c.layout().grids[0].rect;
+        let r = c.wheel(Point::new(g.x + g.w / 2.0, g.y + g.h / 2.0), 3.0);
+        assert_eq!(r.events.len(), 1);
+        let w = c.zoom_windows()["x0"];
+        assert!(w[0] > 20.0 && w[1] < 80.0, "{w:?}");
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().sliders[0].window, w);
+        let shown = c.layout().hits.len();
+        assert!(shown < 60, "{shown}");
+    }
+
+    #[test]
+    fn reduced_motion_fades_instead_of_moving() {
+        let mut c = Chart::new();
+        c.set_option(&bars(), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        c.set_option(&json!({"series": [{"data": [30, 2, 6]}]}), false);
+        let s = c.build((600.0, 400.0), &Estimate, Anim { reveal: 1.0, morph: 0.5, reduced: true });
+        // Both the old bars and the new ones are drawn, each half seen.
+        let halves = count(&s, |m| matches!(m, Mark::Rect { fill: Some(Fill::Solid(c)), .. } if (c.a - 0.5).abs() < 0.01));
+        assert!(halves >= 6, "{halves}");
+        let moving = c.build((600.0, 400.0), &Estimate, Anim { reveal: 1.0, morph: 0.5, reduced: false });
+        let _ = moving;
+    }
+}
