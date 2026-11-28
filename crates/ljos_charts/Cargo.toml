@@ -13,6 +13,8 @@ publish.workspace = true
 web = ["ljos/web"]
 # Pictures of the demos off-screen, for the scenarios and for comparing with the web's.
 picture = ["ljos/render", "ljos/dev-qml", "dep:anyhow"]
+# The scenarios' driver: input and time through a window off-screen.
+drive = ["ljos/testing", "ljos/dev-qml", "dep:anyhow"]
 
 [dependencies]
 ljos.workspace = true
@@ -23,6 +25,10 @@ anyhow = { version = "1", optional = true }
 [[bin]]
 name = "picture"
 required-features = ["picture"]
+
+[[bin]]
+name = "drive"
+required-features = ["drive"]
 
 [lints]
 workspace = true

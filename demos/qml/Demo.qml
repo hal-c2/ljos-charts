@@ -16,6 +16,8 @@ Rectangle {
     property string theme: ""
     /// The last event the chart told of, as JSON text.
     property string lastEvent: ""
+    /// Every event the chart told of, one JSON text per line.
+    property string eventLog: ""
     property alias chart: chart
     /// Where a pointer rests from the start, for a picture of the hover:
     /// negative is nowhere.
@@ -34,14 +36,17 @@ Rectangle {
         theme: root.theme
         dark: root.dark
         reducedMotion: root.reducedMotion
-        onChartEvent: (json) => root.lastEvent = json
+        onChartEvent: (json) => {
+            root.lastEvent = json
+            root.eventLog += json + "\n"
+        }
         onAnimate: morphing.restart()
 
         NumberAnimation on reveal {
             from: 0
             to: 1
             duration: 1000
-            easing.type: Easing.OutCubic
+            easing.type: Easing.InOutCubic
         }
 
         NumberAnimation {

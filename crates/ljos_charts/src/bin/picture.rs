@@ -16,10 +16,15 @@ use anyhow::Context as _;
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [dir, scene, width, height, out, settings @ ..] = args.as_slice() else {
-        anyhow::bail!("usage: picture <qml dir> <scene.qml> <width> <height> <out.png> [name=value…]");
+        anyhow::bail!(
+            "usage: picture <qml dir> <scene.qml> <width> <height> <out.png> [name=value…]"
+        );
     };
-    let (settle, settings): (Vec<&String>, Vec<&String>) = settings.iter().partition(|s| s.starts_with("settle="));
-    let settle_ms = settle.last().map_or(Ok(1500), |s| s["settle=".len()..].parse())?;
+    let (settle, settings): (Vec<&String>, Vec<&String>) =
+        settings.iter().partition(|s| s.starts_with("settle="));
+    let settle_ms = settle
+        .last()
+        .map_or(Ok(1500), |s| s["settle=".len()..].parse())?;
     let picture = ljos::render::Picture::new(width.parse()?, height.parse()?).settle(settle_ms);
     ljos::render::set_fonts(ljos::render::Fonts::Bundled);
     let dir = Path::new(dir);
@@ -30,7 +35,11 @@ fn main() -> anyhow::Result<()> {
     let mut qml = format!("import QtQuick\n{name} {{\n");
     for s in settings {
         let (k, v) = s.split_once('=').context("a setting is name=value")?;
-        let v = if v == "true" || v == "false" || v.parse::<f64>().is_ok() { v.to_owned() } else { format!("{v:?}") };
+        let v = if v == "true" || v == "false" || v.parse::<f64>().is_ok() {
+            v.to_owned()
+        } else {
+            format!("{v:?}")
+        };
         qml.push_str(&format!("    {k}: {v}\n"));
     }
     qml.push_str("}\n");
@@ -51,8 +60,12 @@ fn take(picture: &ljos::render::Picture, dir: &Path, scene: &str, out: &str) -> 
         .context("the scene")?
         .build_engine();
     picture.install(&engine);
-    let root = engine.create_from_url(scene, None, Vec::new()).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let png = picture.png(&engine, root).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let root = engine
+        .create_from_url(scene, None, Vec::new())
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let png = picture
+        .png(&engine, root)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     std::fs::write(out, png)?;
     Ok(())
 }

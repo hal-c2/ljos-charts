@@ -1135,6 +1135,7 @@ name = "ljos"
 version = "0.0.0"
 source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3bdb194e8bf39774fc5ee0f60ad9a42bd2618be0#3bdb194e8bf39774fc5ee0f60ad9a42bd2618be0"
 dependencies = [
+ "ljos_a11y",
  "ljos_compiler",
  "ljos_controls",
  "ljos_drive",
