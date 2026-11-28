@@ -217,7 +217,8 @@ than in this repository:
 
 ## 9. Chart types after the first slice
 
-Each comes with its coordinate system and with demos and scenarios:
+All of these are ported, each with a demo in `demos/qml` and scenarios in `features/series`.
+The table gives each type's coordinate system and its source:
 
 | Type | Coordinate system | Ported from |
 |---|---|---|
@@ -233,6 +234,20 @@ Each comes with its coordinate system and with demos and scenarios:
 | sunburst | polar box | `src/chart/sunburst` |
 | sankey | box | `src/chart/sankey` |
 | parallel | parallel | `src/coord/parallel`, `src/chart/parallel` |
+
+Not ported yet:
+
+- treemap: drill-down and the breadcrumb;
+- tree: the radial layout, and folding a node on click;
+- graph: edge symbols, edge labels and roam;
+- parallel: brushing;
+- visualMap: the drag handles. Only continuous maps are ported, and only heatmap reads them.
+
+The radar's colours come from the theme's neutral steps rather than ECharts' fixed greys. Its
+scale is always `splitNumber` equal parts.
+
+The force layout seeds its random start from a fixed value, so the same option settles the same
+way on every platform and every run, which a scenario or a picture test can rely on.
 
 ## 10. Testing
 

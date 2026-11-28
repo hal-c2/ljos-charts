@@ -50,10 +50,15 @@ colour.
 | legend, tooltip (axis and item, formatters) | ✓ | ✓ |
 | dataZoom (inside and slider) | ✓ | ✓ |
 | dataset, light and dark themes, the app's palette | ✓ | ✓ |
+| area and stack, candlestick, boxplot, heatmap (continuous visualMap) | ✓ | ✓ |
+| radar, gauge, funnel | ✓ | ✓ |
+| graph (none, circular, force), tree, treemap, sunburst, sankey, parallel | ✓ | ✓ |
 
-The later series (area and stack, candlestick, heatmap, radar, gauge, funnel,
-graph, tree, treemap, sunburst, sankey, boxplot and parallel) are planned in
-[docs/DESIGN.md](docs/DESIGN.md) §9.
+[docs/DESIGN.md](docs/DESIGN.md) §9 lists what these series do not do yet, such as treemap
+drill-down, graph roam and parallel brushing.
+
+[bench/RESULTS.md](bench/RESULTS.md) measures Ljós against ECharts' canvas and SVG renderers, and
+says where Ljós is slower.
 
 ## Running it
 
