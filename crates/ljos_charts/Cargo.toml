@@ -1,0 +1,28 @@
+[package]
+name = "ljos_charts"
+description = "The Chart item of Ljos.Charts: Apache ECharts options drawn natively by Ljós, and on the web by ljos-web, from one source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# The same source on wasm32, through ljos-web's facade (ljos-web docs/LJOS_WEB.md A23).
+web = ["ljos/web"]
+# Pictures of the demos off-screen, for the scenarios and for comparing with the web's.
+picture = ["ljos/render", "ljos/dev-qml", "dep:anyhow"]
+
+[dependencies]
+ljos.workspace = true
+ljos_charts_core = { path = "../ljos_charts_core" }
+serde_json.workspace = true
+anyhow = { version = "1", optional = true }
+
+[[bin]]
+name = "picture"
+required-features = ["picture"]
+
+[lints]
+workspace = true
