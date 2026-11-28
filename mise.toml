@@ -32,7 +32,7 @@ description = "Format and clippy, native and wasm32"
 run = """
 set -euo pipefail
 cargo fmt --check
-cargo clippy --workspace --all-targets --features ljos_charts/picture -- -D warnings
+cargo clippy --workspace --all-targets --features ljos_charts/picture,ljos_charts/drive,ljos_charts/bench -- -D warnings
 cargo clippy -p ljos_charts --features web --target wasm32-unknown-unknown -- -D warnings
 """
 
@@ -79,5 +79,10 @@ description = "The Gherkin scenarios of features/, native and web"
 run = "node features/run.mjs"
 
 [tasks.bench]
-description = "Line, append and scatter against ECharts canvas and SVG, native and web (bench/README.md)"
-run = "node bench/run.mjs"
+description = "Line, append and scatter against ECharts canvas and SVG, native and web (bench/README.md); needs web:dev running"
+run = """
+set -euo pipefail
+cargo build --release -p ljos_charts --features bench --bin bench
+node bench/run.mjs "$@"
+node bench/summary.mjs
+"""

@@ -15,6 +15,8 @@ web = ["ljos/web"]
 picture = ["ljos/render", "ljos/dev-qml", "dep:anyhow"]
 # The scenarios' driver: input and time through a window off-screen.
 drive = ["ljos/testing", "ljos/dev-qml", "dep:anyhow"]
+# The benchmarks' window: the shell and its renderer, as an application has them.
+bench = ["ljos/shell", "ljos/dev-qml", "dep:anyhow"]
 
 [dependencies]
 ljos.workspace = true
@@ -29,6 +31,10 @@ required-features = ["picture"]
 [[bin]]
 name = "drive"
 required-features = ["drive"]
+
+[[bin]]
+name = "bench"
+required-features = ["bench"]
 
 [lints]
 workspace = true

@@ -23,7 +23,7 @@ export default defineConfig({
   server: { fs: { allow: [path("..")] } },
   build: {
     rollupOptions: {
-      input: { index: path("index.html"), echarts: path("echarts.html") },
+      input: { index: path("index.html"), bench: path("bench.html") },
     },
   },
 });
