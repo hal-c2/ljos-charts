@@ -112,7 +112,22 @@ async function runNative(c, { bin, qml }) {
   const started = Date.now();
   const child = spawn(
     "bash",
-    [resolve(ljosUi, "scripts/cua-sandbox.sh"), "exec", bin, qml, "Bench.qml", "800", "600", ...settings],
+    // The app's own start is told apart from the sandbox's: the web's first
+    // paint counts from navigation, so the native one counts from exec.
+    [
+      resolve(ljosUi, "scripts/cua-sandbox.sh"),
+      "exec",
+      "bash",
+      "-c",
+      'echo "BENCH-EXEC {\\"at\\":$(date +%s%3N)}"; exec "$@"',
+      "bench",
+      bin,
+      qml,
+      "Bench.qml",
+      "800",
+      "600",
+      ...settings,
+    ],
     { cwd: ljosUi, env: { ...process.env, LJOS_CUA_HOME: process.env.LJOS_CUA_HOME ?? resolve(target, "cua") }, stdio: ["ignore", "pipe", "pipe"] },
   );
   let out = "";
@@ -134,13 +149,15 @@ async function runNative(c, { bin, qml }) {
   const result = line("BENCH");
   const first = line("BENCH-FIRST");
   const ready = line("BENCH-READY");
+  const exec = line("BENCH-EXEC");
   // Paths relative to the checkout, which would otherwise name where it is.
   const tail = out.split("\n").filter(Boolean).slice(-5).join(" | ").replaceAll(`file://${resolve(here, "..")}/`, "");
   if (!result) return { error: `exit ${code}: ${tail}` };
   return {
     ...stats(result.frames),
     points: result.points,
-    firstPaintMs: first ? first.at - started : null,
+    firstPaintMs: first ? first.at - (exec?.at ?? started) : null,
+    sandboxMs: exec ? exec.at - started : null,
     setUpMs: ready?.setUpMs ?? null,
     rssMB: peak / 1024,
   };

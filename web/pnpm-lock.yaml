@@ -25,7 +25,7 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       vite:
-        specifier: ^8.0.0
+        specifier: 8.4.0
         version: 8.4.0
 
 packages:
