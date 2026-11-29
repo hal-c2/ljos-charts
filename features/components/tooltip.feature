@@ -20,13 +20,18 @@ Feature: The tooltip says what is under the pointer
       """
 
   Scenario: An item tooltip tells of the item under the pointer
-    Given a chart with the option:
-      """json
-      {
-        "tooltip": { "trigger": "item" },
-        "xAxis": { "type": "category", "data": ["North", "East", "South", "West"] },
-        "yAxis": { "type": "value" },
-        "series": [{ "name": "Sales", "type": "bar", "data": [320, 410, 280, 390] }]
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "item"
+      }
+      CategoryAxis {
+          categories: ["North", "East", "South", "West"]
+      }
+      ValueAxis {}
+      BarSeries {
+          name: "Sales"
+          values: [320, 410, 280, 390]
       }
       """
     And 1 second passes
@@ -54,12 +59,14 @@ Feature: The tooltip says what is under the pointer
     Then no tooltip shows
 
   Scenario: Without a tooltip option nothing shows
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "data": ["A", "B"] },
-        "yAxis": {},
-        "series": [{ "type": "bar", "data": [1, 2] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1, 2]
       }
       """
     And 1 second passes
@@ -73,15 +80,15 @@ Feature: The tooltip says what is under the pointer
     And the pointer rests on item 2 of series 0
     Then the events told are:
       | type      | name  |
-      | mouseover | East  |
-      | mouseout  | East  |
-      | mouseover | South |
+      | hovered   | East  |
+      | unhovered | East  |
+      | hovered   | South |
 
   Scenario: Clicking an item tells the app which it is
     Given the demo "Tooltip"
     And 1 second passes
     When item 3 of series 0 is clicked
-    Then the last event is "click" of "West"
+    Then the last event is "clicked" of "West"
     And the last event has "seriesName" "Sales"
     And the last event has "value" 390
 

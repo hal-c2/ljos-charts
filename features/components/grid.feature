@@ -7,26 +7,40 @@ Feature: The grid is where a cartesian chart plots
   chart, and the grid follows the chart when it is resized.
 
   Scenario: Margins in pixels leave the rest to the grid
-    Given a chart with the option:
-      """json
-      {
-        "grid": { "left": 40, "right": 20, "top": 30, "bottom": 50 },
-        "xAxis": { "type": "category", "data": ["A", "B"] },
-        "yAxis": {},
-        "series": [{ "type": "bar", "data": [1, 2] }]
+    Given a chart of:
+      """qml
+      PlotArea {
+          left: "40"
+          top: "30"
+          right: "20"
+          bottom: "50"
+      }
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1, 2]
       }
       """
     And 1 second passes
     Then the chart describes "grids.0" as {"x": 40, "y": 30, "width": 580, "height": 320}
 
   Scenario: Margins in percent are of the chart's size
-    Given a chart with the option:
-      """json
-      {
-        "grid": { "left": "10%", "right": "10%", "top": "10%", "bottom": "10%" },
-        "xAxis": { "type": "category", "data": ["A", "B"] },
-        "yAxis": {},
-        "series": [{ "type": "bar", "data": [1, 2] }]
+    Given a chart of:
+      """qml
+      PlotArea {
+          left: "10%"
+          top: "10%"
+          right: "10%"
+          bottom: "10%"
+      }
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1, 2]
       }
       """
     And 1 second passes

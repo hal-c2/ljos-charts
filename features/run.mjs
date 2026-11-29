@@ -13,7 +13,8 @@
 // strings, tables, tags), so the runner needs nothing beyond the web app's
 // own packages.
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -185,12 +186,24 @@ class Web {
       }, [s.call, s.args ?? []]);
     }
     if (s.read) {
-      return page.evaluate((name) => {
-        const v = name.startsWith("chart.") ? window.scene.chart[name.slice(6)] : window.scene[name];
-        return v === undefined ? null : v;
+      return page.evaluate((path) => {
+        const v = path.split(".").reduce((o, k) => o?.[k], window.scene);
+        return v === undefined ? null : Array.isArray(v) ? Array.from(v) : v;
       }, s.read);
     }
-    if (s.write) return page.evaluate(([n, v]) => { window.scene[n] = v; }, [s.write, s.value]).then(() => null);
+    if (s.write) {
+      return page.evaluate(([path, v]) => {
+        const keys = path.split(".");
+        const last = keys.pop();
+        keys.reduce((o, k) => o[k], window.scene)[last] = v;
+      }, [s.write, s.value]).then(() => null);
+    }
+    if (s.events) {
+      return page.evaluate(() => {
+        const m = window.scene.events;
+        return Array.from({ length: m.count }, (_, i) => m.get(i));
+      });
+    }
     throw new Error(`no such step: ${JSON.stringify(s)}`);
   }
   async close() {
@@ -213,8 +226,8 @@ const expect = (ok, msg) => {
 };
 const pick = (v, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), v);
 const pointOf = async (d, part) => {
-  const p = json(await d.step({ call: "pointOf", args: [part] }));
-  expect(p, `nothing drawn for ${part}`);
+  const p = await d.step({ call: "pointOf", args: [part] });
+  expect(p?.length === 2, `nothing drawn for ${part}`);
   return p;
 };
 // The first slider drawn, by its dataZoom index.
@@ -230,12 +243,13 @@ const drag = async (d, from, dx, dy = 0) => {
   for (let k = 1; k <= 5; k++) await d.step({ move: [from[0] + (dx * k) / 5, from[1] + (dy * k) / 5] });
   await d.step({ release: [from[0] + dx, from[1] + dy] });
 };
-const events = async (d) => (await d.step({ read: "eventLog" })).split("\n").filter(Boolean).map(json);
+const events = async (d) => (await d.step({ events: true })) ?? [];
+const lastEvent = async (d) => (await events(d)).at(-1) ?? null;
 
 // Given steps return what to open; the others act on the open demo.
 const steps = [
   [/^the demo "(\w+)"(?: in the (light|dark) palette)?( with less motion)?$/, (m) => ({ open: m[1], dark: m[2] ? m[2] === 'dark' : undefined, reduced: !!m[3] })],
-  [/^a chart( in the dark palette)?( with less motion)? with the option:$/, (m, st) => ({ open: "Demo", dark: !!m[1], reduced: !!m[2], option: st.doc })],
+  [/^a chart( in the dark palette)?( with less motion)? of:$/, (m, st) => ({ open: sceneOf(st.doc), dark: !!m[1], reduced: !!m[2] })],
   [/^(\d+) milliseconds? pass(?:es)?$/, (m, st, d) => d.step({ advance: Number(m[1]) })],
   [/^(\d+) seconds? pass(?:es)?$/, (m, st, d) => d.step({ advance: 1000 * Number(m[1]) })],
   [/^the pointer rests on item (\d+) of series (\d+)$/, async (m, st, d) => d.step({ move: await pointOf(d, `item:${m[2]}:${m[1]}`) })],
@@ -262,8 +276,7 @@ const steps = [
     await d.step({ wheel: [...p, (m[2] === "towards" ? -1 : 1) * Number(m[1])] });
   }],
   [/^the method "(\w+)" of the chart is called(?: with (.+))?$/, (m, st, d) => d.step({ call: m[1], args: m[2] ? json(`[${m[2]}]`) : [] })],
-  [/^the option is merged with:$/, (m, st, d) => d.step({ call: "setOption", args: [JSON.stringify(json(st.doc)), false] })],
-  [/^the option is set to:$/, (m, st, d) => d.step({ call: "setOption", args: [JSON.stringify(json(st.doc)), true] })],
+  [/^the demo's "([\w.]+)" becomes (.+)$/, (m, st, d) => d.step({ write: m[1], value: json(m[2]) })],
   [/^the tooltip reads:$/, async (m, st, d) => {
     const t = await d.step({ call: "tooltipText" });
     expect(t === st.doc, `the tooltip reads ${JSON.stringify(t)}`);
@@ -273,12 +286,11 @@ const steps = [
     expect(t === "", `the tooltip reads ${JSON.stringify(t)}`);
   }],
   [/^the last event is "(\w+)"(?: of "(.+)")?$/, async (m, st, d) => {
-    const e = await d.step({ read: "lastEvent" });
-    const v = e ? json(e) : null;
-    expect(v?.type === m[1] && (m[2] == null || v.name === m[2]), `the last event is ${e || "none"}`);
+    const v = await lastEvent(d);
+    expect(v?.type === m[1] && (m[2] == null || v.name === m[2]), `the last event is ${JSON.stringify(v) ?? "none"}`);
   }],
   [/^the last event has "(\w+)" (.+)$/, async (m, st, d) => {
-    const v = json((await d.step({ read: "lastEvent" })) || "null");
+    const v = await lastEvent(d);
     expect(v && close(v[m[1]], json(m[2])), `the last event is ${JSON.stringify(v)}`);
   }],
   [/^the events told are:$/, async (m, st, d) => {
@@ -329,7 +341,6 @@ async function run(scenario, platform, env) {
         if (g.dark != null) settings.dark = g.dark;
         if (g.reduced) settings.reducedMotion = true;
         d = platform === "native" ? await Native.open(g.open, settings) : await Web.open(g.open, settings, env);
-        if (g.option) await d.step({ call: "setOption", args: [JSON.stringify(json(g.option)), true] });
       } else if (!d) {
         throw new Error(`line ${st.line}: a scenario starts with its demo`);
       }
@@ -338,6 +349,34 @@ async function run(scenario, platform, env) {
     if (d) await d.close();
   }
 }
+
+// ---------------------------------------------------------------- scenes
+
+// A scenario's own chart, its elements in a doc string, is a demo of its
+// own: a file beside the others, so the desktop loads it and Vite builds it
+// like them. They are made before Vite starts and removed at the end.
+const made = new Map();
+const sceneOf = (doc) => {
+  const name = `Scenario_${createHash("sha1").update(doc).digest("hex").slice(0, 10)}`;
+  if (!made.has(name)) throw new Error(`the scene for this chart was not made: ${name}`);
+  return name;
+};
+const makeScenes = (scenarios) => {
+  for (const s of scenarios) {
+    for (const st of s.steps) {
+      if (!/^a chart.* of:$/.test(st.text) || st.doc == null) continue;
+      const name = `Scenario_${createHash("sha1").update(st.doc).digest("hex").slice(0, 10)}`;
+      if (made.has(name)) continue;
+      const body = st.doc.split("\n").map((l) => (l ? `    ${l}` : l)).join("\n");
+      const file = join(qmlDir, `${name}.qml`);
+      writeFileSync(file, `// Made by features/run.mjs from ${relative(root, s.file)}:${st.line}.\nimport QtQuick\nimport Ljos.Charts\n\nDemo {\n${body}\n}\n`);
+      made.set(name, file);
+    }
+  }
+};
+const removeScenes = () => {
+  for (const file of made.values()) rmSync(file, { force: true });
+};
 
 // ---------------------------------------------------------------- main
 
@@ -358,6 +397,8 @@ const walk = (dir) =>
 const featureFiles = (files.length ? files : [join(root, "features")]).flatMap((f) => (statSync(f).isDirectory() ? walk(f).sort() : [f]));
 const scenarios = featureFiles.flatMap(parse).filter((s) => !only || s.name.includes(only));
 const platforms = platform === "both" ? ["native", "web"] : [platform];
+makeScenes(scenarios);
+process.on("exit", removeScenes);
 
 const env = {};
 let server = null;

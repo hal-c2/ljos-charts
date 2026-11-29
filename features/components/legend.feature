@@ -32,13 +32,13 @@ Feature: The legend names each series and switches it on and off
     Then the chart describes "legend.1.selected" as true
     And the chart shows 7 items of series 1
 
-  Scenario: The app is told what the legend now selects
+  Scenario: The app is told which series the legend switched
     Given the demo "Line"
     And 1 second passes
     When the legend item "Visits" is clicked
-    Then the last event is "legendselectchanged"
+    Then the last event is "legendToggled"
     And the last event has "name" "Visits"
-    And the last event has "selected" {"Visits": false, "Sign-ups": true}
+    And the last event has "shown" false
 
   Scenario: A series the option starts unselected is hidden from the start
     Given the demo "Legend"
@@ -55,16 +55,20 @@ Feature: The legend names each series and switches it on and off
     And the chart shows 0 items of series 0
 
   Scenario: A hidden series leaves the value axis to the others
-    Given a chart with the option:
-      """json
-      {
-        "legend": {},
-        "xAxis": { "type": "category", "data": ["A", "B", "C"] },
-        "yAxis": {},
-        "series": [
-          { "name": "Big", "type": "bar", "data": [100, 300, 200] },
-          { "name": "Small", "type": "bar", "data": [10, 30, 20] }
-        ]
+    Given a chart of:
+      """qml
+      Legend {}
+      CategoryAxis {
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {}
+      BarSeries {
+          name: "Big"
+          values: [100, 300, 200]
+      }
+      BarSeries {
+          name: "Small"
+          values: [10, 30, 20]
       }
       """
     And 1 second passes

@@ -27,20 +27,20 @@ Feature: A line joins its points across the categories
       """
 
   Scenario: Points move to new values
-    When the option is merged with:
-      """json
-      { "series": [{ "data": [1500, 932, 901, 934, 1290, 1330, 1320] }] }
-      """
+    When the demo's "visits.values" becomes [1500, 932, 901, 934, 1290, 1330, 1320]
     And 600 milliseconds pass
     Then the chart describes "items.0.shape.cy" as 65
 
   Scenario: With boundaryGap false the first point is on the axis
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "boundaryGap": false, "data": ["A", "B", "C"] },
-        "yAxis": {},
-        "series": [{ "type": "line", "data": [1, 2, 3] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C"]
+          boundaryGap: false
+      }
+      ValueAxis {}
+      LineSeries {
+          values: [1, 2, 3]
       }
       """
     And 1 second passes

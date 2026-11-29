@@ -26,11 +26,15 @@ Feature: A pie gives each item its share of the circle
       """
 
   Scenario: A formatter can tell the share
-    Given a chart with the option:
-      """json
-      {
-        "tooltip": { "trigger": "item", "formatter": "{b}: {d}%" },
-        "series": [{ "type": "pie", "data": [{ "name": "Tea", "value": 1 }, { "name": "Cake", "value": 3 }] }]
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "item"
+          formatter: "{b}: {d}%"
+      }
+      PieSeries {
+          names: ["Tea", "Cake"]
+          values: [1, 3]
       }
       """
     And 1 second passes

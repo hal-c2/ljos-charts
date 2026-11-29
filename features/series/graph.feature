@@ -24,14 +24,12 @@ Feature: A graph draws nodes and the links between them
       """
 
   Scenario: A force layout settles to the same picture every time
-    Given a chart with the option:
-      """json
-      {
-        "series": [{
-          "type": "graph", "layout": "force",
-          "data": [{ "name": "a" }, { "name": "b" }, { "name": "c" }],
-          "links": [{ "source": "a", "target": "b" }, { "source": "b", "target": "c" }]
-        }]
+    Given a chart of:
+      """qml
+      GraphSeries {
+          layout: "force"
+          nodes: [{ name: "a" }, { name: "b" }, { name: "c" }]
+          links: [{ source: "a", target: "b" }, { source: "b", target: "c" }]
       }
       """
     And 2 seconds pass

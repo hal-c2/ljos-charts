@@ -23,20 +23,21 @@ Feature: A dataset feeds the series from one table
       """
 
   Scenario: Rows given as objects are read by the dimensions
-    Given a chart with the option:
-      """json
-      {
-        "legend": {},
-        "dataset": {
-          "dimensions": ["product", "sales", "returns"],
-          "source": [
-            { "product": "Tea", "sales": 30, "returns": 3 },
-            { "product": "Cake", "sales": 50, "returns": 8 }
-          ]
-        },
-        "xAxis": { "type": "category" },
-        "yAxis": {},
-        "series": [{ "type": "bar" }, { "type": "bar" }]
+    Given a chart of:
+      """qml
+      Legend {}
+      CategoryAxis {}
+      ValueAxis {}
+      Dataset {
+          id: dataset0
+          rows: [{ product: "Tea", returns: 3, sales: 30 }, { product: "Cake", returns: 8, sales: 50 }]
+          dimensions: ["product", "sales", "returns"]
+      }
+      BarSeries {
+          dataset: dataset0
+      }
+      BarSeries {
+          dataset: dataset0
       }
       """
     And 1 second passes

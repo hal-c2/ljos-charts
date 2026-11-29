@@ -11,12 +11,14 @@ Feature: Axes span the data with round ticks
   category. An end the option fixes stays where it is put.
 
   Scenario Outline: A value axis takes round steps past its data
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "data": ["A", "B", "C"] },
-        "yAxis": { "type": "value" },
-        "series": [{ "type": "bar", "data": [<low>, <mid>, <high>] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [<low>, <mid>, <high>]
       }
       """
     And 1 second passes
@@ -31,24 +33,32 @@ Feature: Axes span the data with round ticks
       | 0.2 | 0.7  | 0.45 | [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]      |
 
   Scenario: With scale the axis need not reach zero
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "data": ["A", "B", "C"] },
-        "yAxis": { "type": "value", "scale": true },
-        "series": [{ "type": "line", "data": [1020, 1046, 1033] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {
+          scale: true
+      }
+      LineSeries {
+          values: [1020, 1046, 1033]
       }
       """
     And 1 second passes
     Then the chart describes "axes.1.ticks" as [1020, 1025, 1030, 1035, 1040, 1045, 1050]
 
   Scenario: A fixed end stays where the option puts it
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "data": ["A", "B"] },
-        "yAxis": { "type": "value", "max": 95 },
-        "series": [{ "type": "bar", "data": [40, 93] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          max: 95
+      }
+      BarSeries {
+          values: [40, 93]
       }
       """
     And 1 second passes

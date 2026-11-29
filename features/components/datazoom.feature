@@ -22,7 +22,7 @@ Feature: dataZoom shows a window of the data
 
   Scenario: Turning the wheel away from the person zooms in about the pointer
     When the wheel turns 1 notch away from the person over the grid
-    Then the last event is "datazoom"
+    Then the last event is "zoomed"
     And the chart describes "sliders.0" as {"start": 24, "end": 56}
 
   Scenario: Turning the wheel towards the person zooms out
@@ -31,7 +31,7 @@ Feature: dataZoom shows a window of the data
 
   Scenario: Dragging over the grid pans the window and keeps its width
     When the grid is dragged by -120 pixels
-    Then the last event is "datazoom"
+    Then the last event is "zoomed"
     And the chart describes "sliders.0" as {"start": 30, "end": 70}
 
   Scenario: Dragging the slider's start handle moves only the start
@@ -54,13 +54,19 @@ Feature: dataZoom shows a window of the data
     And the last event has "start" 50
 
   Scenario: A window can be given in the axis's own values
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "category", "data": ["A", "B", "C", "D", "E"] },
-        "yAxis": {},
-        "dataZoom": [{ "type": "slider", "startValue": "B", "endValue": 3 }],
-        "series": [{ "type": "bar", "data": [1, 2, 3, 4, 5] }]
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C", "D", "E"]
+      }
+      ValueAxis {}
+      DataZoom {
+          kind: "slider"
+          endValue: 3
+          startCategory: "B"
+      }
+      BarSeries {
+          values: [1, 2, 3, 4, 5]
       }
       """
     And 1 second passes
@@ -68,13 +74,19 @@ Feature: dataZoom shows a window of the data
     And the chart describes "sliders.0" as {"start": 25, "end": 75}
 
   Scenario: A window given by value goes on in percent once it is moved
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "value" },
-        "yAxis": {},
-        "dataZoom": [{ "type": "inside", "startValue": 0, "endValue": 5, "filterMode": "filter" }],
-        "series": [{ "type": "scatter", "data": [[0, 1], [10, 2], [20, 3]] }]
+    Given a chart of:
+      """qml
+      ValueAxis {}
+      ValueAxis {}
+      DataZoom {
+          kind: "inside"
+          startValue: 0
+          endValue: 5
+          filterMode: "filter"
+      }
+      ScatterSeries {
+          xValues: [0, 10, 20]
+          values: [1, 2, 3]
       }
       """
     And 1 second passes

@@ -20,9 +20,9 @@ node features/run.mjs -n "slider"         # scenarios whose name has "slider"
 ## Writing rules
 
 - The reader is someone who writes ECharts options. Option, series, item, axis and event are fine words.
-- A scenario starts with its chart: `Given the demo "Line"`, or `Given a chart with the option:` and
-  the option as JSON in a doc string. Add `in the dark palette` or `with less motion` for the
-  person's preferences.
+- A scenario starts with its chart: `Given the demo "Line"`, or `Given a chart of:` and the
+  chart's elements (series, axes, components) as QML in a doc string. Add `in the dark palette`
+  or `with less motion` for the person's preferences.
 - Time is written "1 second passes" or "500 milliseconds pass".
 - Point at things by what they are (`item 2 of series 0`, `the legend item "Email"`, `the grid`,
   `the slider's start handle`), never by pixels.

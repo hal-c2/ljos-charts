@@ -34,13 +34,15 @@ Feature: A chart follows the app's palette, light or dark
     And the chart describes "background" as "rgba(0,0,0,0)"
 
   Scenario: An option's own colours win over the theme's
-    Given a chart with the option:
-      """json
-      {
-        "color": ["#123456"],
-        "xAxis": { "type": "category", "data": ["A"] },
-        "yAxis": {},
-        "series": [{ "type": "bar", "data": [1] }]
+    Given a chart of:
+      """qml
+      palette: ["#123456"]
+      CategoryAxis {
+          categories: ["A"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1]
       }
       """
     And 1 second passes

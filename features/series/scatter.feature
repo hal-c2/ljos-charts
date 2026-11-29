@@ -29,13 +29,22 @@ Feature: Scatter places each point at its two values
       """
 
   Scenario: Zooming in keeps only the points inside
-    Given a chart with the option:
-      """json
-      {
-        "xAxis": { "type": "value" },
-        "yAxis": { "type": "value" },
-        "dataZoom": [{ "type": "inside", "xAxisIndex": 0, "startValue": 0, "endValue": 5, "filterMode": "filter" }],
-        "series": [{ "type": "scatter", "data": [[1, 1], [4, 2], [6, 3], [9, 4]] }]
+    Given a chart of:
+      """qml
+      ValueAxis {
+          id: xAxis0
+      }
+      ValueAxis {}
+      DataZoom {
+          kind: "inside"
+          startValue: 0
+          endValue: 5
+          filterMode: "filter"
+          axis: xAxis0
+      }
+      ScatterSeries {
+          xValues: [1, 4, 6, 9]
+          values: [1, 2, 3, 4]
       }
       """
     And 1 second passes

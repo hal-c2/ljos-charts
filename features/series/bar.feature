@@ -32,10 +32,7 @@ Feature: Bars stand from the axis in each category
 
   Scenario: A changed value moves the bar to it
     Given 1 second passes
-    When the option is merged with:
-      """json
-      { "series": [{ "data": [200, 200, 150, 80, 70, 110, 130] }] }
-      """
+    When the demo's "direct.values" becomes [200, 200, 150, 80, 70, 110, 130]
     And 250 milliseconds pass
     Then the chart describes "items.0.shape.height" as 204
     When 300 milliseconds pass
