@@ -203,8 +203,7 @@ impl Chart {
             .and_then(|z| {
                 z.axes
                     .first()
-                    .and_then(|k| state.chart.zoom_windows().get(k))
-                    .copied()
+                    .and_then(|k| state.chart.zoom_windows().get(k).copied())
             })
             .unwrap_or([0.0, 100.0])
             .to_vec()

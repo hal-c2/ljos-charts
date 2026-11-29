@@ -272,8 +272,22 @@ impl Chart {
         &self.hidden
     }
 
-    pub fn zoom_windows(&self) -> &BTreeMap<AxisKey, [f64; 2]> {
-        &self.zoom
+    /// The window each zoomed axis shows, in percent: as the person moved
+    /// it, else as the option gives it.
+    pub fn zoom_windows(&self) -> BTreeMap<AxisKey, [f64; 2]> {
+        let mut out = self.layout.resolved_zoom.clone();
+        out.extend(self.zoom.iter().map(|(k, w)| (k.clone(), *w)));
+        out
+    }
+
+    /// The window `key` shows in percent. One given by value is found by
+    /// each layout from the axis's data, as ECharts' `AxisProxy` does, so a
+    /// window given before its series has data still windows once it has.
+    fn window(&self, key: &str) -> Option<[f64; 2]> {
+        self.zoom
+            .get(key)
+            .or_else(|| self.layout.resolved_zoom.get(key))
+            .copied()
     }
 
     /// Lay the chart out at `size` and draw it.
@@ -297,9 +311,6 @@ impl Chart {
             let tween = if self.prev.is_some() { morph } else { 1.0 };
             self.draw(size, measure, &theme, anim, tween)
         };
-        for (k, w) in &layout.resolved_zoom {
-            self.zoom.entry(k.clone()).or_insert(*w);
-        }
         self.layout = layout;
         self.shown = record;
         scene
@@ -426,7 +437,7 @@ impl Chart {
                     let axes = z.axes.clone();
                     let mut changed = false;
                     for key in axes {
-                        let w = self.zoom.get(&key).copied().unwrap_or([0.0, 100.0]);
+                        let w = self.window(&key).unwrap_or([0.0, 100.0]);
                         let span = w[1] - w[0];
                         let delta = if key.starts_with('x') {
                             -(p.x - last.x) / rect.w.max(1.0) * span
@@ -922,7 +933,7 @@ impl Chart {
         let rect = g.rect;
         let scale = 1.25f64.powf(-notches);
         for key in &z.axes {
-            let w = self.zoom.get(key).copied().unwrap_or([z.start, z.end]);
+            let w = self.window(key).unwrap_or([z.start, z.end]);
             let at = if key.starts_with('x') {
                 (p.x - rect.x) / rect.w.max(1.0)
             } else {
@@ -1185,8 +1196,7 @@ impl Chart {
         let z = &zooms(&self.option)[index];
         z.axes
             .iter()
-            .find_map(|a| self.zoom.get(a))
-            .copied()
+            .find_map(|a| self.window(a))
             .unwrap_or([z.start, z.end])
     }
 
@@ -1537,6 +1547,20 @@ mod tests {
             "{texts:?}"
         );
         assert!(texts.contains(&"5") && texts.contains(&"3"));
+    }
+
+    #[test]
+    fn a_window_given_before_its_data_still_windows() {
+        let mut c = Chart::new();
+        let scatter = json!({"type": "scatter", "data": [[1, 1], [4, 2], [6, 3], [9, 4]]});
+        c.set_option(&json!({"xAxis": [{}], "yAxis": [{}], "dataZoom": [{"type": "inside"}], "series": [{"type": "scatter", "data": []}]}), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        c.set_part("dataZoom", 0, json!({"type": "inside", "xAxisIndex": 0, "startValue": 0, "endValue": 5, "filterMode": "filter"}));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        // The data comes last, as the web's elements are told one by one.
+        c.set_part("series", 0, scatter);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 2);
     }
 
     #[test]
