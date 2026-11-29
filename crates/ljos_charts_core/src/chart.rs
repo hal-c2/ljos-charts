@@ -1374,7 +1374,7 @@ fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::{Estimate, Mark};
+    use crate::scene::{Align, Baseline, Estimate, Mark, Measure};
 
     fn bars() -> Value {
         json!({
@@ -1384,6 +1384,72 @@ mod tests {
             "yAxis": {},
             "series": [{"name": "Sales", "type": "bar", "data": [5, 20, 36]}, {"name": "Cost", "type": "line", "data": [3, 9, 12]}]
         })
+    }
+
+    /// Each text's box as `Estimate` measures it.
+    fn text_boxes(scene: &Scene) -> Vec<(String, Rect)> {
+        scene
+            .marks
+            .iter()
+            .filter_map(|m| {
+                let Mark::Text(t) = m else { return None };
+                let w = Estimate.width(&t.text, t.size, t.bold);
+                let h = f64::from(t.size);
+                let x = match t.align {
+                    Align::Left => t.at.x,
+                    Align::Center => t.at.x - w / 2.0,
+                    Align::Right => t.at.x - w,
+                };
+                let y = match t.baseline {
+                    Baseline::Top => t.at.y,
+                    Baseline::Middle => t.at.y - h / 2.0,
+                    _ => t.at.y - h,
+                };
+                Some((t.text.clone(), Rect::new(x, y, w, h)))
+            })
+            .collect()
+    }
+
+    fn gauge_texts(size: (f64, f64)) -> Vec<(String, Rect)> {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({"series": [{"type": "gauge", "progress": {"show": true},
+                "data": [{"value": 50, "name": "Score"}]}]}),
+            true,
+        );
+        text_boxes(&c.build(size, &Estimate, Anim::default()))
+    }
+
+    #[test]
+    fn a_small_gauge_draws_its_texts_smaller_and_none_on_another() {
+        // A phone's tile: ECharts' sizes are drawn for a bigger dial, and on
+        // this one the labels run into the score.
+        let texts = gauge_texts((318.0, 223.0));
+        for (i, (a, ra)) in texts.iter().enumerate() {
+            for (b, rb) in &texts[i + 1..] {
+                let apart = ra.x + ra.w <= rb.x
+                    || rb.x + rb.w <= ra.x
+                    || ra.y + ra.h <= rb.y
+                    || rb.y + rb.h <= ra.y;
+                assert!(apart, "{a} at {ra:?} runs into {b} at {rb:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_gauge_of_the_size_its_defaults_are_for_keeps_them() {
+        let texts = gauge_texts((600.0, 400.0));
+        // The largest of a name: the score's "50" is also a label's.
+        let size = |name: &str| {
+            texts
+                .iter()
+                .filter(|(t, _)| t == name)
+                .map(|(_, r)| r.h)
+                .reduce(f64::max)
+        };
+        assert_eq!(size("50"), Some(30.0));
+        assert_eq!(size("Score"), Some(16.0));
+        assert_eq!(size("100"), Some(12.0));
     }
 
     fn count(scene: &Scene, f: impl Fn(&Mark) -> bool) -> usize {

@@ -17,6 +17,11 @@ use crate::pie::sector;
 use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::Value;
 
+/// The radius ECharts' pixel defaults are drawn for. A smaller dial draws
+/// them smaller in proportion, or its labels run into its score; a larger
+/// one keeps them.
+const FULL_RADIUS: f64 = 120.0;
+
 /// The `[[stop, colour]…]` of `axisLine.lineStyle.color`.
 fn stops(s: &Value, ctx: &Ctx) -> Vec<(f64, Color)> {
     let out: Vec<(f64, Color)> = match at(s, "axisLine.lineStyle.color") {
@@ -60,6 +65,11 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let opt = s.opt;
     let theme = ctx.theme;
     let (c, _, r) = polar(opt, area, (0.0, "75%"));
+    // What the option leaves out, in proportion to the dial; what it says
+    // is the author's.
+    let k = (r / FULL_RADIUS).min(1.0);
+    let px = |path: &str, default: f64| num(opt, path).unwrap_or(default * k);
+    let font = |path: &str, default: f32| ctx.font(at(opt, path), default * k as f32);
     // Screen angles (y down): ECharts negates the option's degrees.
     let a0 = -num(opt, "startAngle").unwrap_or(225.0).to_radians();
     let a1 = -num(opt, "endAngle").unwrap_or(-45.0).to_radians();
@@ -89,7 +99,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let angle_of = |v: f64| a0 + (a1 - a0) * ((v - min) / span).clamp(0.0, 1.0);
     let at_r = |a: f64, rr: f64| Point::new(c.x + rr * a.cos(), c.y + rr * a.sin());
     let stops = stops(opt, ctx);
-    let line_w = num(opt, "axisLine.lineStyle.width").unwrap_or(10.0);
+    let line_w = px("axisLine.lineStyle.width", 10.0);
 
     if flag(opt, "axisLine.show").unwrap_or(true) {
         let mut prev = 0.0;
@@ -104,12 +114,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
 
     let split = num(opt, "splitNumber").unwrap_or(10.0).max(1.0) as usize;
     let sub = num(opt, "axisTick.splitNumber").unwrap_or(5.0).max(1.0) as usize;
-    let split_len = num(opt, "splitLine.length").unwrap_or(10.0);
-    let split_dist = num(opt, "splitLine.distance").unwrap_or(10.0);
-    let tick_len = num(opt, "axisTick.length").unwrap_or(6.0);
-    let tick_dist = num(opt, "axisTick.distance").unwrap_or(10.0);
-    let label_dist = num(opt, "axisLabel.distance").unwrap_or(15.0);
-    let label_size = ctx.font(at(opt, "axisLabel"), theme.font_size);
+    let split_len = px("splitLine.length", 10.0);
+    let split_dist = px("splitLine.distance", 10.0);
+    let tick_len = px("axisTick.length", 6.0);
+    let tick_dist = px("axisTick.distance", 10.0);
+    let label_dist = px("axisLabel.distance", 15.0);
+    let label_size = font("axisLabel", theme.font_size);
     // A label is the text's colour; only `"auto"` takes the arc's at its place.
     let label_auto = text(opt, "axisLabel.color") == Some("auto");
     let label_color = color(opt, "axisLabel.color").unwrap_or(theme.text_secondary);
@@ -126,7 +136,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 at_r(a, r - d - split_len),
                 Stroke {
                     color: line_color("splitLine", theme.neutral(70)),
-                    width: num(opt, "splitLine.lineStyle.width").unwrap_or(3.0),
+                    width: px("splitLine.lineStyle.width", 3.0),
                 },
             );
         }
@@ -186,9 +196,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let pointer_len = at(opt, "pointer.length")
         .and_then(|v| parse_percent(v, r))
         .unwrap_or(0.6 * r);
-    let pointer_w = num(opt, "pointer.width").unwrap_or(6.0);
+    let pointer_w = px("pointer.width", 6.0);
     let progress = flag(opt, "progress.show").unwrap_or(false);
-    let progress_w = num(opt, "progress.width").unwrap_or(10.0);
+    let progress_w = px("progress.width", 10.0);
     for (k, item) in data.iter().enumerate() {
         let Some(v) = super::value_of(item).or_else(|| item.as_f64()) else {
             continue;
@@ -235,7 +245,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             scene.fill_path(path, Fill::Solid(pcol));
         }
         if flag(opt, "anchor.show").unwrap_or(false) {
-            let size = num(opt, "anchor.size").unwrap_or(6.0);
+            let size = px("anchor.size", 6.0);
             let acol = color(opt, "anchor.itemStyle.color").unwrap_or(col);
             scene.fill_path(Path::circle(c, size / 2.0), Fill::Solid(acol));
         }
@@ -250,7 +260,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
                 text: name.clone(),
-                size: ctx.font(at(opt, "title"), 16.0),
+                size: font("title", 16.0),
                 color: color(opt, "title.color").unwrap_or(theme.text_secondary),
                 align: Align::Center,
                 baseline: Baseline::Middle,
@@ -277,7 +287,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
                 text: label,
-                size: ctx.font(at(opt, "detail"), 30.0),
+                size: font("detail", 30.0),
                 color: dcol,
                 align: Align::Center,
                 baseline: Baseline::Middle,
