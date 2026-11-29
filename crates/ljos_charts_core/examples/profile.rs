@@ -1,6 +1,8 @@
 //! Where a frame of the benchmark workloads (bench/qml/Bench.qml) spends its
-//! time in the core, without a window: the option's text parsed, merged by
-//! `setOption`, and the chart laid out and drawn into a scene.
+//! time in the core, without a window, as the declared elements drive it:
+//! the changed element's rows made into the core's values, the element put
+//! in its place (`set_part`, `append_data`), and the chart laid out and
+//! drawn into a scene.
 //!
 //! usage: cargo run --release -p ljos_charts_core --example profile [case…]
 //!
@@ -54,6 +56,10 @@ fn run(case: &str, frames: usize) {
     let mut r = Lcg(7);
     let mut chart = Chart::new();
     let (kind, arg) = case.split_once(':').expect("case is kind:args");
+    let frames = std::env::var("FRAMES")
+        .ok()
+        .and_then(|f| f.parse().ok())
+        .unwrap_or(frames);
     let anim = Anim {
         reveal: 1.0,
         morph: 1.0,
@@ -109,15 +115,26 @@ fn run(case: &str, frames: usize) {
     chart.set_option(&setup, true);
     chart.build(size, &Fixed, anim);
 
-    let (mut text_ms, mut parse_ms, mut merge_ms, mut build_ms) = (vec![], vec![], vec![], vec![]);
+    let (mut rows_ms, mut set_ms, mut build_ms) = (vec![], vec![], vec![]);
     let mut marks = 0;
+    let series = |data: Vec<[f64; 2]>, kind: &str| {
+        let mut s = setup["series"][0].clone();
+        s["data"] = json!(data);
+        let _ = kind;
+        s
+    };
     for _ in 0..frames {
         let t0 = Instant::now();
-        let next = match kind {
+        // What changed, as the element's part: the axis, or the series with
+        // its rows; append hands over the new rows only.
+        let (slot, part, more) = match kind {
             "lines" => {
                 y_min -= 1.0;
                 y_max += 1.0;
-                json!({ "yAxis": { "min": y_min, "max": y_max } })
+                let mut a = setup["yAxis"].clone();
+                a["min"] = json!(y_min);
+                a["max"] = json!(y_max);
+                ("yAxis", Some(a), vec![])
             }
             "scatter" => {
                 for i in 0..xs.len() {
@@ -125,38 +142,34 @@ fn run(case: &str, frames: usize) {
                     ys[i] += r.next() - 0.5;
                 }
                 let data: Vec<[f64; 2]> = xs.iter().zip(&ys).map(|(x, y)| [*x, *y]).collect();
-                json!({ "series": [{ "data": data }] })
+                ("series", Some(series(data, kind)), vec![])
             }
             _ => {
                 let w = walk(&mut r, inc, *ys.last().unwrap(), xs.len());
                 xs.extend(w.iter().map(|p| p[0]));
                 ys.extend(w.iter().map(|p| p[1]));
-                let data: Vec<[f64; 2]> = xs.iter().zip(&ys).map(|(x, y)| [*x, *y]).collect();
-                json!({ "series": [{ "data": data }] })
+                ("series", None, w.iter().map(|p| json!(p)).collect())
             }
         };
-        // What the scene's script hands over: the text JSON.stringify writes.
-        let text = next.to_string();
         let t1 = Instant::now();
-        let parsed: Value = serde_json::from_str(&text).unwrap();
+        match part {
+            Some(p) => chart.set_part(slot, 0, p),
+            None => chart.append_data(0, more),
+        }
         let t2 = Instant::now();
-        chart.set_option(&parsed, false);
-        let t3 = Instant::now();
         let scene = chart.build(size, &Fixed, anim);
-        let t4 = Instant::now();
+        let t3 = Instant::now();
         marks = scene.marks.len();
         let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1e3;
-        text_ms.push(ms(t0, t1));
-        parse_ms.push(ms(t1, t2));
-        merge_ms.push(ms(t2, t3));
-        build_ms.push(ms(t3, t4));
+        rows_ms.push(ms(t0, t1));
+        set_ms.push(ms(t1, t2));
+        build_ms.push(ms(t2, t3));
     }
     let _ = n;
     println!(
-        "{case:<20} stringify {:>8.2}  parse {:>8.2}  setOption {:>8.2}  build {:>8.2}  marks {marks}",
-        median(&mut text_ms),
-        median(&mut parse_ms),
-        median(&mut merge_ms),
+        "{case:<20} rows {:>8.2}  set {:>8.2}  build {:>8.2}  marks {marks}",
+        median(&mut rows_ms),
+        median(&mut set_ms),
         median(&mut build_ms),
     );
 }

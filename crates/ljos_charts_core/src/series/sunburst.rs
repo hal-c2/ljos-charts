@@ -96,12 +96,17 @@ impl Ring<'_> {
                         a0,
                         a1,
                     },
-                    series_name: self.s.display_name().to_owned(),
+                    series_name: self.s.display_name().into(),
                     name: child.name.clone(),
                     value: number(child.value).into(),
                     percent: None,
                     color: col,
-                    raw: child.item.get("value").cloned().unwrap_or(Value::Null),
+                    raw: child
+                        .item
+                        .get("value")
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                        .into(),
                 });
             }
             self.walk(

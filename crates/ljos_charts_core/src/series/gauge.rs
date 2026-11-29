@@ -289,12 +289,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 a0: a - 0.15,
                 a1: a + 0.15,
             },
-            series_name: s.display_name().to_owned(),
+            series_name: s.display_name().into(),
             name,
             value: number(v).into(),
             percent: None,
             color: col,
-            raw: item.get("value").cloned().unwrap_or(Value::Null),
+            raw: item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
 }

@@ -205,6 +205,9 @@ impl Theme {
         if let Some(c) = color("splitLineColor") {
             self.split_line = c;
         }
+        if let Some(c) = color("surfaceColor") {
+            self.surface = c;
+        }
         if let Some(c) = color("tooltipBackgroundColor") {
             self.tooltip_background = c;
         }

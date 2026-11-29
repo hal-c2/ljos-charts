@@ -49,7 +49,7 @@ impl Cell {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Datum {
     /// In the series' own order: `[x, y, …]` on a grid, `[value]` on a pie.
-    pub dims: Vec<Cell>,
+    pub dims: Dims,
     pub name: Option<String>,
     /// The item's own `itemStyle`, `label` and the rest, when written as an object.
     pub item: Option<Value>,
@@ -58,6 +58,52 @@ pub struct Datum {
 impl Datum {
     pub fn get(&self, dim: usize) -> &Cell {
         self.dims.get(dim).unwrap_or(&Cell::Empty)
+    }
+}
+
+/// A datum's cells. Most items on a grid have two, kept in place: a series
+/// of a million points made a million small vectors to read them before.
+#[derive(Clone, Debug)]
+pub enum Dims {
+    Pair([Cell; 2]),
+    Row(Vec<Cell>),
+}
+
+impl std::ops::Deref for Dims {
+    type Target = [Cell];
+    fn deref(&self) -> &[Cell] {
+        match self {
+            Dims::Pair(p) => p,
+            Dims::Row(r) => r,
+        }
+    }
+}
+
+impl PartialEq for Dims {
+    fn eq(&self, o: &Dims) -> bool {
+        **self == **o
+    }
+}
+
+impl PartialEq<Vec<Cell>> for Dims {
+    fn eq(&self, o: &Vec<Cell>) -> bool {
+        **self == **o
+    }
+}
+
+impl FromIterator<Cell> for Dims {
+    fn from_iter<I: IntoIterator<Item = Cell>>(it: I) -> Dims {
+        let mut it = it.into_iter();
+        let Some(a) = it.next() else {
+            return Dims::Row(Vec::new());
+        };
+        let Some(b) = it.next() else {
+            return Dims::Row(vec![a]);
+        };
+        match it.next() {
+            None => Dims::Pair([a, b]),
+            Some(c) => Dims::Row([a, b, c].into_iter().chain(it).collect()),
+        }
     }
 }
 
@@ -224,16 +270,16 @@ fn inline(i: usize, v: &Value, shape: Shape) -> Datum {
     let index = Cell::Num(i as f64);
     let dims = match (value, shape) {
         (Value::Array(a), _) => a.iter().map(Cell::from_json).collect(),
-        (v, Shape::Cartesian { base_is_y: false }) => vec![index, Cell::from_json(v)],
-        (v, Shape::Cartesian { base_is_y: true }) => vec![Cell::from_json(v), index],
-        (v, Shape::Named) => vec![Cell::from_json(v)],
-        (v, Shape::Tuple { .. }) => vec![index, Cell::from_json(v)],
+        (v, Shape::Cartesian { base_is_y: false }) => Dims::Pair([index, Cell::from_json(v)]),
+        (v, Shape::Cartesian { base_is_y: true }) => Dims::Pair([Cell::from_json(v), index]),
+        (v, Shape::Named) => Dims::Row(vec![Cell::from_json(v)]),
+        (v, Shape::Tuple { .. }) => Dims::Pair([index, Cell::from_json(v)]),
     };
     let dims = match shape {
         // A tuple written without its x gets its index as x.
-        Shape::Tuple { width } if dims.len() + 1 == width => {
-            std::iter::once(Cell::Num(i as f64)).chain(dims).collect()
-        }
+        Shape::Tuple { width } if dims.len() + 1 == width => std::iter::once(Cell::Num(i as f64))
+            .chain(dims.iter().cloned())
+            .collect(),
         _ => dims,
     };
     Datum { dims, name, item }

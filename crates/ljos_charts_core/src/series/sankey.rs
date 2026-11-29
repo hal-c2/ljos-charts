@@ -431,12 +431,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             series: s.index,
             index: nodes.len() + k,
             shape: HitShape::Rect(Rect::new(mid.x - r, mid.y - r, 2.0 * r, 2.0 * r)),
-            series_name: s.display_name().to_owned(),
+            series_name: s.display_name().into(),
             name: format!("{} > {}", n1.name, n2.name),
             value: number(e.value).into(),
             percent: None,
             color: colors[e.from],
-            raw: e.item.get("value").cloned().unwrap_or(Value::Null),
+            raw: e.item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
     let label_show = flag(opt, "label.show").unwrap_or(true);
@@ -493,12 +493,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             series: s.index,
             index: k,
             shape: HitShape::Rect(r),
-            series_name: s.display_name().to_owned(),
+            series_name: s.display_name().into(),
             name: n.name.clone(),
             value: number(n.value).into(),
             percent: None,
             color: colors[k],
-            raw: n.item.get("value").cloned().unwrap_or(Value::Null),
+            raw: n.item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
 }

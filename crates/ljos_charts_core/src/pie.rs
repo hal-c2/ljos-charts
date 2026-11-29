@@ -253,12 +253,12 @@ fn pie(
                 a0: l.a0,
                 a1: l.a1,
             },
-            series_name: series_name.to_owned(),
+            series_name: series_name.into(),
             name: s.name.clone(),
             value: value_text.clone().into(),
             percent: Some(pct_text.clone()),
             color: s.color,
-            raw: serde_json::json!(s.value),
+            raw: serde_json::json!(s.value).into(),
         });
         if label_show && grow >= 1.0 {
             let label = template(

@@ -301,14 +301,42 @@ pub struct Hit {
     pub series: usize,
     pub index: usize,
     pub shape: HitShape,
-    pub series_name: String,
+    /// Shared by every item of the series: a series of a million points
+    /// names itself once.
+    pub series_name: std::sync::Arc<str>,
     pub name: String,
     pub value: Label,
     /// `{d}`: a pie item's share.
     pub percent: Option<String>,
     pub color: Color,
     /// The item's value as the option wrote it, for events.
-    pub raw: Value,
+    pub raw: Raw,
+}
+
+/// An item's value as the option wrote it. A grid item's one or two numbers
+/// stay numbers until an event reads them: a scatter of a million points
+/// made a million small JSON arrays, and cloned each into its hit.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Raw {
+    Num(f64),
+    Pair(f64, f64),
+    Json(Value),
+}
+
+impl Raw {
+    pub fn json(&self) -> Value {
+        match self {
+            Raw::Num(n) => serde_json::json!(n),
+            Raw::Pair(a, b) => serde_json::json!([a, b]),
+            Raw::Json(v) => v.clone(),
+        }
+    }
+}
+
+impl From<Value> for Raw {
+    fn from(v: Value) -> Raw {
+        Raw::Json(v)
+    }
 }
 
 /// One series' items along a grid's base axis, for an axis tooltip.

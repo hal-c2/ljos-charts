@@ -408,7 +408,7 @@ pub fn tooltip(
             let (header, row_name) = if h.series_name.is_empty() {
                 (String::new(), h.name.clone())
             } else {
-                (h.series_name.clone(), h.name.clone())
+                (h.series_name.to_string(), h.name.clone())
             };
             TipContent {
                 header,

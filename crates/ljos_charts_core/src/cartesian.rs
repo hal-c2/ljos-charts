@@ -19,7 +19,7 @@ use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name, series_data};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, SeriesRef, Track, fill_of,
+    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, Raw, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -110,7 +110,7 @@ struct Laid<'a> {
     base_is_y: bool,
     items: Vec<Item>,
     names: Vec<Option<String>>,
-    raw: Vec<Value>,
+    raw: Vec<Raw>,
     styles: Vec<Option<Value>>,
     /// A multi-value item's values, in the order the option writes them.
     vals: Vec<Vec<f64>>,
@@ -300,7 +300,9 @@ fn grid<'a>(
                     extra: None,
                 });
                 names.push(d.name.clone());
-                raw.push(Value::Array(d.dims.iter().skip(1).map(cell_json).collect()));
+                raw.push(Raw::Json(Value::Array(
+                    d.dims.iter().skip(1).map(cell_json).collect(),
+                )));
                 styles.push(d.item.clone());
                 vals.push(v);
                 continue;
@@ -318,10 +320,13 @@ fn grid<'a>(
                 extra,
             });
             names.push(d.name.clone());
-            raw.push(match d.dims.len() {
-                0 | 1 => Value::Null,
-                2 if s.kind != "scatter" => cell_json(d.get(if base_is_y { 0 } else { 1 })),
-                _ => Value::Array(d.dims.iter().map(cell_json).collect()),
+            raw.push(match &d.dims[..] {
+                [] | [_] => Raw::Json(Value::Null),
+                [..] if d.dims.len() == 2 && s.kind != "scatter" => {
+                    cell_raw(d.get(if base_is_y { 0 } else { 1 }))
+                }
+                [Cell::Num(a), Cell::Num(b)] if a.is_finite() && b.is_finite() => Raw::Pair(*a, *b),
+                dims => Raw::Json(Value::Array(dims.iter().map(cell_json).collect())),
             });
             styles.push(d.item.clone());
             vals.push(Vec::new());
@@ -600,14 +605,6 @@ fn grid<'a>(
             .chain(ys.iter())
             .any(|a| a.key == key && a.kind == Kind::Log)
     };
-    let px = |key: &str, v: f64| {
-        let a = &infos[key];
-        if log_of(key) {
-            a.to_px(v.max(1e-12).log10())
-        } else {
-            a.to_px(v)
-        }
-    };
 
     // Split lines and areas sit under everything.
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
@@ -668,8 +665,18 @@ fn grid<'a>(
         let first = scene.len();
         let base_key = axis_of(l, true);
         let value_key = axis_of(l, false);
+        // The axes found once per series, not once per point.
+        let (base_info, base_log) = (&infos[&base_key], log_of(&base_key));
+        let (value_info, value_log) = (&infos[&value_key], log_of(&value_key));
+        let on = |a: &AxisInfo, log: bool, v: f64| {
+            if log {
+                a.to_px(v.max(1e-12).log10())
+            } else {
+                a.to_px(v)
+            }
+        };
         let point = |base: f64, v: f64| {
-            let (bx, vy) = (px(&base_key, base), px(&value_key, v));
+            let (bx, vy) = (on(base_info, base_log, base), on(value_info, value_log, v));
             if l.base_is_y {
                 Point::new(vy, bx)
             } else {
@@ -775,6 +782,13 @@ fn grid<'a>(
         axes,
         tracks,
     });
+}
+
+fn cell_raw(c: &Cell) -> Raw {
+    match c {
+        Cell::Num(n) if n.is_finite() => Raw::Num(*n),
+        c => Raw::Json(cell_json(c)),
+    }
 }
 
 fn cell_json(c: &Cell) -> Value {
@@ -1407,6 +1421,7 @@ fn draw_bars(
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
+    let series_name: std::sync::Arc<str> = l.s.display_name().into();
     let Some(&(width, offset)) = slots.get(&l.s.index) else {
         return;
     };
@@ -1512,7 +1527,7 @@ fn draw_bars(
             series: l.s.index,
             index: it.index,
             shape: HitShape::Rect(clipped),
-            series_name: l.s.display_name().to_owned(),
+            series_name: series_name.clone(),
             name,
             value: value_text,
             percent: None,
@@ -1547,9 +1562,11 @@ fn display_value(l: &Laid, k: usize, it: &Item) -> Label {
             .extra
             .map_or_else(|| Label::Text("-".to_owned()), Label::Num);
     }
-    if (l.s.kind == "scatter" || l.s.kind == "effectScatter")
-        && let Value::Array(a) = &l.raw[k]
-    {
+    let scatter = l.s.kind == "scatter" || l.s.kind == "effectScatter";
+    if scatter && let Raw::Pair(x, y) = l.raw[k] {
+        return Label::Pair(x, y);
+    }
+    if scatter && let Raw::Json(Value::Array(a)) = &l.raw[k] {
         if let [Value::Number(x), Value::Number(y)] = a.as_slice()
             && let (Some(x), Some(y)) = (x.as_f64(), y.as_f64())
         {
@@ -1744,6 +1761,7 @@ fn draw_line(
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
+    let series_name: std::sync::Arc<str> = l.s.display_name().into();
     let color = l.s.color;
     let width = num(l.s.opt, "lineStyle.width").unwrap_or(2.0);
     let line_color = crate::option::color(l.s.opt, "lineStyle.color").unwrap_or(color);
@@ -1790,21 +1808,29 @@ fn draw_line(
         }
     }
 
-    // Runs of points, broken at gaps.
+    // Runs of points, broken at gaps. Each point is placed once: the
+    // symbols below take it from `placed`, and only an area needs a bottom.
+    let area = l.s.opt.get("areaStyle").filter(|a| a.is_object());
     let mut runs: Vec<Vec<(Point, Point)>> = vec![Vec::new()];
+    let mut placed: Vec<Point> = Vec::with_capacity(keep.len());
     for &k in &keep {
         let it = &l.items[k];
         if !it.to.is_finite() {
+            placed.push(Point::new(f64::NAN, f64::NAN));
             if !connect && !runs.last().is_some_and(Vec::is_empty) {
                 runs.push(Vec::new());
             }
             continue;
         }
         let top = point(it.base, it.to);
-        let bottom = point(it.base, it.from.unwrap_or(value_base));
+        let bottom = if area.is_some() {
+            point(it.base, it.from.unwrap_or(value_base))
+        } else {
+            top
+        };
+        placed.push(top);
         runs.last_mut().unwrap().push((top, bottom));
     }
-    let area = l.s.opt.get("areaStyle").filter(|a| a.is_object());
     let opacity = num(l.s.opt, "lineStyle.opacity").unwrap_or(1.0) as f32;
     let dashed = text(l.s.opt, "lineStyle.type").filter(|t| *t != "solid");
     for run in runs.iter().filter(|r| !r.is_empty()) {
@@ -1869,27 +1895,12 @@ fn draw_line(
     let show = flag(l.s.opt, "showSymbol").unwrap_or(true);
     let dense = keep.len() as f64 * (size + 2.0) > span_px * 1.2
         && at(l.s.opt, "showAllSymbol").and_then(Value::as_bool) != Some(true);
-    let base_info_label = |base: f64| -> String {
-        let key = if l.base_is_y {
-            format!("y{}", l.y_axis)
-        } else {
-            format!("x{}", l.x_axis)
-        };
-        out.grids
-            .iter()
-            .flat_map(|g| g.axes.iter())
-            .find(|a| a.key == key)
-            .map(|a| a.label(base))
-            .unwrap_or_default()
-    };
-    let _ = base_info_label;
     let label_on = flag(l.s.opt, "label.show").unwrap_or(false);
-    for &k in &keep {
+    for (&k, &p) in keep.iter().zip(&placed) {
         let it = &l.items[k];
         if !it.to.is_finite() {
             continue;
         }
-        let p = point(it.base, it.to);
         let value_text = display_value(l, k, it);
         track.items.push((it.base, value_text.clone(), p, it.index));
         if !bounds.contains(p) {
@@ -1918,7 +1929,7 @@ fn draw_line(
             series: l.s.index,
             index: it.index,
             shape: HitShape::Circle(p, (size / 2.0 + 3.0).max(6.0)),
-            series_name: l.s.display_name().to_owned(),
+            series_name: series_name.clone(),
             name: l.names[k].clone().unwrap_or_default(),
             value: value_text,
             percent: None,
@@ -2014,6 +2025,7 @@ fn draw_scatter(
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
+    let series_name: std::sync::Arc<str> = l.s.display_name().into();
     let size = symbol_size(l.s.opt, 10.0);
     let symbol = text(l.s.opt, "symbol").unwrap_or("circle");
     let opacity = num(l.s.opt, "itemStyle.opacity").unwrap_or(0.8) as f32;
@@ -2047,7 +2059,7 @@ fn draw_scatter(
                 series: l.s.index,
                 index: it.index,
                 shape: HitShape::Circle(p, (size / 2.0).max(4.0)),
-                series_name: l.s.display_name().to_owned(),
+                series_name: series_name.clone(),
                 name: l.names[k].clone().unwrap_or_default(),
                 value: value_text,
                 percent: None,
@@ -2184,6 +2196,7 @@ fn draw_multi(
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
+    let series_name: std::sync::Arc<str> = l.s.display_name().into();
     let candle = l.s.kind != "boxplot";
     let opt = l.s.opt;
     let up = crate::option::color(opt, "itemStyle.color").unwrap_or_else(|| {
@@ -2300,7 +2313,7 @@ fn draw_multi(
             series: l.s.index,
             index: it.index,
             shape: HitShape::Rect(shape),
-            series_name: l.s.display_name().to_owned(),
+            series_name: series_name.clone(),
             name: item_name(l, k, base, it.base),
             value: value_text,
             percent: None,
@@ -2323,6 +2336,7 @@ fn draw_heatmap(
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
+    let series_name: std::sync::Arc<str> = l.s.display_name().into();
     let size = |a: &AxisInfo| match a.scale {
         Scale::Category { .. } => (a.end - a.start).abs() * a.scale.band(),
         Scale::Value(_) => 1.0,
@@ -2405,7 +2419,7 @@ fn draw_heatmap(
             series: l.s.index,
             index: it.index,
             shape: HitShape::Rect(shown),
-            series_name: l.s.display_name().to_owned(),
+            series_name: series_name.clone(),
             name,
             value: value_text,
             percent: None,

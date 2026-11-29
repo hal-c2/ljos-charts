@@ -125,6 +125,74 @@ impl Chart {
         self.hover = None;
     }
 
+    /// Replaces component `index` of the list `slot` (`series`, `xAxis`,
+    /// `legend`, …) with `part` whole: what one declared element changing
+    /// does, without the rest of the option read again. Fields `part` leaves
+    /// out are unset, as the element's are.
+    pub fn set_part(&mut self, slot: &str, index: usize, part: Value) {
+        self.prev = Some(self.shown.clone());
+        if !self.option.is_object() {
+            self.option = Value::Object(serde_json::Map::new());
+        }
+        let list = self
+            .option
+            .as_object_mut()
+            .expect("an object")
+            .entry(slot.to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if !list.is_array() {
+            *list = Value::Array(vec![list.take()]);
+        }
+        let list = list.as_array_mut().expect("an array");
+        while list.len() <= index {
+            list.push(Value::Object(serde_json::Map::new()));
+        }
+        list[index] = part;
+        if slot == "dataZoom" {
+            for z in zooms(&self.option)
+                .into_iter()
+                .filter(|z| z.start_value.is_some() || z.end_value.is_some())
+            {
+                for a in &z.axes {
+                    self.zoom.remove(a);
+                }
+            }
+            self.zoom.extend(crate::zoom::windows(&self.option));
+        }
+        self.hover = None;
+    }
+
+    /// Adds `rows` to the end of series `index`'s data: a model or a column
+    /// store that grew, without its older rows handed over again.
+    pub fn append_data(&mut self, index: usize, rows: impl IntoIterator<Item = Value>) {
+        self.prev = Some(self.shown.clone());
+        if let Some(series) = self
+            .option
+            .get_mut("series")
+            .and_then(|s| match s {
+                Value::Array(a) => a.get_mut(index),
+                one if index == 0 => Some(one),
+                _ => None,
+            })
+            .and_then(Value::as_object_mut)
+        {
+            let data = series
+                .entry("data")
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Value::Array(d) = data {
+                d.extend(rows);
+            }
+        }
+        self.hover = None;
+    }
+
+    /// The legend names switched off: what a declared legend says, over
+    /// what the person toggled.
+    pub fn set_hidden(&mut self, names: impl IntoIterator<Item = String>) {
+        self.hidden = names.into_iter().collect();
+        self.hover = None;
+    }
+
     /// The theme: `"light"`, `"dark"`, an object of colours, or null for the system's.
     pub fn set_theme(&mut self, theme: Value, system_dark: bool) {
         self.theme_value = theme;
@@ -373,7 +441,7 @@ impl Chart {
                 .find(|h| h.series == series && h.index == index)?;
             Some(json!({
                 "type": kind, "componentType": "series", "seriesIndex": series,
-                "seriesName": h.series_name, "dataIndex": index, "name": h.name, "value": h.raw,
+                "seriesName": &*h.series_name, "dataIndex": index, "name": h.name, "value": h.raw.json(),
             }))
         };
         if let Some(e) = self
@@ -498,8 +566,8 @@ impl Chart {
             "legend": self.layout.legend.iter().map(|(_, n)| json!({"name": n, "selected": !self.hidden.contains(n)})).collect::<Vec<_>>(),
             "sliders": self.layout.sliders.iter().map(|s| json!({"dataZoomIndex": s.index, "start": s.window[0], "end": s.window[1]})).collect::<Vec<_>>(),
             "items": self.layout.hits.iter().map(|h| json!({
-                "seriesIndex": h.series, "seriesName": h.series_name, "dataIndex": h.index,
-                "name": h.name, "value": h.raw, "color": h.color.css(),
+                "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
+                "name": h.name, "value": h.raw.json(), "color": h.color.css(),
                 "shape": shape(&h.shape),
             })).collect::<Vec<_>>(),
         })
@@ -571,10 +639,10 @@ impl Chart {
                         "type": "click",
                         "componentType": "series",
                         "seriesIndex": h.series,
-                        "seriesName": h.series_name,
+                        "seriesName": &*h.series_name,
                         "dataIndex": h.index,
                         "name": h.name,
-                        "value": h.raw,
+                        "value": h.raw.json(),
                     }));
                 }
             }

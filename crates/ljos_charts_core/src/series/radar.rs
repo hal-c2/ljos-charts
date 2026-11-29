@@ -199,12 +199,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 series: s.index,
                 index: k,
                 shape: HitShape::Circle(*p, (symbol_size / 2.0).max(5.0)),
-                series_name: s.display_name().to_owned(),
+                series_name: s.display_name().into(),
                 name: name.clone(),
                 value: value_text.clone().into(),
                 percent: None,
                 color: col,
-                raw: at(item, "value").cloned().unwrap_or(Value::Null),
+                raw: at(item, "value").cloned().unwrap_or(Value::Null).into(),
             });
         }
     }

@@ -223,12 +223,17 @@ fn walk(
             series: s.index,
             index,
             shape: HitShape::Rect(r),
-            series_name: s.display_name().to_owned(),
+            series_name: s.display_name().into(),
             name: child.name.clone(),
             value: number(child.value).into(),
             percent: None,
             color: col,
-            raw: child.item.get("value").cloned().unwrap_or(Value::Null),
+            raw: child
+                .item
+                .get("value")
+                .cloned()
+                .unwrap_or(Value::Null)
+                .into(),
         });
     }
 }

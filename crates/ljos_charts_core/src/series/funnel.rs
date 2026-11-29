@@ -176,13 +176,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             series: s.index,
             index: k,
             shape: HitShape::Rect(bounds),
-            series_name: s.display_name().to_owned(),
+            series_name: s.display_name().into(),
             name,
             value: number(v).into(),
             percent: (total > 0.0)
                 .then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2))),
             color: col,
-            raw: item.get("value").cloned().unwrap_or(Value::Null),
+            raw: item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
 }
