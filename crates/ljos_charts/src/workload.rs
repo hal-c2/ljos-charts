@@ -46,10 +46,7 @@ impl Lcg {
 
 /// The `ChartData` a script handed over.
 fn data_of(v: &Value) -> Option<ObjectId> {
-    match v {
-        Value::Object(id) => Some(*id),
-        _ => None,
-    }
+    v.as_object()
 }
 
 fn walk(r: &mut Lcg, count: usize, from: f64) -> Vec<f64> {

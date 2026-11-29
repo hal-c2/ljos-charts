@@ -29,6 +29,8 @@ mod host;
 pub mod import;
 #[cfg(feature = "workload")]
 mod workload;
+#[cfg(feature = "workload")]
+pub use workload::Workload;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -1040,8 +1042,6 @@ pub fn register(engine: &Engine) {
             engine.register_module(ljos::module!("Ljos.Charts" 1.0 => [Chart, ChartData, Workload, $($t),*]));
         };
     }
-    #[cfg(feature = "workload")]
-    use workload::Workload;
     elements::every_element!(register_all);
     item::register_paint_item::<Chart>(engine, read);
     item::register_pointer_item::<Chart>(
