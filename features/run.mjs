@@ -273,6 +273,12 @@ const steps = [
     await d.step({ press: p });
     await d.step({ release: p });
   }],
+  [/^the legend's (next|previous) page arrow is clicked$/, async (m, st, d) => {
+    const p = await pointOf(d, `legendPage:${m[1] === "next" ? "next" : "prev"}`);
+    await d.step({ move: p });
+    await d.step({ press: p });
+    await d.step({ release: p });
+  }],
   [/^the breadcrumb item "(.+)" of series (\d+) is clicked$/, async (m, st, d) => {
     const p = await pointOf(d, `breadcrumb:${m[2]}:${m[1]}`);
     await d.step({ move: p });

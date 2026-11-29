@@ -103,6 +103,9 @@ pub struct Chart {
     views: BTreeMap<usize, SeriesView>,
     /// The ranges and pieces the person chose on each visualMap.
     visual: BTreeMap<usize, VisualView>,
+    /// The name a scroll legend's page starts from, as the person or the
+    /// app last turned it.
+    legend_scroll: Option<usize>,
     /// What was shown before the last change, which a morph moves from.
     prev: Option<Snapshot>,
     shown: Snapshot,
@@ -129,6 +132,7 @@ impl Chart {
             active_slider: None,
             views: BTreeMap::new(),
             visual: BTreeMap::new(),
+            legend_scroll: None,
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
@@ -167,6 +171,9 @@ impl Chart {
             self.visual.clear();
         }
         for lg in list(next, "legend") {
+            if lg.get("scrollDataIndex").is_some() {
+                self.legend_scroll = None;
+            }
             if let Some(Value::Object(sel)) = lg.get("selected") {
                 for (k, v) in sel {
                     if v.as_bool() == Some(false) {
@@ -201,6 +208,10 @@ impl Chart {
         let list = list.as_array_mut().expect("an array");
         while list.len() <= index {
             list.push(Value::Object(serde_json::Map::new()));
+        }
+        // A page the element sets again wins over the one turned to.
+        if slot == "legend" && list[index].get("scrollDataIndex") != part.get("scrollDataIndex") {
+            self.legend_scroll = None;
         }
         list[index] = part;
         if slot == "visualMap" {
@@ -340,6 +351,7 @@ impl Chart {
             animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
             views: &self.views,
             visual: &self.visual,
+            legend_scroll: self.legend_scroll,
         };
         let mut scene = Scene::default();
         let mut layout = Layout::default();
@@ -543,6 +555,7 @@ impl Chart {
             Some(visual_cursor(&a.part))
         } else if hover.is_some()
             || self.layout.legend.iter().any(|(r, _)| r.contains(p))
+            || self.page_at(p).is_some()
             || self.action_at(p).is_some()
         {
             Some("pointer")
@@ -627,6 +640,15 @@ impl Chart {
                 .iter()
                 .find(|(_, n)| n == a)
                 .map(|(r, _)| mid(r)),
+            // A scroll legend's `prev` or `next` arrow.
+            "legendPage" => {
+                let pages = self.layout.legend_pages.as_ref()?;
+                match a {
+                    "prev" => Some(mid(&pages.prev)),
+                    "next" => Some(mid(&pages.next)),
+                    _ => None,
+                }
+            }
             "grid" => self
                 .layout
                 .grids
@@ -730,7 +752,8 @@ impl Chart {
             "palette": theme.palette.iter().map(|c| c.css()).collect::<Vec<_>>(),
             "grids": self.layout.grids.iter().map(|g| rect(&g.rect)).collect::<Vec<_>>(),
             "axes": axes,
-            "legend": self.layout.legend.iter().map(|(_, n)| json!({"name": n, "selected": !self.hidden.contains(n)})).collect::<Vec<_>>(),
+            "legend": self.legend_entries().into_iter().map(|(n, shown)| json!({"name": n, "selected": !self.hidden.contains(&n), "shown": shown})).collect::<Vec<_>>(),
+            "legendPages": self.layout.legend_pages.as_ref().map(|p| json!({"current": p.current + 1, "total": p.starts.len(), "text": p.text})),
             "sliders": self.layout.sliders.iter().map(|s| json!({"dataZoomIndex": s.index, "start": s.window[0], "end": s.window[1]})).collect::<Vec<_>>(),
             "items": self.layout.all_hits().map(|h| json!({
                 "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
@@ -764,6 +787,10 @@ impl Chart {
 
     pub fn press(&mut self, p: Point) -> Response {
         let mut r = Response::default();
+        if let Some(step) = self.page_at(p) {
+            self.turn_legend(step, &mut r);
+            return r;
+        }
         if let Some(name) = self
             .layout
             .legend
@@ -776,11 +803,9 @@ impl Chart {
             }
             self.prev = Some(self.shown.clone());
             let selected: serde_json::Map<String, Value> = self
-                .layout
-                .legend
-                .iter()
-                .map(|(_, n)| n.clone())
-                .map(|n| {
+                .legend_entries()
+                .into_iter()
+                .map(|(n, _)| {
                     let on = !self.hidden.contains(&n);
                     (n, json!(on))
                 })
@@ -962,6 +987,68 @@ impl Chart {
             clamp_window([start, end], z.min_span, z.max_span),
             &mut r,
         );
+        r
+    }
+
+    /// Every name of the legend, and whether its page shows it.
+    fn legend_entries(&self) -> Vec<(String, bool)> {
+        match &self.layout.legend_pages {
+            Some(p) => {
+                let shown = p.shown();
+                p.names
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| (n.clone(), shown.contains(&i)))
+                    .collect()
+            }
+            None => self
+                .layout
+                .legend
+                .iter()
+                .map(|(_, n)| (n.clone(), true))
+                .collect(),
+        }
+    }
+
+    /// Which way the scroll legend's arrow under `p` turns, if it can.
+    fn page_at(&self, p: Point) -> Option<isize> {
+        let pages = self.layout.legend_pages.as_ref()?;
+        if pages.prev.contains(p) && pages.current > 0 {
+            Some(-1)
+        } else if pages.next.contains(p) && pages.current + 1 < pages.starts.len() {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
+    fn turn_legend(&mut self, step: isize, r: &mut Response) {
+        let Some(pages) = &self.layout.legend_pages else {
+            return;
+        };
+        let page = pages
+            .current
+            .saturating_add_signed(step)
+            .min(pages.starts.len() - 1);
+        let index = pages.starts[page];
+        self.scroll_to(index, r);
+    }
+
+    fn scroll_to(&mut self, index: usize, r: &mut Response) {
+        if self.legend_scroll == Some(index) {
+            return;
+        }
+        self.legend_scroll = Some(index);
+        r.events
+            .push(json!({"type": "legendscroll", "scrollDataIndex": index}));
+        r.repaint = true;
+    }
+
+    /// `dispatchAction({type: 'legendScroll', scrollDataIndex})`: the scroll
+    /// legend turns to the page holding that name.
+    pub fn scroll_legend(&mut self, index: usize) -> Response {
+        let mut r = Response::default();
+        self.scroll_to(index, &mut r);
         r
     }
 
@@ -1561,6 +1648,36 @@ mod tests {
         c.set_part("series", 0, scatter);
         c.build((600.0, 400.0), &Estimate, Anim::default());
         assert_eq!(c.layout().hits.len(), 2);
+    }
+
+    #[test]
+    fn a_scroll_legend_turns_its_pages() {
+        let mut c = Chart::new();
+        let series: Vec<Value> = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+            .iter()
+            .map(|n| json!({"type": "bar", "name": n, "data": [1, 2]}))
+            .collect();
+        c.set_option(&json!({"legend": {"type": "scroll", "width": 160, "top": 0}, "xAxis": {"type": "category", "data": ["A", "B"]}, "yAxis": {}, "series": series}), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let pages = c.layout().legend_pages.clone().expect("pages");
+        assert_eq!((pages.current, pages.starts.len()), (0, 5), "{pages:?}");
+        assert_eq!(c.layout().legend.len(), 1);
+        // The previous arrow on the first page does nothing.
+        assert!(
+            c.press(Point::new(pages.prev.x + 7.0, pages.prev.y + 7.0))
+                .events
+                .is_empty()
+        );
+        let r = c.press(Point::new(pages.next.x + 7.0, pages.next.y + 7.0));
+        assert_eq!(r.events[0]["scrollDataIndex"], 1);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().legend[0].1, "Bravo");
+        c.scroll_legend(4);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let d = c.describe();
+        assert_eq!(d["legendPages"]["text"], "5/5");
+        assert_eq!(d["legend"][4]["shown"], true);
+        assert_eq!(d["legend"][0]["shown"], false);
     }
 
     #[test]

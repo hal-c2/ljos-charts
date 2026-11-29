@@ -579,6 +579,14 @@ element! {
         hidden: Vec<String> => "@",
         icon: Option<String> => "icon",
         item_gap: Option<f64> => "itemGap",
+        /// `plain`, or `scroll`: the names on one line, a page at a time.
+        kind: Option<String> => "type",
+        /// The legend's width in pixels; a scroll legend pages within it.
+        width: Option<f64> => "width",
+        /// The entry a scroll legend's page starts from.
+        scroll_index: Option<f64> => "scrollDataIndex",
+        /// The page text: `{current}` and `{total}` stand for the pages.
+        page_formatter: Option<String> => "pageFormatter",
     }
 }
 

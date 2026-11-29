@@ -10,7 +10,7 @@
 
 use crate::color::Color;
 use crate::layout::{Fields, place, template};
-use crate::model::{Ctx, GridInfo, Hit, Layout};
+use crate::model::{Ctx, GridInfo, Hit, Layout, LegendPages};
 use crate::option::{at, flag, list, num, text};
 use crate::scale::Scale;
 use crate::scene::{Align, Baseline, Fill, Mark, Path, Point, Rect, Scene, Stroke, Text};
@@ -188,6 +188,23 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
         .iter()
         .map(|n| iw + text_gap + ctx.measure.width(&n.0, size, false))
         .collect();
+    let text_color =
+        crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary);
+    let look = Look {
+        ctx,
+        lg,
+        iw,
+        ih,
+        row_h,
+        text_gap,
+        size,
+        text_color,
+    };
+    if text(lg, "type") == Some("scroll") && !vertical {
+        let place = Placing { area, pad, gap };
+        scroll(&look, scene, out, &place, &names, &widths);
+        return;
+    }
     // Lay items in rows (or columns), wrapping at the area's edge.
     let max_w = area.w - pad * 2.0;
     let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
@@ -211,6 +228,27 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
     let total_w = rows.iter().map(row_w).fold(0.0, f64::max) + pad * 2.0;
     let total_h =
         rows.len() as f64 * row_h + (rows.len().saturating_sub(1)) as f64 * gap + pad * 2.0;
+    let r = place(&where_of(lg), area, (total_w, total_h));
+    for (ri, row) in rows.iter().enumerate() {
+        let y = r.y + pad + ri as f64 * (row_h + gap);
+        let mut x = r.x
+            + pad
+            + if vertical {
+                0.0
+            } else {
+                (r.w - pad * 2.0 - row_w(row)) / 2.0
+            };
+        for &i in row {
+            item(&look, scene, Point::new(x, y), &names[i]);
+            out.legend
+                .push((Rect::new(x, y, widths[i], row_h), names[i].0.clone()));
+            x += widths[i] + gap;
+        }
+    }
+}
+
+/// Where the legend's option puts it: bottom centre unless it says.
+fn where_of(lg: &Value) -> Value {
     let mut opt = json!({"left": "center", "bottom": 15});
     if let (Value::Object(d), Value::Object(o)) = (&mut opt, lg) {
         for k in ["left", "top", "right", "bottom"] {
@@ -225,67 +263,201 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
             d.remove("bottom");
         }
     }
-    let r = place(&opt, area, (total_w, total_h));
-    let text_color =
-        crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary);
-    for (ri, row) in rows.iter().enumerate() {
-        let y = r.y + pad + ri as f64 * (row_h + gap);
-        let mut x = r.x
-            + pad
-            + if vertical {
-                0.0
-            } else {
-                (r.w - pad * 2.0 - row_w(row)) / 2.0
-            };
-        for &i in row {
-            let (name, color, icon) = &names[i];
-            let on = !ctx.hidden.contains(name);
-            let c = if on { *color } else { ctx.theme.disabled };
-            let cy = y + row_h / 2.0;
-            let icon = text(lg, "icon").unwrap_or(icon);
-            if icon == "line" {
-                let stroke = Stroke {
-                    color: c,
-                    width: 2.0,
-                };
-                scene.line(Point::new(x, cy), Point::new(x + iw, cy), stroke);
-                let r = ih / 2.0 * 0.6;
-                scene.marks.push(Mark::Path {
-                    path: Path::circle(Point::new(x + iw / 2.0, cy), r),
-                    fill: Some(Fill::Solid(ctx.theme.surface)),
-                    stroke: Some(Stroke {
-                        color: c,
-                        width: 2.0,
-                    }),
-                });
-            } else if icon == "circle" {
-                scene.fill_path(
-                    Path::circle(Point::new(x + iw / 2.0, cy), ih / 2.0),
-                    Fill::Solid(c),
-                );
-            } else {
-                scene.rounded(
-                    Rect::new(x, cy - ih / 2.0, iw, ih),
-                    if icon == "rect" { 0.0 } else { 3.0 },
-                    Some(Fill::Solid(c)),
-                    None,
-                );
-            }
-            scene.text(Text {
-                at: Point::new(x + iw + text_gap, cy),
-                text: name.clone(),
-                size,
-                color: if on { text_color } else { ctx.theme.disabled },
-                align: Align::Left,
-                baseline: Baseline::Middle,
-                bold: false,
-                rotate: 0.0,
-            });
-            out.legend
-                .push((Rect::new(x, y, widths[i], row_h), name.clone()));
-            x += widths[i] + gap;
+    opt
+}
+
+struct Placing {
+    area: Rect,
+    pad: f64,
+    gap: f64,
+}
+
+/// ECharts' `pageIconSize` and `pageButtonItemGap`.
+const PAGE_ICON: f64 = 15.0;
+const PAGE_GAP: f64 = 5.0;
+
+/// A legend of `type: 'scroll'`: its names on one line, a page of them at
+/// a time, with arrows and `current/total` at its end. Pages are what
+/// fits the legend's `width` (else the chart's) beside the arrows, filled
+/// greedily from the first name; the page shown is the one holding
+/// `scrollDataIndex`.
+fn scroll(
+    look: &Look,
+    scene: &mut Scene,
+    out: &mut Layout,
+    place: &Placing,
+    names: &[(String, Color, &'static str)],
+    widths: &[f64],
+) {
+    let Look {
+        ctx,
+        lg,
+        row_h,
+        size,
+        ..
+    } = *look;
+    let Placing { area, pad, gap } = *place;
+    let format = |current: usize, total: usize| {
+        text(lg, "pageFormatter")
+            .unwrap_or("{current}/{total}")
+            .replace("{current}", &current.to_string())
+            .replace("{total}", &total.to_string())
+    };
+    // Room for the widest page text there can be, so pages do not depend on it.
+    let n = names.len();
+    let text_w = ctx.measure.width(&format(n, n), size, false);
+    let controls = PAGE_ICON * 2.0 + PAGE_GAP * 2.0 + text_w;
+    let content: f64 = widths.iter().sum::<f64>() + gap * n.saturating_sub(1) as f64;
+    let box_w = num(lg, "width")
+        .unwrap_or(content + gap + controls + pad * 2.0)
+        .min(area.w);
+    let room = (box_w - pad * 2.0 - controls - gap).max(0.0);
+    let mut starts = vec![0];
+    let mut x = 0.0;
+    for (i, w) in widths.iter().enumerate() {
+        if x > 0.0 && x + w > room {
+            starts.push(i);
+            x = 0.0;
         }
+        x += w + gap;
     }
+    let want = ctx
+        .legend_scroll
+        .or_else(|| num(lg, "scrollDataIndex").map(|v| v.max(0.0) as usize))
+        .unwrap_or(0)
+        .min(n - 1);
+    let current = starts.iter().rposition(|s| *s <= want).unwrap_or(0);
+    let mut pages = LegendPages {
+        names: names.iter().map(|n| n.0.clone()).collect(),
+        text: format(current + 1, starts.len()),
+        starts,
+        current,
+        ..LegendPages::default()
+    };
+    let r = crate::layout::place(&where_of(lg), area, (box_w, row_h + pad * 2.0));
+    let y = r.y + pad;
+    let mut x = r.x + pad;
+    for i in pages.shown() {
+        item(look, scene, Point::new(x, y), &names[i]);
+        out.legend
+            .push((Rect::new(x, y, widths[i], row_h), names[i].0.clone()));
+        x += widths[i] + gap;
+    }
+    // The arrows and the page text, at the legend's end.
+    let cy = y + row_h / 2.0;
+    let x0 = r.right() - pad - controls;
+    pages.prev = Rect::new(x0, cy - PAGE_ICON / 2.0, PAGE_ICON, PAGE_ICON);
+    pages.next = Rect::new(
+        r.right() - pad - PAGE_ICON,
+        cy - PAGE_ICON / 2.0,
+        PAGE_ICON,
+        PAGE_ICON,
+    );
+    let last = pages.starts.len() - 1;
+    for (rect, left, on) in [
+        (pages.prev, true, current > 0),
+        (pages.next, false, current < last),
+    ] {
+        let c = if on {
+            look.text_color
+        } else {
+            ctx.theme.disabled
+        };
+        let (l, rt, mid) = (rect.x + 3.0, rect.right() - 3.0, rect.y + rect.h / 2.0);
+        let (top, bottom) = (rect.y + 2.0, rect.bottom() - 2.0);
+        let mut path = Path::new();
+        if left {
+            path.move_to(Point::new(rt, top));
+            path.line_to(Point::new(l, mid));
+            path.line_to(Point::new(rt, bottom));
+        } else {
+            path.move_to(Point::new(l, top));
+            path.line_to(Point::new(rt, mid));
+            path.line_to(Point::new(l, bottom));
+        }
+        path.close();
+        scene.fill_path(path, Fill::Solid(c));
+    }
+    scene.text(Text {
+        at: Point::new(x0 + PAGE_ICON + PAGE_GAP + text_w / 2.0, cy),
+        text: pages.text.clone(),
+        size,
+        color: look.text_color,
+        align: Align::Center,
+        baseline: Baseline::Middle,
+        bold: false,
+        rotate: 0.0,
+    });
+    out.legend_pages = Some(pages);
+}
+
+/// What drawing a legend's names needs to know.
+struct Look<'a> {
+    ctx: &'a Ctx<'a>,
+    lg: &'a Value,
+    iw: f64,
+    ih: f64,
+    row_h: f64,
+    text_gap: f64,
+    size: f32,
+    text_color: Color,
+}
+
+/// One name of a legend: its icon, then its text, from `at` its top left.
+fn item(look: &Look, scene: &mut Scene, at: Point, (name, color, icon): &(String, Color, &str)) {
+    let Look {
+        ctx,
+        lg,
+        iw,
+        ih,
+        row_h,
+        text_gap,
+        size,
+        text_color,
+    } = *look;
+    let x = at.x;
+    let on = !ctx.hidden.contains(name);
+    let c = if on { *color } else { ctx.theme.disabled };
+    let cy = at.y + row_h / 2.0;
+    let icon = text(lg, "icon").unwrap_or(icon);
+    if icon == "line" {
+        let stroke = Stroke {
+            color: c,
+            width: 2.0,
+        };
+        scene.line(Point::new(x, cy), Point::new(x + iw, cy), stroke);
+        let r = ih / 2.0 * 0.6;
+        scene.marks.push(Mark::Path {
+            path: Path::circle(Point::new(x + iw / 2.0, cy), r),
+            fill: Some(Fill::Solid(ctx.theme.surface)),
+            stroke: Some(Stroke {
+                color: c,
+                width: 2.0,
+            }),
+        });
+    } else if icon == "circle" {
+        scene.fill_path(
+            Path::circle(Point::new(x + iw / 2.0, cy), ih / 2.0),
+            Fill::Solid(c),
+        );
+    } else {
+        scene.rounded(
+            Rect::new(x, cy - ih / 2.0, iw, ih),
+            if icon == "rect" { 0.0 } else { 3.0 },
+            Some(Fill::Solid(c)),
+            None,
+        );
+    }
+    scene.text(Text {
+        at: Point::new(x + iw + text_gap, cy),
+        text: name.clone(),
+        size,
+        color: if on { text_color } else { ctx.theme.disabled },
+        align: Align::Left,
+        baseline: Baseline::Middle,
+        bold: false,
+        rotate: 0.0,
+    });
 }
 
 /// What a tooltip shows: a header and rows of (colour, name, value).

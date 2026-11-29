@@ -70,6 +70,9 @@ pub struct Ctx<'a> {
     pub views: &'a BTreeMap<usize, SeriesView>,
     /// What the person chose on each visualMap, by its index.
     pub visual: &'a BTreeMap<usize, VisualView>,
+    /// The name a scroll legend's page starts from, when the person or the
+    /// app turned it; else the option's `scrollDataIndex`.
+    pub legend_scroll: Option<usize>,
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -786,6 +789,34 @@ pub struct GridInfo {
     pub tracks: Vec<Track>,
 }
 
+/// A scroll legend's pages, as last laid out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LegendPages {
+    /// Every name, on a page shown or not.
+    pub names: Vec<String>,
+    /// The index of each page's first name.
+    pub starts: Vec<usize>,
+    /// The page shown, from 0.
+    pub current: usize,
+    /// What shows between the arrows: `pageFormatter`, `{current}/{total}`.
+    pub text: String,
+    pub prev: Rect,
+    pub next: Rect,
+}
+
+impl LegendPages {
+    /// The names the page shown holds.
+    pub fn shown(&self) -> std::ops::Range<usize> {
+        let start = self.starts.get(self.current).copied().unwrap_or(0);
+        let end = self
+            .starts
+            .get(self.current + 1)
+            .copied()
+            .unwrap_or(self.names.len());
+        start..end
+    }
+}
+
 /// What laying a chart out leaves for interaction.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
@@ -797,7 +828,11 @@ pub struct Layout {
     /// a thousand points made a million hits of 200 bytes each.
     pub runs: Vec<PointRun>,
     pub grids: Vec<GridInfo>,
+    /// The legend's names a click reaches: those shown, on a scroll
+    /// legend only the page's.
     pub legend: Vec<(Rect, String)>,
+    /// A scroll legend's pages and arrows.
+    pub legend_pages: Option<LegendPages>,
     pub sliders: Vec<crate::zoom::SliderInfo>,
     /// What the tooltip shows, as plain lines: its header, then one
     /// `name value` row per item, or a formatter's text.

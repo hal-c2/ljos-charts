@@ -280,7 +280,7 @@ The elements become ECharts' option inside Rust, and the core reads it:
 | `series` line, bar, scatter, pie | `src/chart/{line,bar,scatter,pie}` | working |
 | `xAxis`/`yAxis` category, value, log, time | `src/coord/axisHelper.ts`, `src/scale/*` | working; time axis labels are plain dates |
 | `grid`, `containLabel` | `src/coord/cartesian/Grid.ts` | working |
-| `legend` plain, `selected`, `selectedMode` | `src/component/legend` | working; scroll legend not yet |
+| `legend` plain, `selected`, `selectedMode` | `src/component/legend` | working; `type: scroll` pages on one line (`scrollDataIndex`, `pageFormatter`, `legendscroll`, `legendScroll`), horizontal only |
 | `tooltip` item and axis, `formatter` templates | `src/component/tooltip` | working; function formatters need JS |
 | `dataZoom` inside and slider | `src/component/dataZoom` | working |
 | `visualMap` continuous and piecewise | `src/component/visualMap` | working; pieces by category, `inverse` and the hover indicator not yet |

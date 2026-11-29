@@ -138,6 +138,10 @@ impl Chart {
     #[qml(signal)]
     fn legend_toggled(name: String, shown: bool);
 
+    /// A scroll legend turned to the page that starts with entry `index`.
+    #[qml(signal)]
+    fn legend_scrolled(index: i32);
+
     /// Zoom window `index` moved to `start`..`end`, in percent.
     #[qml(signal)]
     fn zoomed(index: i32, start: f64, end: f64);
@@ -191,6 +195,15 @@ impl Chart {
     #[qml(invokable)]
     fn toggle_legend(cx: &Cx, name: String) {
         with_core(cx.engine, cx.this, |c| c.toggle_legend(&name));
+    }
+
+    /// Turns a scroll legend to the page holding entry `index`, as its
+    /// arrows do.
+    #[qml(invokable)]
+    fn scroll_legend(cx: &Cx, index: i32) {
+        with_core(cx.engine, cx.this, |c| {
+            c.scroll_legend(index.max(0) as usize)
+        });
     }
 
     /// Zoom window `index` as `[start, end]`, in percent.
@@ -350,6 +363,7 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
                     .unwrap_or(true);
                 Chart::emit_legend_toggled(&cx, name, shown)
             }
+            Some("legendscroll") => Chart::emit_legend_scrolled(&cx, int(e.get("scrollDataIndex"))),
             Some("datazoom") => Chart::emit_zoomed(
                 &cx,
                 int(e.get("dataZoomIndex")),
