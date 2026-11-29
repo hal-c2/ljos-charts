@@ -100,6 +100,7 @@ declared in, which is the legend's order and the palette's.
 | `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `itemGap`, the rest as `ColorScale` but `range` and `realtime` |
 | `Dataset` | a table several series read by column: `model` or `rows`, `dimensions`; a series names it with `dataset` and its columns with `xRole`/`valueRole` |
 | `RadarAxes` | the radar coordinate system: `indicators` (`[{ name, max }]`), `shape`, `center`, `radius` |
+| `ParallelArea` | the rectangle a parallel chart's axes stand in: `left`, `top`, `right`, `bottom`, `width`, `height`, `layout` (`horizontal`, `vertical`) |
 | `ParallelAxis` | one axis of a parallel chart: `name`, `kind` (`value`, `category`), `categories`, `min`, `max`, `inverse`, `brushWidth` |
 
 Every series has `name`, `color`, `opacity`, the label properties
@@ -248,6 +249,7 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `dataset.source`, `.dimensions` | `Dataset` `rows` (or `model`), `dimensions` |
 | `series[i].encode.x`, `.encode.y`, `.datasetIndex` | `xRole`, `valueRole`, `dataset` |
 | `radar.indicator`, `.shape`, `.center`, `.radius` | `RadarAxes` `indicators`, `shape`, `center`, `radius` |
+| `parallel.left`, `.top`, `.right`, `.bottom`, `.width`, `.height`, `.layout` | `ParallelArea` `left`, `top`, `right`, `bottom`, `width`, `height`, `layout` |
 | `parallelAxis[i].name`, `.type`, `.data`, `.min`, `.max` | `ParallelAxis` `name`, `kind`, `categories`, `min`, `max` |
 | `series` `type: "line"` (with `areaStyle`: `AreaSeries`), `"bar"`, `"scatter"`, `"pie"`, `"candlestick"`, `"boxplot"`, `"heatmap"`, `"radar"`, `"gauge"`, `"funnel"`, `"graph"`, `"tree"`, `"treemap"`, `"sunburst"`, `"sankey"`, `"parallel"` | `LineSeries`, `BarSeries`, `ScatterSeries`, `PieSeries`, `CandlestickSeries`, `BoxplotSeries`, `HeatmapSeries`, `RadarSeries`, `GaugeSeries`, `FunnelSeries`, `GraphSeries`, `TreeSeries`, `TreemapSeries`, `SunburstSeries`, `SankeySeries`, `ParallelSeries` |
 | `series[i].data` of numbers | `values` |

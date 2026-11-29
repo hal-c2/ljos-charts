@@ -42,3 +42,33 @@ Feature: Parallel coordinates draw each row across its axes
       When the point 80, 300 is clicked
       Then the chart describes "views.0.brush" as []
       And the last event has "path" "0"
+
+  Rule: The parallel area's margins place the axes
+    # https://echarts.apache.org/en/option.html#parallel.left
+    # ECharts leaves 80 pixels each side; a chart a phone's width wide
+    # needs its axes nearer the edges, or their labels fall on each other.
+
+    Scenario: The first axis stands at the area's left margin
+      Given a chart of:
+        """qml
+        ParallelArea {
+            left: "40"
+            top: "20"
+            right: "40"
+            bottom: "40"
+        }
+        ParallelAxis {
+            name: "Price"
+            column: 0
+        }
+        ParallelAxis {
+            name: "Weight"
+            column: 1
+        }
+        ParallelSeries {
+            rows: [[12.99, 100], [9.99, 80], [20, 120]]
+        }
+        """
+      And 1 second passes
+      When the point 40, 190 is dragged by 0, -170 pixels
+      Then the chart describes "views.0.brush.0.interval" as [10, 20]

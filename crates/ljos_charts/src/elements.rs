@@ -769,6 +769,21 @@ element! {
 }
 
 element! {
+    /// The rectangle a parallel chart's axes stand in (`parallel`). ECharts
+    /// leaves 80 pixels each side, which on a phone's width is most of it.
+    ParallelArea as "ParallelArea" in "parallel" {
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+        width: Option<String> => "width",
+        height: Option<String> => "height",
+        /// `horizontal` (the axes stand side by side) or `vertical`.
+        layout: Option<String> => "layout",
+    }
+}
+
+element! {
     /// One axis of a parallel chart (`parallelAxis`).
     ParallelAxis as "ParallelAxis" in "parallelAxis" {
         name: Option<String> => "name",
@@ -1118,6 +1133,7 @@ macro_rules! every_element {
             ColorSteps,
             Dataset,
             RadarAxes,
+            ParallelArea,
             ParallelAxis,
             LineSeries,
             AreaSeries,
