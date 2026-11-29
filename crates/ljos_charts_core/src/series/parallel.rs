@@ -6,10 +6,16 @@
 //! `src/component/parallel/install.ts` and `src/coord/axisDefault.ts` (the
 //! axis defaults), `src/chart/parallel/ParallelSeries.ts` and
 //! `ParallelView.ts` (one polyline per item, width 1 at 0.45 opacity).
-//! Brushing an axis (`areaSelect`) and expanding axes are not ported yet.
+//! Brushing an axis is `src/component/axis/ParallelAxisView.ts` (a band
+//! `areaSelectStyle.width` wide about the axis, reaching past its ends by
+//! up to 30 px, one interval per axis), `ParallelAxisModel.ts`
+//! (`getActiveState`), `Parallel.ts` (`eachActiveState`: a row is active
+//! when it is inside every brushed axis' interval) and `parallelVisual.ts`
+//! (`activeOpacity` 1, `inactiveOpacity` 0.05). Expanding axes is not
+//! ported yet.
 
 use super::{boxed, number};
-use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
+use crate::model::{BrushArea, BrushScale, Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, list, num, text};
 use crate::scale::{Fixed, IntervalScale};
 use crate::scene::{Align, Baseline, Path, Point, Rect, Scene, Stroke, Text};
@@ -21,6 +27,33 @@ enum AxisScale {
 }
 
 impl AxisScale {
+    /// A row's value on this axis as an interval reads it: the value, or
+    /// a category's index.
+    fn brushed(&self, v: &Value) -> Option<f64> {
+        match self {
+            AxisScale::Value(_) => v.as_f64().or_else(|| v.as_str()?.parse().ok()),
+            AxisScale::Category(c) => {
+                let label = crate::data::Cell::from_json(v).label();
+                c.iter().position(|n| *n == label).map(|i| i as f64)
+            }
+        }
+    }
+
+    fn brush_scale(&self) -> BrushScale {
+        match self {
+            AxisScale::Value(s) => BrushScale::Linear(s.extent[0], s.extent[1]),
+            AxisScale::Category(c) => BrushScale::Ordinal(c.len()),
+        }
+    }
+
+    /// Where a value of an interval is, 0 at the low end to 1 at the high.
+    fn t_of(&self, x: f64) -> f64 {
+        match self {
+            AxisScale::Value(s) => s.normalize(x),
+            AxisScale::Category(c) => (x + 0.5) / c.len().max(1) as f64,
+        }
+    }
+
     /// 0 at the low end to 1 at the high end.
     fn t(&self, v: &Value) -> Option<f64> {
         match self {
@@ -147,6 +180,34 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         .map(|a| get(a, "inverse").and_then(|v| v.as_bool()).unwrap_or(false))
         .collect();
 
+    // The series whose view keeps this system's brushed intervals, and
+    // which draws the axes: the first visible one on it.
+    let first = ctx
+        .series()
+        .into_iter()
+        .find(|o| {
+            o.kind == "parallel"
+                && o.visible
+                && num(o.opt, "parallelIndex").unwrap_or(0.0) as usize == pi
+        })
+        .map(|o| o.index);
+    let empty = std::collections::BTreeMap::new();
+    let brush = first
+        .and_then(|f| ctx.views.get(&f))
+        .map_or(&empty, |v| &v.brush);
+    let active_opacity = num(opt, "activeOpacity").unwrap_or(1.0) as f32;
+    let inactive_opacity = num(opt, "inactiveOpacity").unwrap_or(0.05) as f32;
+    let active = |vals: &[Value]| {
+        axes.iter().enumerate().all(|(i, a)| {
+            let dim = num(a, "dim").unwrap_or(0.0) as usize;
+            brush.get(&dim).is_none_or(|[lo, hi]| {
+                vals.get(dim)
+                    .and_then(|v| scales[i].brushed(v))
+                    .is_some_and(|v| *lo <= v && v <= *hi)
+            })
+        })
+    };
+
     // The lines first, under the axes.
     let width = num(opt, "lineStyle.width").unwrap_or(1.0);
     let opacity = num(opt, "lineStyle.opacity").unwrap_or(0.45) as f32;
@@ -192,7 +253,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         } else {
             None
         };
-        let o = if row.is_object() {
+        let o = if !brush.is_empty() {
+            if active(&vals) {
+                active_opacity
+            } else {
+                inactive_opacity
+            }
+        } else if row.is_object() {
             num(row, "lineStyle.opacity").map_or(opacity, |o| o as f32)
         } else {
             opacity
@@ -240,15 +307,6 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     }
 
     // The axes, once, under the first parallel series of this system.
-    let first = ctx
-        .series()
-        .into_iter()
-        .find(|o| {
-            o.kind == "parallel"
-                && o.visible
-                && num(o.opt, "parallelIndex").unwrap_or(0.0) as usize == pi
-        })
-        .map(|o| o.index);
     if first != Some(s.index) {
         return;
     }
@@ -256,6 +314,58 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     for (i, a) in axes.iter().enumerate() {
         let a0 = point(i, 0.0, false);
         let a1 = point(i, 1.0, false);
+        let dim = num(a, "dim").unwrap_or(0.0) as usize;
+        // The band a drag brushes, and the interval brushed in it.
+        let band = get(a, "areaSelectStyle.width")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(20.0);
+        let extra = (len * 0.1).min(30.0);
+        let (low, high) = (point(i, 0.0, inverse[i]), point(i, 1.0, inverse[i]));
+        let rect = if vertical {
+            Rect::new(b.x - extra, a0.y - band / 2.0, len + 2.0 * extra, band)
+        } else {
+            Rect::new(a0.x - band / 2.0, b.y - extra, band, len + 2.0 * extra)
+        };
+        out.brushes.push(BrushArea {
+            series: s.index,
+            dim,
+            rect,
+            low,
+            high,
+            scale: scales[i].brush_scale(),
+        });
+        if let Some([lo, hi]) = brush.get(&dim) {
+            let (p, q) = (
+                point(i, scales[i].t_of(*lo), inverse[i]),
+                point(i, scales[i].t_of(*hi), inverse[i]),
+            );
+            let cover = if vertical {
+                Rect::new(p.x.min(q.x), a0.y - band / 2.0, (q.x - p.x).abs(), band)
+            } else {
+                Rect::new(a0.x - band / 2.0, p.y.min(q.y), band, (q.y - p.y).abs())
+            };
+            let fill = get(a, "areaSelectStyle.color")
+                .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
+                .unwrap_or(crate::color::Color::from_u8(160, 197, 232, 1.0));
+            let border = get(a, "areaSelectStyle.borderColor")
+                .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
+                .unwrap_or(crate::color::Color::from_u8(160, 197, 232, 1.0));
+            let area_opacity = get(a, "areaSelectStyle.opacity")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.3) as f32;
+            let border_width = get(a, "areaSelectStyle.borderWidth")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0);
+            scene.rounded(
+                cover,
+                0.0,
+                Some(crate::scene::Fill::Solid(fill.faded(area_opacity))),
+                (border_width > 0.0).then_some(Stroke {
+                    color: border.faded(area_opacity),
+                    width: border_width,
+                }),
+            );
+        }
         let axis_color = get(a, "axisLine.lineStyle.color")
             .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
             .unwrap_or(theme.axis_line);

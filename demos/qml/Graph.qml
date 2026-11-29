@@ -7,7 +7,7 @@ Demo {
         labelVisible: true
         layout: "none"
         symbolSize: 50
-        roam: false
+        roam: true
         edgeSymbols: ["circle", "arrow"]
         edgeSymbolSize: [4, 10]
         edgeLabelSize: 20

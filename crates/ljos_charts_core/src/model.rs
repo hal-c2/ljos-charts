@@ -68,6 +68,8 @@ pub struct Ctx<'a> {
     pub animation: bool,
     /// What the person has done to each series' own view, by series index.
     pub views: &'a BTreeMap<usize, SeriesView>,
+    /// What the person chose on each visualMap, by its index.
+    pub visual: &'a BTreeMap<usize, VisualView>,
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -121,6 +123,154 @@ pub struct ActionArea {
     /// What the area reads, for one drawn as a control (a breadcrumb's
     /// item), so that it can be found by it.
     pub label: Option<String>,
+}
+
+/// Where a series pans and zooms by drag and wheel (`roam`), and how.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoamArea {
+    pub series: usize,
+    /// The series' view as it is drawn now: the wheel and a drag act here.
+    pub rect: Rect,
+    /// `roam: true`, `"move"` or `"pan"`.
+    pub pan: bool,
+    /// `roam: true`, `"scale"` or `"zoom"`.
+    pub zoom: bool,
+    /// `scaleLimit`: how far it zooms out and in.
+    pub limit: (f64, f64),
+}
+
+/// Where a drag along a parallel axis selects an interval of it
+/// (`areaSelect`), and how its places map to the axis' values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrushArea {
+    /// The series whose view keeps the system's intervals: the first on it.
+    pub series: usize,
+    /// The axis' dimension, which the interval is kept by.
+    pub dim: usize,
+    /// The band about the axis a press starts a brush in.
+    pub rect: Rect,
+    /// The axis' low end and high end, as drawn.
+    pub low: Point,
+    pub high: Point,
+    pub scale: BrushScale,
+}
+
+/// What the person chose on a visualMap, over what its option says.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VisualView {
+    /// The range a continuous map's handles hold.
+    pub range: Option<[f64; 2]>,
+    /// The pieces of a piecewise map switched on, by their keys.
+    pub selected: Option<BTreeSet<usize>>,
+}
+
+/// A place on a visualMap that a press acts on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisualArea {
+    /// The visualMap's index in the option's list.
+    pub index: usize,
+    pub rect: Rect,
+    pub part: VisualPart,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum VisualPart {
+    /// A handle of a continuous bar, 0 at the low end: a drag moves it.
+    Handle(usize, VisualBar),
+    /// The part of the bar between the handles: a drag moves both.
+    Range(VisualBar),
+    /// A piece, by its key: a click switches it.
+    Piece(usize),
+}
+
+/// A continuous bar as drawn, and how a drag along it reads as values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VisualBar {
+    pub bar: Rect,
+    pub min: f64,
+    pub max: f64,
+    pub horizontal: bool,
+    /// Tell the range on every step of a drag, not only when it ends.
+    pub realtime: bool,
+}
+
+impl VisualBar {
+    /// The values a move of the pointer by `dx`, `dy` covers along the bar,
+    /// up or right towards `max`.
+    pub fn delta(&self, dx: f64, dy: f64) -> f64 {
+        let span = self.max - self.min;
+        if self.horizontal {
+            dx / self.bar.w.max(1e-9) * span
+        } else {
+            -dy / self.bar.h.max(1e-9) * span
+        }
+    }
+}
+
+/// What a visualMap shows selected, for a host or a test to read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisualShown {
+    pub index: usize,
+    /// A continuous map's range.
+    pub range: Option<[f64; 2]>,
+    /// A piecewise map's pieces, in their order from low to high: their
+    /// keys, texts and whether each is on.
+    pub pieces: Vec<(usize, String, bool)>,
+}
+
+/// How a place along a parallel axis reads as a value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BrushScale {
+    /// A value axis from `lo` to `hi`.
+    Linear(f64, f64),
+    /// A category axis of so many categories, read as their indices.
+    Ordinal(usize),
+}
+
+impl BrushScale {
+    /// The value at `t`, 0 at the low end to 1 at the high end.
+    pub fn value(&self, t: f64) -> f64 {
+        match *self {
+            BrushScale::Linear(lo, hi) => lo + (hi - lo) * t,
+            BrushScale::Ordinal(n) => t * n as f64 - 0.5,
+        }
+    }
+}
+
+impl BrushArea {
+    /// How far along the axis `p` is, kept to its ends.
+    pub fn t(&self, p: Point) -> f64 {
+        let (dx, dy) = (self.high.x - self.low.x, self.high.y - self.low.y);
+        let len2 = (dx * dx + dy * dy).max(1e-9);
+        (((p.x - self.low.x) * dx + (p.y - self.low.y) * dy) / len2).clamp(0.0, 1.0)
+    }
+}
+
+impl RoamArea {
+    /// The series' `roam`, `scaleLimit` and box, as an area; none when it
+    /// does not roam.
+    pub fn of(series: usize, opt: &Value, rect: Rect) -> Option<RoamArea> {
+        let (pan, zoom) = match opt.get("roam") {
+            Some(Value::Bool(true)) => (true, true),
+            Some(Value::String(s)) => match s.as_str() {
+                "move" | "pan" => (true, false),
+                "scale" | "zoom" => (false, true),
+                _ => (false, false),
+            },
+            _ => (false, false),
+        };
+        let limit = (
+            crate::option::num(opt, "scaleLimit.min").unwrap_or(0.0),
+            crate::option::num(opt, "scaleLimit.max").unwrap_or(f64::INFINITY),
+        );
+        (pan || zoom).then_some(RoamArea {
+            series,
+            rect,
+            pan,
+            zoom,
+            limit,
+        })
+    }
 }
 
 impl Ctx<'_> {
@@ -547,4 +697,12 @@ pub struct Layout {
     pub resolved_zoom: std::collections::BTreeMap<AxisKey, [f64; 2]>,
     /// The places a click changes a series' view, topmost last.
     pub actions: Vec<ActionArea>,
+    /// The series that pan and zoom, topmost last.
+    pub roams: Vec<RoamArea>,
+    /// The parallel axes a drag brushes.
+    pub brushes: Vec<BrushArea>,
+    /// The handles, bars and pieces of the visualMaps, topmost last.
+    pub visual: Vec<VisualArea>,
+    /// What each visualMap shows selected, in order.
+    pub visual_maps: Vec<VisualShown>,
 }

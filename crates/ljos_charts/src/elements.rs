@@ -646,6 +646,16 @@ macro_rules! visual_map {
                 right: Option<String> => "right",
                 bottom: Option<String> => "bottom",
                 visible: Option<bool> => "show",
+                /// The texts at the high end and the low end.
+                text: Vec<String> => "text",
+                /// Decimals the labels are written with (0).
+                precision: Option<i32> => "precision",
+                /// `{value}` (and `{value2}` for a piece's high end) in a label.
+                formatter: Option<String> => "formatter",
+                /// The colour of what is out of range or switched off.
+                inactive_color: Option<String> => "inactiveColor",
+                item_width: Option<f64> => "itemWidth",
+                item_height: Option<f64> => "itemHeight",
                 $( $(#[$fdoc])* $field : $ty => $path ),*
             }
         }
@@ -654,7 +664,14 @@ macro_rules! visual_map {
 
 visual_map! {
     /// A continuous colour map (`visualMap` with `type: "continuous"`).
-    ColorScale as "ColorScale" = "continuous" {}
+    ColorScale as "ColorScale" = "continuous" {
+        /// The values shown, `[low, high]`, which the handles move; the
+        /// whole of `min` to `max` by default.
+        range: Vec<f64> => "range",
+        /// Whether the range is told while a handle moves (true), or once
+        /// it is let go.
+        realtime: Option<bool> => "realtime",
+    }
 }
 
 visual_map! {
@@ -663,6 +680,13 @@ visual_map! {
         split_number: Option<i32> => "splitNumber",
         /// `[{ min, max, label, color }]`, in place of `splitNumber` equal steps.
         pieces: Data => "pieces",
+        /// A piece below `min` and one above `max`.
+        min_open: Option<bool> => "minOpen",
+        max_open: Option<bool> => "maxOpen",
+        /// `multiple` (pieces switch on and off), `single` (one on at a
+        /// time) or `none` (clicks do nothing).
+        selected_mode: Option<String> => "selectedMode",
+        item_gap: Option<f64> => "itemGap",
     }
 }
 
@@ -702,6 +726,8 @@ element! {
         min: Option<f64> => "min",
         max: Option<f64> => "max",
         inverse: Option<bool> => "inverse",
+        /// How wide the band about the axis a drag brushes is (20).
+        brush_width: Option<f64> => "areaSelectStyle.width",
     }
 }
 
@@ -904,6 +930,11 @@ series! {
         symbol_size: Option<f64> => "symbolSize",
         /// The view pans and zooms by drag and wheel.
         roam: Option<bool> => "roam",
+        /// How far the view zooms out and in (`scaleLimit`).
+        scale_min: Option<f64> => "scaleLimit.min",
+        scale_max: Option<f64> => "scaleLimit.max",
+        /// How much of the view's zoom the nodes take: 0 keeps their size.
+        node_scale_ratio: Option<f64> => "nodeScaleRatio",
         draggable: Option<bool> => "draggable",
         /// The symbols at a link's two ends: `none`, `arrow`, `circle`, …
         edge_symbols: Vec<String> => "edgeSymbol",
@@ -911,6 +942,8 @@ series! {
         edge_label_visible: Option<bool> => "edgeLabel.show",
         edge_label_size: Option<f64> => "edgeLabel.fontSize",
         edge_label_formatter: Option<String> => "edgeLabel.formatter",
+        /// `middle`, `start`, `end`, `insideStart`, `insideEndTop`, …
+        edge_label_position: Option<String> => "edgeLabel.position",
         line_width: Option<f64> => "lineStyle.width",
         line_opacity: Option<f64> => "lineStyle.opacity",
         line_color: Option<String> => "lineStyle.color",
@@ -1002,6 +1035,10 @@ series! {
         line_width: Option<f64> => "lineStyle.width",
         line_opacity: Option<f64> => "lineStyle.opacity",
         smooth: Option<bool> => "smooth",
+        /// A line's opacity while it is inside every brushed interval (1).
+        active_opacity: Option<f64> => "activeOpacity",
+        /// A line's opacity while it is outside one (0.05).
+        inactive_opacity: Option<f64> => "inactiveOpacity",
     }
 }
 

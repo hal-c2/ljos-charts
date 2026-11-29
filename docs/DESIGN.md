@@ -96,11 +96,11 @@ declared in, which is the legend's order and the palette's.
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `containLabel` |
 | `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter`, `plotArea`; `categories` on `CategoryAxis`; `logBase` on `LogAxis` |
 | `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first x axis by default), `start`, `end`, `startValue`, `endValue`, `filterMode` |
-| `ColorScale` | a continuous visualMap: `min`, `max`, `colors`, `dimension`, `series`, `calculable`, `orient`, `left`, `top`, `right`, `bottom` |
-| `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max`, `colors`, the rest as `ColorScale` |
+| `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension`, `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `text`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight` |
+| `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `itemGap`, the rest as `ColorScale` but `range` and `realtime` |
 | `Dataset` | a table several series read by column: `model` or `rows`, `dimensions`; a series names it with `dataset` and its columns with `xRole`/`valueRole` |
 | `RadarAxes` | the radar coordinate system: `indicators` (`[{ name, max }]`), `shape`, `center`, `radius` |
-| `ParallelAxis` | one axis of a parallel chart: `name`, `kind` (`value`, `category`), `categories`, `min`, `max` |
+| `ParallelAxis` | one axis of a parallel chart: `name`, `kind` (`value`, `category`), `categories`, `min`, `max`, `inverse`, `brushWidth` |
 
 Every series has `name`, `color`, `opacity`, the label properties
 (`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,
@@ -121,12 +121,12 @@ element; the first of each dimension by default).
 | `RadarSeries` | `symbol`, `symbolSize`, `lineWidth`, `area`, `areaOpacity` |
 | `GaugeSeries` | `min`, `max`, `startAngle`, `endAngle`, `splitNumber`, `radius`, `progress`, `progressWidth`, `pointer`, `detailFormatter`, `detailAnimates` |
 | `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient`, `funnelAlign`, `left`, `top`, `width`, `height` |
-| `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbolSize`, `roam`, `draggable`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `lineWidth`, `lineOpacity`, `curveness`, `repulsion`, `edgeLength`, `gravity` |
+| `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbolSize`, `roam`, `draggable`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `edgeLabelPosition`, `scaleMin`, `scaleMax`, `nodeScaleRatio`, `lineWidth`, `lineOpacity`, `curveness`, `repulsion`, `edgeLength`, `gravity` |
 | `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom` |
 | `TreemapSeries` | `root`, `leafDepth`, `roam`, `nodeClick` (`zoomToNode`, `link`, `false`), `breadcrumb`, `gapWidth`, `borderColor` |
 | `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick` |
 | `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `curveness` |
-| `ParallelSeries` | `rows` or `model`, `lineWidth`, `lineOpacity`, `smooth` |
+| `ParallelSeries` | `rows` or `model`, `lineWidth`, `lineOpacity`, `smooth`, `activeOpacity`, `inactiveOpacity` |
 
 ### 2.2 Data
 
@@ -184,7 +184,12 @@ value)`, `hovered(seriesIndex, dataIndex)`, `legendToggled(name, shown)`,
 `zoomed(index, start, end)`, `navigated(seriesIndex, action, path)` (a
 treemap drilled into or zoomed to a node, or a tree node folded: ECharts'
 `treemapRootToNode`, `treemapZoomToNode` and `treeExpandAndCollapse`, with
-`path` the node's index among its parent's children at each level), and
+`path` the node's index among its parent's children at each level; or a
+graph roamed: ECharts' `graphRoam`, with action `roam` and `path` the
+view's `[x, y, scale]`; or a parallel axis brushed: ECharts'
+`axisareaselected`, with action `brush` and `path` the axis' column and the
+interval's low and high, or the column alone when the interval was taken
+away), and
 `animate()`. Methods: `hover(x, y)`,
 `leave()`, `zoomTo(index, start, end)`, `toggleLegend(name)`,
 `zoomWindow(index)` (`list<real>`), `pointOf(part)` (`list<real>`),
@@ -238,7 +243,8 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `series[i].xAxisIndex`, `.yAxisIndex`, `xAxis.gridIndex` | `xAxis`, `yAxis` (the element), `plotArea` (the element) |
 | `dataZoom.type`, `.start`, `.end`, `.startValue`, `.endValue`, `.filterMode`, `.xAxisIndex` | `DataZoom` `kind`, `start`, `end`, `startValue`, `endValue`, `filterMode`, `axis` |
 | `visualMap` `type: "continuous"` / `"piecewise"` | `ColorScale` / `ColorSteps` |
-| `visualMap.min`, `.max`, `.inRange.color`, `.calculable`, `.orient`, `.left`, `.bottom`, `.pieces`, `.seriesIndex`, `.dimension` | `min`, `max`, `colors`, `calculable`, `orient`, `left`, `bottom`, `pieces`, `series`, `dimension` |
+| `visualMap.min`, `.max`, `.range`, `.inRange.color`, `.calculable`, `.realtime`, `.orient`, `.left`, `.bottom`, `.pieces`, `.minOpen`, `.maxOpen`, `.selectedMode`, `.seriesIndex`, `.dimension` | `min`, `max`, `range`, `colors`, `calculable`, `realtime`, `orient`, `left`, `bottom`, `pieces`, `minOpen`, `maxOpen`, `selectedMode`, `series`, `dimension` |
+| `datarangeselected` event | `rangeSelected(index, selected)` signal |
 | `dataset.source`, `.dimensions` | `Dataset` `rows` (or `model`), `dimensions` |
 | `series[i].encode.x`, `.encode.y`, `.datasetIndex` | `xRole`, `valueRole`, `dataset` |
 | `radar.indicator`, `.shape`, `.center`, `.radius` | `RadarAxes` `indicators`, `shape`, `center`, `radius` |
@@ -277,7 +283,7 @@ The elements become ECharts' option inside Rust, and the core reads it:
 | `legend` plain, `selected`, `selectedMode` | `src/component/legend` | working; scroll legend not yet |
 | `tooltip` item and axis, `formatter` templates | `src/component/tooltip` | working; function formatters need JS |
 | `dataZoom` inside and slider | `src/component/dataZoom` | working |
-| `visualMap` | `src/component/visualMap` | not yet |
+| `visualMap` continuous and piecewise | `src/component/visualMap` | working; pieces by category, `inverse` and the hover indicator not yet |
 | `dataset` with `source`, `dimensions`, `encode`, `seriesLayoutBy` | `src/data/helper/sourceHelper.ts` | working |
 | `title` | `src/component/title` | working |
 | themes `light`, `dark`, and a theme object | `src/theme/*` | working |
@@ -459,12 +465,6 @@ The table gives each type's coordinate system and its source:
 | sankey | box | `src/chart/sankey` |
 | parallel | parallel | `src/coord/parallel`, `src/chart/parallel` |
 
-Not ported yet:
-
-- graph: edge symbols, edge labels and roam;
-- parallel: brushing;
-- visualMap: the drag handles. Only continuous maps are ported, and only heatmap reads them.
-
 A treemap drills and zooms as ECharts' does (`TreemapView.ts`,
 `treemapLayout.ts`, `Breadcrumb.ts`): a click on a node that `leafDepth`
 cuts off shows its children, a click on any other moves it to the middle,
@@ -482,6 +482,49 @@ that appear grow out of where their parent was. Nodes that fold away go at
 once, not into their parent. `layout: "radial"` puts the root in the middle
 and each level on a ring further out. Each label sits along its ray, but it
 is drawn upright, as every rotated label is (see "Missing").
+
+A graph's edges end in symbols and carry labels as ECharts' do
+(`edgeVisual.ts`, `adjustEdge.ts`, `helper/Line.ts`): an end with a symbol
+(`arrow`, `triangle`, `diamond`, `rect`, `circle`, or an `empty` one) is cut
+back to the node's rim, along the curve when it bends, and the symbol points
+out of the line. A label sits at the `middle`, `start`, `end` or `inside*`
+of its edge, from its formatter (`{b}` the name, `{c}` the value), else the
+value, else the name. `roam` (`graphHelper.ts`, `roamHelper.ts`) pans by
+drag and zooms by wheel about the pointer, 1.2 per notch, kept within
+`scaleMin`/`scaleMax`; nodes grow by `nodeScaleRatio` of the zoom and labels
+keep their size. A press that does not move is still a click. In the
+declarative API `roam` is a bool; the option's `"move"` and `"scale"`
+strings pan or zoom alone. The option's `zoom` and `center` are not ported.
+
+A parallel axis brushes as ECharts' does (`ParallelAxisView.ts`,
+`ParallelAxisModel.ts`, `Parallel.ts`, `parallelVisual.ts`): a drag in the
+band `brushWidth` wide about an axis, reaching up to 30 px past its ends,
+selects the values it passes, and a click there takes them away. Each axis
+keeps one interval, in its values, or in its categories' indices for a
+category axis. While any axis is brushed, a row inside every interval is
+drawn at `activeOpacity` and the rest at `inactiveOpacity`. The interval
+moves with the drag and is told at every step, as `realtime: true` does. A
+drag on a brushed interval draws a new one rather than moving it, and the
+intervals are the first series' on the system, as the axes are.
+
+A visualMap chooses its values as ECharts' does (`ContinuousView.ts`,
+`PiecewiseModel.ts`, `PiecewiseView.ts`, `sliderMove.ts`). A continuous map
+with `calculable` has a handle at each end of its `range`, labelled with its
+value to `precision` decimals: a handle dragged along the bar moves its end
+and pushes the other rather than cross it, and a drag on the bar between
+them moves both. A piecewise map lists its pieces from high at the top (low
+at the left when horizontal), each a rounded symbol beside its text, from
+`pieces` or from `splitNumber` equal steps, whose precision grows until the
+step is written exactly. A click switches a piece, or in `single` mode makes
+it the only one on. Values outside the range, or in a piece switched off,
+are not drawn, and that part of the bar, or that piece's symbol, takes
+`inactiveColor`. Either tells `rangeSelected`: the range `[low, high]`,
+while it moves unless `realtime` is false, or the keys of the pieces on.
+What the person chose is the chart's: a visualMap given again (or its
+element changed) starts from its own `range` and pieces. The map's box is
+sized for the labels at its whole extent, so it does not shift as a handle
+moves. Only heatmap reads a visualMap. Pieces by category, `inverse` and the
+hover indicator are not ported.
 
 The radar's colours come from the theme's neutral steps rather than ECharts' fixed greys. Its
 scale is always `splitNumber` equal parts.

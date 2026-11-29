@@ -20,3 +20,25 @@ Feature: Parallel coordinates draw each row across its axes
       """
       Price: 12.99, Net Weight: 100, Amount: 82, Score: Good
       """
+
+  Rule: A drag along an axis brushes an interval of it, and the rows outside it fade
+    # https://echarts.apache.org/en/option.html#parallelAxis.areaSelectStyle
+    # https://echarts.apache.org/en/option.html#series-parallel.inactiveOpacity
+    # The price axis stands at x 80, from 0 at y 340 up to 20 at y 60.
+
+    Scenario: A drag along an axis selects the values it passes
+      When the point 80, 200 is dragged by 0, -160 pixels
+      Then the chart describes "views.0.brush.0.interval" as [10, 20]
+      And the last "navigated" event has "action" "brush"
+      And the last "navigated" event has "path" "0/10/20"
+
+    Scenario: A drag along a category axis selects the categories' indices
+      When the point 560, 340 is dragged by 0, -140 pixels
+      Then the chart describes "views.0.brush.0.dim" as 3
+      And the chart describes "views.0.brush.0.interval" as [-0.5, 1.5]
+
+    Scenario: A click on a brushed axis takes its interval away
+      Given the point 80, 200 is dragged by 0, -160 pixels
+      When the point 80, 300 is clicked
+      Then the chart describes "views.0.brush" as []
+      And the last event has "path" "0"

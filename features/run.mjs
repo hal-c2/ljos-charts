@@ -34,6 +34,9 @@ function parse(file) {
   let featureTags = [];
   let ruleTags = [];
   let background = [];
+  // The Feature's own Background, which every Rule's scenarios run first,
+  // before the Rule's.
+  let featureBackground = null;
   let inBackground = false;
   let current = null;
   let examplesFor = null;
@@ -74,7 +77,8 @@ function parse(file) {
         featureTags = tags;
       } else if (k === "Rule") {
         ruleTags = tags;
-        background = [];
+        featureBackground ??= background;
+        background = featureBackground.slice();
       } else if (k === "Background") {
         inBackground = true;
         background = background.slice();
@@ -275,9 +279,30 @@ const steps = [
   }],
   [/^the slider's (start|end) handle is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await slider(d, m[1]), Number(m[2]))],
   [/^the slider's window is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await slider(d, "filler"), Number(m[1]))],
+  [/^the colour map's (low handle|high handle|range) is dragged by (-?\d+), (-?\d+) pixels$/, async (m, st, d) =>
+    drag(d, await pointOf(d, `visualMap:0:${m[1].split(" ")[0]}`), Number(m[2]), Number(m[3]))],
+  [/^the colour map's piece (\d+) is clicked$/, async (m, st, d) => {
+    const p = await pointOf(d, `visualMap:0:piece:${m[1]}`);
+    await d.step({ move: p });
+    await d.step({ press: p });
+    await d.step({ release: p });
+  }],
   [/^the grid is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await pointOf(d, "grid:0"), Number(m[1]))],
   [/^the wheel turns (\d+) notch(?:es)? (away from|towards) the person over the grid$/, async (m, st, d) => {
     const p = await pointOf(d, "grid:0");
+    await d.step({ move: p });
+    await d.step({ wheel: [...p, (m[2] === "towards" ? -1 : 1) * Number(m[1])] });
+  }],
+  [/^the point (-?[\d.]+), (-?[\d.]+) is clicked$/, async (m, st, d) => {
+    const p = [Number(m[1]), Number(m[2])];
+    await d.step({ move: p });
+    await d.step({ press: p });
+    await d.step({ release: p });
+  }],
+  [/^the point (-?[\d.]+), (-?[\d.]+) is dragged by (-?\d+), (-?\d+) pixels$/, async (m, st, d) =>
+    drag(d, [Number(m[1]), Number(m[2])], Number(m[3]), Number(m[4]))],
+  [/^the wheel turns (\d+) notch(?:es)? (away from|towards) the person at (-?[\d.]+), (-?[\d.]+)$/, async (m, st, d) => {
+    const p = [Number(m[3]), Number(m[4])];
     await d.step({ move: p });
     await d.step({ wheel: [...p, (m[2] === "towards" ? -1 : 1) * Number(m[1])] });
   }],
@@ -298,6 +323,11 @@ const steps = [
   [/^the last event has "(\w+)" (.+)$/, async (m, st, d) => {
     const v = await lastEvent(d);
     expect(v && close(v[m[1]], json(m[2])), `the last event is ${JSON.stringify(v)}`);
+  }],
+  // The last event of one kind, when others (a hover, say) may follow it.
+  [/^the last "(\w+)" event has "(\w+)" (.+)$/, async (m, st, d) => {
+    const v = (await events(d)).filter((e) => e.type === m[1]).at(-1);
+    expect(v && close(v[m[2]], json(m[3])), `the last ${m[1]} event is ${JSON.stringify(v) ?? "none"}`);
   }],
   [/^the events told are:$/, async (m, st, d) => {
     // The table's heading names the roles it compares; "name" falls back to

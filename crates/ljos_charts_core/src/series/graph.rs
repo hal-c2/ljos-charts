@@ -9,13 +9,18 @@
 //! the circle by symbol size, edges pulled towards the centre),
 //! `forceLayout.ts` and `forceHelper.ts` (the step, run here until the
 //! friction has cooled, so the drawn layout is the settled one), and
-//! `categoryVisual.ts` (a node's colour from its category).
-//! Edge symbols and roaming are not ported yet.
+//! `categoryVisual.ts` (a node's colour from its category),
+//! `edgeVisual.ts` and `adjustEdge.ts` (an edge's end symbols, the edge
+//! cut back to its nodes' rims where one is drawn), `helper/Line.ts` (the
+//! symbols turned along the edge, the edge label's positions),
+//! `graphHelper.ts` (`nodeScaleRatio`: nodes grow more slowly than the
+//! view) and `roamHelper.ts` (the view panned and zoomed by `roam`).
 
 use super::{boxed, item_color, number, value_of};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
-use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
+use crate::layout::{Fields, template};
+use crate::model::{Ctx, Hit, HitShape, Layout, RoamArea, SeriesRef};
 use crate::option::{at, color, flag, list, num, text};
 use crate::scene::{Align, Baseline, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::{Value, json};
@@ -113,8 +118,16 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         b
     };
     let layout = text(opt, "layout").unwrap_or("none");
+    // An item's [w, h] size counts as their mean, as `getSymbolSize` has it.
     let symbol_size = |it: &Value| match it.get("symbolSize").or(opt.get("symbolSize")) {
-        Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(10.0),
+        Some(Value::Array(a)) => {
+            let n: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+            if n.is_empty() {
+                10.0
+            } else {
+                n.iter().sum::<f64>() / n.len() as f64
+            }
+        }
         Some(v) => v.as_f64().unwrap_or(10.0),
         None => 10.0,
     };
@@ -279,6 +292,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
     }
     let grow = ctx.grow();
+    // The person's pan and zoom, `[x, y, scale]`: a drawn point is
+    // `scale * p + (x, y)`. It moves at once, not by a tween.
+    let roam = ctx
+        .views
+        .get(&s.index)
+        .and_then(|v| v.roam)
+        .unwrap_or([0.0, 0.0, 1.0]);
+    let view = |p: Point| Point::new(roam[0] + p.x * roam[2], roam[1] + p.y * roam[2]);
     let pos: Vec<Point> = pos
         .iter()
         .enumerate()
@@ -287,9 +308,26 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 ctx.tween_value(s.index, k, 0, p.x),
                 ctx.tween_value(s.index, k, 1, p.y),
             );
-            Point::new(c.x + (p.x - c.x) * grow, c.y + (p.y - c.y) * grow)
+            view(Point::new(
+                c.x + (p.x - c.x) * grow,
+                c.y + (p.y - c.y) * grow,
+            ))
         })
         .collect();
+    let circular_center = circular_center.map(view);
+    let node_scale = (roam[2] - 1.0) * num(opt, "nodeScaleRatio").unwrap_or(0.6) + 1.0;
+    let (lt, rb) = (
+        view(Point::new(b.x, b.y)),
+        view(Point::new(b.right(), b.bottom())),
+    );
+    let roam_rect = if text(opt, "roamTrigger") == Some("global") {
+        area
+    } else {
+        Rect::new(lt.x, lt.y, rb.x - lt.x, rb.y - lt.y)
+    };
+    if let Some(a) = RoamArea::of(s.index, opt, roam_rect) {
+        out.roams.push(a);
+    }
     let colors: Vec<Color> = items
         .iter()
         .enumerate()
@@ -335,43 +373,127 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let curve = style("lineStyle.curveness")
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
-        let (p1, p2) = (pos[a], pos[bb]);
+        let (from_symbol, to_symbol) = ends(at(l, "symbol").or(opt.get("edgeSymbol")), "none");
+        let (from_size, to_size) =
+            ends_size(at(l, "symbolSize").or(opt.get("edgeSymbolSize")), 10.0);
+        let (mut p1, mut p2) = (pos[a], pos[bb]);
+        let mut cp = (curve != 0.0).then(|| match circular_center {
+            Some(cc) => {
+                let c3 = curve * 3.0;
+                let (mx, my) = ((p1.x + p2.x) / 2.0, (p1.y + p2.y) / 2.0);
+                Point::new(cc.x * c3 + mx * (1.0 - c3), cc.y * c3 + my * (1.0 - c3))
+            }
+            None => Point::new(
+                (p1.x + p2.x) / 2.0 - (p1.y - p2.y) * curve,
+                (p1.y + p2.y) / 2.0 - (p2.x - p1.x) * curve,
+            ),
+        });
+        // An end with a symbol stops at its node's rim, so the symbol
+        // shows (`adjustEdge.ts`).
+        let rim = |k: usize| symbol_size(items[k]) * node_scale / 2.0;
+        let (o1, o2) = (p1, p2);
+        match cp.as_mut() {
+            Some(q) => {
+                if from_symbol != "none" {
+                    let t = intersect_curve_circle([p1, *q, p2], o1, rim(a));
+                    let (m, r) = (quad_at(p1, *q, p2, t), q.lerp(p2, t));
+                    p1 = m;
+                    *q = r;
+                }
+                if to_symbol != "none" {
+                    let t = intersect_curve_circle([p1, *q, p2], o2, rim(bb));
+                    let (l1, m) = (p1.lerp(*q, t), quad_at(p1, *q, p2, t));
+                    *q = l1;
+                    p2 = m;
+                }
+            }
+            None => {
+                let (dx, dy) = (o2.x - o1.x, o2.y - o1.y);
+                let len = dx.hypot(dy);
+                if len > 0.0 {
+                    let (ux, uy) = (dx / len, dy / len);
+                    if from_symbol != "none" {
+                        let r = rim(a);
+                        p1 = Point::new(o1.x + ux * r, o1.y + uy * r);
+                    }
+                    if to_symbol != "none" {
+                        let r = rim(bb);
+                        p2 = Point::new(o2.x - ux * r, o2.y - uy * r);
+                    }
+                }
+            }
+        }
         let mut path = Path::new();
         path.move_to(p1);
-        if curve != 0.0 {
-            let cp = match circular_center {
-                Some(cc) => {
-                    let c3 = curve * 3.0;
-                    let (mx, my) = ((p1.x + p2.x) / 2.0, (p1.y + p2.y) / 2.0);
-                    Point::new(cc.x * c3 + mx * (1.0 - c3), cc.y * c3 + my * (1.0 - c3))
-                }
-                None => Point::new(
-                    (p1.x + p2.x) / 2.0 - (p1.y - p2.y) * curve,
-                    (p1.y + p2.y) / 2.0 - (p2.x - p1.x) * curve,
-                ),
-            };
+        match cp {
             // A quadratic as a cubic.
-            path.cubic_to(
-                Point::new(
-                    p1.x + 2.0 / 3.0 * (cp.x - p1.x),
-                    p1.y + 2.0 / 3.0 * (cp.y - p1.y),
-                ),
-                Point::new(
-                    p2.x + 2.0 / 3.0 * (cp.x - p2.x),
-                    p2.y + 2.0 / 3.0 * (cp.y - p2.y),
-                ),
-                p2,
-            );
-        } else {
-            path.line_to(p2);
+            Some(q) => path.cubic_to(p1.lerp(q, 2.0 / 3.0), p2.lerp(q, 2.0 / 3.0), p2),
+            None => path.line_to(p2),
         }
+        let shown = col.faded(if lit { 1.0 } else { opacity });
         scene.stroke_path(
             path,
             Stroke {
-                color: col.faded(if lit { 1.0 } else { opacity }),
+                color: shown,
                 width: if lit { width + 1.0 } else { width },
             },
         );
+        // The symbols point away from the edge at both ends.
+        let (t0, t1) = match cp {
+            Some(q) => ((q.x - p1.x, q.y - p1.y), (p2.x - q.x, p2.y - q.y)),
+            None => ((p2.x - p1.x, p2.y - p1.y), (p2.x - p1.x, p2.y - p1.y)),
+        };
+        edge_symbol(
+            scene,
+            from_symbol,
+            p1,
+            (-t0.0, -t0.1),
+            from_size,
+            shown,
+            ctx.theme.surface,
+        );
+        edge_symbol(scene, to_symbol, p2, t1, to_size, shown, ctx.theme.surface);
+        let label =
+            |p: &str| at(l, &format!("label.{p}")).or_else(|| at(opt, &format!("edgeLabel.{p}")));
+        if label("show").and_then(Value::as_bool).unwrap_or(false) {
+            let value = l.get("value").and_then(Value::as_f64);
+            let name = text(l, "name").unwrap_or_default();
+            let shown_value = value.map(number).unwrap_or_default();
+            let words = match label("formatter").and_then(Value::as_str) {
+                Some(tpl) => template(
+                    tpl,
+                    &Fields {
+                        series: s.display_name(),
+                        name,
+                        value: &shown_value,
+                        percent: "",
+                    },
+                ),
+                None => value.map_or(name.to_owned(), |v| crate::layout::value_label(v, 0)),
+            };
+            if !words.is_empty() {
+                let distance = label("distance").and_then(Value::as_f64).unwrap_or(5.0);
+                let position = label("position")
+                    .and_then(Value::as_str)
+                    .unwrap_or("middle");
+                let (at_p, align, baseline, rotate) =
+                    edge_label_place(p1, cp, p2, position, distance);
+                let size = ctx.font(at(opt, "edgeLabel"), ctx.theme.font_size);
+                scene.text(Text {
+                    at: at_p,
+                    text: words,
+                    size,
+                    color: color(l, "label.color")
+                        .or_else(|| color(opt, "edgeLabel.color"))
+                        .unwrap_or(ctx.theme.text_primary)
+                        .faded(opacity),
+                    align,
+                    baseline,
+                    bold: false,
+                    rotate,
+                });
+            }
+        }
     }
     let symbol = text(opt, "symbol").unwrap_or("circle");
     let label_show = flag(opt, "label.show").unwrap_or(false);
@@ -381,7 +503,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             continue;
         }
         let p = pos[k];
-        let sz = symbol_size(it) * if hover == Some(k) { 1.2 } else { 1.0 };
+        let sz = symbol_size(it) * node_scale * if hover == Some(k) { 1.2 } else { 1.0 };
         let sym = text(it, "symbol").unwrap_or(symbol);
         draw_symbol(scene, sym, p, sz, colors[k], ctx.theme.surface);
         let name = text(it, "name").unwrap_or_default().to_owned();
@@ -424,5 +546,242 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             color: colors[k],
             raw: it.get("value").cloned().unwrap_or(Value::Null).into(),
         });
+    }
+}
+
+/// A link's `symbol` or the series' `edgeSymbol`: one for both ends, or
+/// `[from, to]`.
+fn ends<'a>(v: Option<&'a Value>, default: &'a str) -> (&'a str, &'a str) {
+    match v {
+        Some(Value::String(s)) => (s.as_str(), s.as_str()),
+        Some(Value::Array(a)) => (
+            a.first().and_then(Value::as_str).unwrap_or(default),
+            a.get(1).and_then(Value::as_str).unwrap_or(default),
+        ),
+        _ => (default, default),
+    }
+}
+
+fn ends_size(v: Option<&Value>, default: f64) -> (f64, f64) {
+    match v {
+        Some(Value::Number(n)) => {
+            let n = n.as_f64().unwrap_or(default);
+            (n, n)
+        }
+        Some(Value::Array(a)) => (
+            a.first().and_then(Value::as_f64).unwrap_or(default),
+            a.get(1).and_then(Value::as_f64).unwrap_or(default),
+        ),
+        _ => (default, default),
+    }
+}
+
+fn quad_at(p0: Point, p1: Point, p2: Point, t: f64) -> Point {
+    p0.lerp(p1, t).lerp(p1.lerp(p2, t), t)
+}
+
+/// Where a quadratic edge crosses a node's rim: the nearest tenth, then
+/// bisection (`adjustEdge.ts`, `intersectCurveCircle`).
+fn intersect_curve_circle(q: [Point; 3], c: Point, r: f64) -> f64 {
+    let d2 = |t: f64| {
+        let p = quad_at(q[0], q[1], q[2], t);
+        (p.x - c.x).powi(2) + (p.y - c.y).powi(2) - r * r
+    };
+    let mut t = 0.1;
+    let mut best = f64::INFINITY;
+    for k in 1..=9 {
+        let at = k as f64 / 10.0;
+        if d2(at).abs() < best {
+            best = d2(at).abs();
+            t = at;
+        }
+    }
+    let mut interval = 0.1;
+    for _ in 0..32 {
+        let diff = d2(t);
+        if diff.abs() < 1e-2 {
+            break;
+        }
+        let next = d2(t + interval);
+        interval /= 2.0;
+        t += if (diff < 0.0) == (next >= 0.0) {
+            interval
+        } else {
+            -interval
+        };
+    }
+    t
+}
+
+/// One end's symbol, centred on the end and pointing along `dir`
+/// (`symbol.ts`: the arrow, the triangle, …), in the edge's colour.
+fn edge_symbol(
+    scene: &mut Scene,
+    kind: &str,
+    at: Point,
+    dir: (f64, f64),
+    size: f64,
+    color: Color,
+    surface: Color,
+) {
+    let len = dir.0.hypot(dir.1);
+    if kind == "none" || size <= 0.0 || len == 0.0 {
+        return;
+    }
+    let (empty, shape) = match kind.strip_prefix("empty") {
+        Some(rest) => (true, rest.to_ascii_lowercase()),
+        None => (false, kind.to_owned()),
+    };
+    // Local x runs across the edge and local y back along it, so the
+    // symbol's top (negative y) points along `dir`.
+    let (ux, uy) = (dir.0 / len, dir.1 / len);
+    let place = |x: f64, y: f64| Point::new(at.x - uy * x - ux * y, at.y + ux * x - uy * y);
+    let h = size / 2.0;
+    let path = match shape.as_str() {
+        "arrow" => {
+            let dx = size / 3.0 * 2.0;
+            Path::polyline(&[
+                place(0.0, -h),
+                place(dx, h),
+                place(0.0, h / 2.0),
+                place(-dx, h),
+                place(0.0, -h),
+            ])
+        }
+        "triangle" => Path::polyline(&[place(0.0, -h), place(h, h), place(-h, h), place(0.0, -h)]),
+        "diamond" => Path::polyline(&[
+            place(0.0, -h),
+            place(h, 0.0),
+            place(0.0, h),
+            place(-h, 0.0),
+            place(0.0, -h),
+        ]),
+        "rect" | "roundrect" | "roundRect" | "square" => Path::polyline(&[
+            place(-h, -h),
+            place(h, -h),
+            place(h, h),
+            place(-h, h),
+            place(-h, -h),
+        ]),
+        _ => Path::circle(at, h),
+    };
+    if empty {
+        scene.marks.push(crate::scene::Mark::Path {
+            path,
+            fill: Some(crate::scene::Fill::Solid(surface)),
+            stroke: Some(Stroke { color, width: 1.5 }),
+        });
+    } else {
+        scene.fill_path(path, crate::scene::Fill::Solid(color));
+    }
+}
+
+/// Where an edge's label goes, its alignment and its turn (clockwise
+/// radians), as `helper/Line.ts` lays it out for each `position`.
+fn edge_label_place(
+    p1: Point,
+    cp: Option<Point>,
+    p2: Point,
+    position: &str,
+    distance: f64,
+) -> (Point, Align, Baseline, f64) {
+    let point_at = |t: f64| cp.map_or(p1.lerp(p2, t), |q| quad_at(p1, q, p2, t));
+    let tangent_at = |t: f64| match cp {
+        Some(q) => {
+            let (a, b) = (p1.lerp(q, t), q.lerp(p2, t));
+            (b.x - a.x, b.y - a.y)
+        }
+        None => (p2.x - p1.x, p2.y - p1.y),
+    };
+    let unit = |v: (f64, f64)| {
+        let l = v.0.hypot(v.1);
+        if l == 0.0 {
+            (0.0, 0.0)
+        } else {
+            (v.0 / l, v.1 / l)
+        }
+    };
+    let d = unit((p2.x - p1.x, p2.y - p1.y));
+    let side = |v: f64, pos: Align, neg: Align| {
+        if v > 0.8 {
+            pos
+        } else if v < -0.8 {
+            neg
+        } else {
+            Align::Center
+        }
+    };
+    let vside = |v: f64, pos: Baseline, neg: Baseline| {
+        if v > 0.8 {
+            pos
+        } else if v < -0.8 {
+            neg
+        } else {
+            Baseline::Middle
+        }
+    };
+    match position {
+        "end" => (
+            Point::new(p2.x + d.0 * distance, p2.y + d.1 * distance),
+            side(d.0, Align::Left, Align::Right),
+            vside(d.1, Baseline::Top, Baseline::Bottom),
+            0.0,
+        ),
+        "start" => (
+            Point::new(p1.x - d.0 * distance, p1.y - d.1 * distance),
+            side(d.0, Align::Right, Align::Left),
+            vside(d.1, Baseline::Bottom, Baseline::Top),
+            0.0,
+        ),
+        _ => {
+            let (t, at) = match position {
+                "insideStart" | "insideStartTop" | "insideStartBottom" => (0.0, p1),
+                "insideEnd" | "insideEndTop" | "insideEndBottom" => (1.0, p2),
+                _ => (0.5, point_at(0.5)),
+            };
+            let tan = unit(tangent_at(t));
+            let mut rotate = tan.1.atan2(tan.0);
+            if p2.x < p1.x {
+                rotate -= std::f64::consts::PI;
+            }
+            let (dy, baseline) = match position {
+                "insideStartTop" | "insideMiddleTop" | "insideEndTop" | "middle" => {
+                    (-distance, Baseline::Bottom)
+                }
+                "insideStartBottom" | "insideMiddleBottom" | "insideEndBottom" => {
+                    (distance, Baseline::Top)
+                }
+                _ => (0.0, Baseline::Middle),
+            };
+            let dir = if tan.0 < 0.0 { -1.0 } else { 1.0 };
+            // `distance` in from an end and `dy` off the edge, in the
+            // label's own frame, turned about the end or the middle.
+            let (along, align) = match t {
+                0.0 => (
+                    distance * dir,
+                    if tan.0 < 0.0 {
+                        Align::Right
+                    } else {
+                        Align::Left
+                    },
+                ),
+                1.0 => (
+                    -distance * dir,
+                    if tan.0 >= 0.0 {
+                        Align::Right
+                    } else {
+                        Align::Left
+                    },
+                ),
+                _ => (0.0, Align::Center),
+            };
+            let (sin, cos) = rotate.sin_cos();
+            (
+                Point::new(at.x + along * cos - dy * sin, at.y + along * sin + dy * cos),
+                align,
+                baseline,
+                rotate,
+            )
+        }
     }
 }

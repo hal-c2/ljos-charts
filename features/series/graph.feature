@@ -34,3 +34,22 @@ Feature: A graph draws nodes and the links between them
       """
     And 2 seconds pass
     Then the chart shows 3 items
+
+  Rule: A graph that roams pans by drag and zooms by wheel
+    # https://echarts.apache.org/en/option.html#series-graph.roam
+
+    Scenario: The wheel zooms about the pointer
+      When the wheel turns 1 notch away from the person at 320, 200
+      Then the chart describes "views.0.roam" as [-64, -40, 1.2]
+      And the chart describes "items.2.shape.cx" as 320
+      And the last event has "action" "roam"
+
+    Scenario: A drag on the view moves it
+      When the point 160, 60 is dragged by 40, 30 pixels
+      Then the chart describes "views.0.roam" as [40, 30, 1]
+      And the chart describes "items.2.shape.cx" as 360
+      And the last event has "path" "40/30/1"
+
+    Scenario: A click on a node is still a click
+      When item 0 of series 0 is clicked
+      Then the last event is "clicked" of "Node 1"

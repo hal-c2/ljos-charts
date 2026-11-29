@@ -67,6 +67,7 @@ Rectangle {
         onLegendToggled: (name, shown) => root.tell("legendToggled", { name, shown })
         onZoomed: (index, start, end) => root.tell("zoomed", { index, start, end })
         onNavigated: (seriesIndex, action, path) => root.tell("navigated", { seriesIndex, action, path })
+        onRangeSelected: (index, selected) => root.tell("rangeSelected", { index, path: selected })
         onAnimate: morphing.restart()
 
         NumberAnimation on reveal {

@@ -1,5 +1,6 @@
-// ECharts example parallel-simple: three rows over five axes, one of
-// them of categories.
+// ECharts example parallel-simple: three rows over four axes, one of
+// them of categories. A drag along an axis brushes it: the rows outside
+// the interval fade, and a click on the axis clears it.
 import Ljos.Charts
 
 Demo {

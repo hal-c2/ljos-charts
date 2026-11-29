@@ -12,6 +12,30 @@ pub fn round(x: f64, precision: i32) -> f64 {
     format!("{x:.precision$}").parse().unwrap_or(x)
 }
 
+/// JavaScript's `x.toFixed(digits)`: a tie rounds away from zero, where
+/// Rust's formatting rounds it to even.
+pub fn to_fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return js_number(x);
+    }
+    let digits = digits.min(100);
+    // The value written far enough out to see whether it sits on a tie:
+    // a 5 then nothing but zeros, or more than that, rounds up.
+    let long = format!("{:.*}", digits + 40, x.abs());
+    let cut = long.len() - 40;
+    let rest = &long[cut..];
+    let up = rest.starts_with('5') && rest[1..].bytes().all(|b| b == b'0');
+    let s = if up {
+        let step = 10f64.powi(-(digits as i32));
+        let kept: f64 = long[..cut].trim_end_matches('.').parse().unwrap_or(0.0);
+        format!("{:.*}", digits, kept + step)
+    } else {
+        format!("{:.*}", digits, x.abs())
+    };
+    // `(-0.2).toFixed(0)` is "-0" in JavaScript too.
+    if x < 0.0 { format!("-{s}") } else { s }
+}
+
 /// The exponent of `val` written as `f × 10^e` with `1 <= f < 10`.
 pub fn quantity_exponent(val: f64) -> i32 {
     if val == 0.0 {
@@ -162,6 +186,17 @@ pub fn js_number(x: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn to_fixed_rounds_a_tie_away_from_zero_as_javascript_does() {
+        assert_eq!(super::to_fixed(2.5, 0), "3");
+        assert_eq!(super::to_fixed(-2.5, 0), "-3");
+        assert_eq!(super::to_fixed(1.005, 2), "1.00");
+        assert_eq!(super::to_fixed(0.125, 2), "0.13");
+        assert_eq!(super::to_fixed(40.0, 0), "40");
+        assert_eq!(super::to_fixed(-0.2, 0), "-0");
+        assert_eq!(super::to_fixed(12.34, 1), "12.3");
+    }
+
     use super::*;
 
     #[test]

@@ -6,7 +6,10 @@
 //! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
-use crate::model::{Action, Anim, AxisKey, Ctx, Hit, HitShape, Layout, SeriesView, Snapshot};
+use crate::model::{
+    Action, Anim, AxisKey, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView, Snapshot,
+    VisualArea, VisualPart, VisualShown, VisualView,
+};
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
@@ -43,6 +46,47 @@ enum Drag {
         index: usize,
         last: Point,
     },
+    /// Pressed on a series that roams: a click if released where it was
+    /// pressed, a pan once it moves.
+    Roam {
+        series: usize,
+        from: Point,
+        last: Point,
+        moving: bool,
+    },
+    /// Pressed in a parallel axis' band: a click if released where it was
+    /// pressed, which clears the axis' interval, else a new interval from
+    /// where it was pressed to the pointer.
+    Brush {
+        series: usize,
+        dim: usize,
+        from: Point,
+        moving: bool,
+    },
+    /// Pressed on a visualMap's handle or the range between them: each
+    /// move takes the range along.
+    Visual {
+        index: usize,
+        part: VisualPart,
+        last: Point,
+        moved: bool,
+    },
+}
+
+/// Tells that a continuous visualMap's range is now `range`.
+fn push_range(index: usize, range: [f64; 2], r: &mut Response) {
+    r.events.push(json!({
+        "type": "datarangeselected", "visualMapIndex": index,
+        "selected": range, "path": range,
+    }));
+}
+
+fn visual_cursor(part: &VisualPart) -> &'static str {
+    match part {
+        VisualPart::Handle(_, b) | VisualPart::Range(b) if b.horizontal => "ew-resize",
+        VisualPart::Handle(..) | VisualPart::Range(_) => "ns-resize",
+        VisualPart::Piece(_) => "pointer",
+    }
 }
 
 pub struct Chart {
@@ -56,6 +100,8 @@ pub struct Chart {
     drag: Drag,
     active_slider: Option<usize>,
     views: BTreeMap<usize, SeriesView>,
+    /// The ranges and pieces the person chose on each visualMap.
+    visual: BTreeMap<usize, VisualView>,
     /// What was shown before the last change, which a morph moves from.
     prev: Option<Snapshot>,
     shown: Snapshot,
@@ -81,6 +127,7 @@ impl Chart {
             drag: Drag::None,
             active_slider: None,
             views: BTreeMap::new(),
+            visual: BTreeMap::new(),
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
@@ -98,6 +145,7 @@ impl Chart {
             self.option = next.clone();
             self.hidden.clear();
             self.zoom.clear();
+            self.visual.clear();
         } else {
             merge(&mut self.option, next);
         }
@@ -112,6 +160,10 @@ impl Chart {
                 }
             }
             self.zoom.extend(crate::zoom::windows(&self.option));
+        }
+        if next.get("visualMap").is_some() {
+            // A range or pieces given again win over what the person chose.
+            self.visual.clear();
         }
         for lg in list(next, "legend") {
             if let Some(Value::Object(sel)) = lg.get("selected") {
@@ -150,6 +202,9 @@ impl Chart {
             list.push(Value::Object(serde_json::Map::new()));
         }
         list[index] = part;
+        if slot == "visualMap" {
+            self.visual.remove(&index);
+        }
         if slot == "dataZoom" {
             for z in zooms(&self.option)
                 .into_iter()
@@ -272,6 +327,7 @@ impl Chart {
             hover: self.hover,
             animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
             views: &self.views,
+            visual: &self.visual,
         };
         let mut scene = Scene::default();
         let mut layout = Layout::default();
@@ -286,7 +342,14 @@ impl Chart {
         crate::component::legend(&ctx, &mut scene, &mut layout, area);
         crate::zoom::sliders(&ctx, &mut scene, &mut layout, self.active_slider);
         if let Some(p) = self.pointer
-            && !matches!(self.drag, Drag::Slider { .. } | Drag::Inside { .. })
+            && !matches!(
+                self.drag,
+                Drag::Slider { .. }
+                    | Drag::Inside { .. }
+                    | Drag::Roam { moving: true, .. }
+                    | Drag::Brush { moving: true, .. }
+                    | Drag::Visual { .. }
+            )
         {
             let hit = hit_at(&layout, p);
             layout.tooltip = crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
@@ -384,6 +447,61 @@ impl Chart {
                 r.cursor = Some("grabbing");
                 return r;
             }
+            Drag::Roam {
+                series,
+                from,
+                last,
+                moving,
+            } if moving || (p.x - from.x).hypot(p.y - from.y) > 4.0 => {
+                if let Some(a) = self.roam_area(series) {
+                    self.roam(&a, p.x - last.x, p.y - last.y, 1.0, p, &mut r);
+                }
+                self.drag = Drag::Roam {
+                    series,
+                    from,
+                    last: p,
+                    moving: true,
+                };
+                self.pointer = Some(p);
+                r.cursor = Some("grabbing");
+                return r;
+            }
+            Drag::Brush {
+                series,
+                dim,
+                from,
+                moving,
+            } if moving || (p.x - from.x).hypot(p.y - from.y) > 4.0 => {
+                if let Some(a) = self.brush_area(series, dim) {
+                    let [t0, t1] = [a.t(from), a.t(p)];
+                    let mut v = [a.scale.value(t0), a.scale.value(t1)];
+                    v.sort_by(f64::total_cmp);
+                    self.brush(series, dim, Some(v), &mut r);
+                }
+                self.drag = Drag::Brush {
+                    series,
+                    dim,
+                    from,
+                    moving: true,
+                };
+                self.pointer = Some(p);
+                r.cursor = Some("crosshair");
+                return r;
+            }
+            Drag::Visual {
+                index, part, last, ..
+            } => {
+                self.visual_drag(index, part, last, p, &mut r);
+                self.drag = Drag::Visual {
+                    index,
+                    part,
+                    last: p,
+                    moved: true,
+                };
+                self.pointer = Some(p);
+                r.cursor = Some(visual_cursor(&part));
+                return r;
+            }
             _ => {}
         }
         self.pointer = Some(p);
@@ -408,11 +526,15 @@ impl Chart {
                 SliderPart::Filler => "grab",
                 SliderPart::Track => "crosshair",
             })
+        } else if let Some(a) = self.visual_at(p) {
+            Some(visual_cursor(&a.part))
         } else if hover.is_some()
             || self.layout.legend.iter().any(|(r, _)| r.contains(p))
             || self.action_at(p).is_some()
         {
             Some("pointer")
+        } else if self.brush_at(p).is_some() {
+            Some("crosshair")
         } else {
             None
         };
@@ -505,6 +627,28 @@ impl Chart {
                 .grids
                 .get(a.parse::<usize>().ok()?)
                 .map(|g| mid(&g.rect)),
+            // A visualMap's `low` or `high` handle, its `range` between
+            // them, or `piece:<n>`.
+            "visualMap" => {
+                let index = a.parse::<usize>().ok()?;
+                let part = b?;
+                self.layout
+                    .visual
+                    .iter()
+                    .rev()
+                    .filter(|v| v.index == index)
+                    .find(|v| match (v.part, part) {
+                        (VisualPart::Handle(0, _), "low") | (VisualPart::Handle(1, _), "high") => {
+                            true
+                        }
+                        (VisualPart::Range(_), "range") => true,
+                        (VisualPart::Piece(k), p) => {
+                            p.strip_prefix("piece:") == Some(&k.to_string())
+                        }
+                        _ => false,
+                    })
+                    .map(|v| mid(&v.rect))
+            }
             "slider" => {
                 let s = self
                     .layout
@@ -593,9 +737,17 @@ impl Chart {
                 let name = x.label.as_deref()?.strip_prefix("breadcrumb:")?;
                 Some(json!({"seriesIndex": x.series, "name": name}))
             }).collect::<Vec<_>>(),
+            "visualMaps": self.layout.visual_maps.iter().map(|v| match v.range {
+                Some(range) => json!({"visualMapIndex": v.index, "range": range}),
+                None => json!({"visualMapIndex": v.index, "pieces": v.pieces.iter().map(|(k, t, on)| {
+                    json!({"index": k, "text": t, "selected": on})
+                }).collect::<Vec<_>>()}),
+            }).collect::<Vec<_>>(),
             "views": self.views.iter().map(|(i, v)| json!({
                 "seriesIndex": i, "root": v.root, "target": v.target,
                 "toggled": v.toggled.iter().collect::<Vec<_>>(),
+                "roam": v.roam,
+                "brush": v.brush.iter().map(|(d, i)| json!({"dim": d, "interval": i})).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })
     }
@@ -634,6 +786,21 @@ impl Chart {
             r.animate = true;
             return r;
         }
+        if let Some(a) = self.visual_at(p) {
+            let (index, part) = (a.index, a.part);
+            match part {
+                VisualPart::Piece(key) => self.click_piece(index, key, &mut r),
+                _ => {
+                    self.drag = Drag::Visual {
+                        index,
+                        part,
+                        last: p,
+                        moved: false,
+                    }
+                }
+            }
+            return r;
+        }
         if let Some(s) = self.layout.sliders.iter().find(|s| s.part_at(p).is_some()) {
             let part = s.part_at(p).unwrap();
             self.drag = Drag::Slider {
@@ -652,6 +819,24 @@ impl Chart {
             self.drag = Drag::Inside { index, last: p };
             return r;
         }
+        if let Some(a) = self.roam_at(p).filter(|a| a.pan) {
+            self.drag = Drag::Roam {
+                series: a.series,
+                from: p,
+                last: p,
+                moving: false,
+            };
+            return r;
+        }
+        if let Some(a) = self.brush_at(p) {
+            self.drag = Drag::Brush {
+                series: a.series,
+                dim: a.dim,
+                from: p,
+                moving: false,
+            };
+            return r;
+        }
         self.drag = Drag::Press(p);
         r
     }
@@ -660,7 +845,22 @@ impl Chart {
         let mut r = Response::default();
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         match drag {
-            Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) <= 4.0 => {
+            Drag::Press(from)
+            | Drag::Roam {
+                from,
+                moving: false,
+                ..
+            }
+            | Drag::Brush {
+                from,
+                moving: false,
+                ..
+            } if (p.x - from.x).hypot(p.y - from.y) <= 4.0 => {
+                // A click in an axis' band takes its interval away
+                // (`removeOnClick`).
+                if let Drag::Brush { series, dim, .. } = drag {
+                    self.brush(series, dim, None, &mut r);
+                }
                 if let Some(a) = self.action_at(p) {
                     self.act(a.0, a.1, &mut r);
                 }
@@ -674,6 +874,17 @@ impl Chart {
                         "name": h.name,
                         "value": h.raw.json(),
                     }));
+                }
+            }
+            Drag::Visual {
+                index,
+                part: VisualPart::Handle(_, bar) | VisualPart::Range(bar),
+                moved: true,
+                ..
+            } if !bar.realtime => {
+                // Without `realtime` the range is told once, when let go.
+                if let Some(range) = self.visual.get(&index).and_then(|v| v.range) {
+                    push_range(index, range, &mut r);
                 }
             }
             Drag::Slider { .. } => {
@@ -700,6 +911,11 @@ impl Chart {
     pub fn wheel(&mut self, p: Point, notches: f64) -> Response {
         let mut r = Response::default();
         let Some(index) = self.inside_zoom_at(p) else {
+            // A wheel notch scales a roaming series by 1.2, the step
+            // ECharts' RoamController takes for a mouse wheel's.
+            if let Some(a) = self.roam_at(p).filter(|a| a.zoom) {
+                self.roam(&a, 0.0, 0.0, 1.2f64.powf(notches), p, &mut r);
+            }
             return r;
         };
         let z = zooms(&self.option)[index].clone();
@@ -793,6 +1009,173 @@ impl Chart {
         r.events.push(event);
         r.repaint = true;
         r.animate = true;
+    }
+
+    /// The topmost series that roams at `p`, as last drawn.
+    fn roam_at(&self, p: Point) -> Option<RoamArea> {
+        self.layout
+            .roams
+            .iter()
+            .rev()
+            .find(|a| a.rect.contains(p))
+            .cloned()
+    }
+
+    fn roam_area(&self, series: usize) -> Option<RoamArea> {
+        self.layout
+            .roams
+            .iter()
+            .find(|a| a.series == series)
+            .cloned()
+    }
+
+    /// `dispatchAction({type: 'graphRoam'})`: moves a series' view by
+    /// `dx`, `dy` and scales it by `zoom` about `origin`, within its
+    /// `scaleLimit` (`roamHelper.ts`, `updateViewOnPan`, `updateViewOnZoom`).
+    fn roam(&mut self, a: &RoamArea, dx: f64, dy: f64, zoom: f64, origin: Point, r: &mut Response) {
+        let view = self.views.entry(a.series).or_default();
+        let [x, y, s] = view.roam.unwrap_or([0.0, 0.0, 1.0]);
+        let scaled = (s * zoom).max(a.limit.0).min(a.limit.1);
+        let f = scaled / s;
+        let next = [
+            origin.x - (origin.x - x) * f + dx,
+            origin.y - (origin.y - y) * f + dy,
+            scaled,
+        ];
+        if next == [x, y, s] {
+            return;
+        }
+        view.roam = Some(next);
+        let mut event = if zoom == 1.0 {
+            json!({"type": "graphRoam", "seriesIndex": a.series, "dx": dx, "dy": dy})
+        } else {
+            json!({"type": "graphRoam", "seriesIndex": a.series, "zoom": f, "originX": origin.x, "originY": origin.y})
+        };
+        event["roam"] = json!(next);
+        r.events.push(event);
+        r.repaint = true;
+    }
+
+    /// The parallel axis whose band is at `p`, as last drawn.
+    fn brush_at(&self, p: Point) -> Option<BrushArea> {
+        self.layout
+            .brushes
+            .iter()
+            .rev()
+            .find(|a| a.rect.contains(p))
+            .cloned()
+    }
+
+    fn brush_area(&self, series: usize, dim: usize) -> Option<BrushArea> {
+        self.layout
+            .brushes
+            .iter()
+            .find(|a| a.series == series && a.dim == dim)
+            .cloned()
+    }
+
+    /// `dispatchAction({type: 'axisAreaSelect'})`: sets or clears the
+    /// interval of one parallel axis, in its values, and tells it as
+    /// ECharts' `axisareaselected` does, for every drag step
+    /// (`realtime: true`).
+    pub fn brush(
+        &mut self,
+        series: usize,
+        dim: usize,
+        interval: Option<[f64; 2]>,
+        r: &mut Response,
+    ) {
+        let view = self.views.entry(series).or_default();
+        let changed = match interval {
+            Some(v) => view.brush.insert(dim, v) != Some(v),
+            None => view.brush.remove(&dim).is_some(),
+        };
+        if !changed {
+            return;
+        }
+        let intervals: Vec<[f64; 2]> = interval.into_iter().collect();
+        let mut path = vec![dim as f64];
+        path.extend(interval.into_iter().flatten());
+        r.events.push(json!({
+            "type": "axisareaselected", "seriesIndex": series,
+            "parallelAxisDim": dim, "intervals": intervals, "path": path,
+        }));
+        r.repaint = true;
+    }
+
+    fn visual_at(&self, p: Point) -> Option<&VisualArea> {
+        // Handles are drawn over the range, and pushed after it.
+        self.layout.visual.iter().rev().find(|a| a.rect.contains(p))
+    }
+
+    /// Takes a visualMap's range along with the pointer from `last` to `p`:
+    /// a handle pushes the other rather than cross it, the range between
+    /// them moves whole.
+    fn visual_drag(
+        &mut self,
+        index: usize,
+        part: VisualPart,
+        last: Point,
+        p: Point,
+        r: &mut Response,
+    ) {
+        let (handle, bar) = match part {
+            VisualPart::Handle(end, bar) => (Some(end), bar),
+            VisualPart::Range(bar) => (None, bar),
+            VisualPart::Piece(_) => return,
+        };
+        let Some(range) = self.shown_map(index).and_then(|v| v.range) else {
+            return;
+        };
+        let mut ends = range;
+        let extent = [bar.min.min(bar.max), bar.max.max(bar.min)];
+        crate::visual_map::slider_move(
+            bar.delta(p.x - last.x, p.y - last.y),
+            &mut ends,
+            extent,
+            handle,
+            Some(0.0),
+            None,
+        );
+        if ends == range {
+            return;
+        }
+        self.visual.entry(index).or_default().range = Some(ends);
+        r.repaint = true;
+        if bar.realtime {
+            push_range(index, ends, r);
+        }
+    }
+
+    /// A click on a piece of a piecewise visualMap: it switches, or in
+    /// `single` mode becomes the only one on.
+    fn click_piece(&mut self, index: usize, key: usize, r: &mut Response) {
+        let Some(shown) = self.shown_map(index).filter(|v| v.range.is_none()) else {
+            return;
+        };
+        let selected: BTreeSet<usize> = shown.pieces.iter().filter(|p| p.2).map(|p| p.0).collect();
+        let vm = list(&self.option, "visualMap")
+            .get(index)
+            .copied()
+            .cloned()
+            .unwrap_or(Value::Null);
+        let next =
+            crate::visual_map::click_piece(crate::visual_map::selected_mode(&vm), &selected, key);
+        if next == selected {
+            return;
+        }
+        let keys: Vec<f64> = next.iter().map(|k| *k as f64).collect();
+        self.visual.entry(index).or_default().selected = Some(next);
+        r.events.push(json!({
+            "type": "datarangeselected", "visualMapIndex": index,
+            "selected": keys, "path": keys,
+        }));
+        r.repaint = true;
+    }
+
+    /// Visual map `index` as last drawn.
+    fn shown_map(&self, index: usize) -> Option<&VisualShown> {
+        self.layout.visual_maps.iter().find(|v| v.index == index)
     }
 
     fn action_at(&self, p: Point) -> Option<(usize, Action)> {
@@ -899,6 +1282,240 @@ mod tests {
         assert_eq!(r.events[0]["selected"]["Sales"], false);
         c.build((600.0, 400.0), &Estimate, Anim::default());
         assert_eq!(c.layout().hits.iter().filter(|h| h.series == 0).count(), 0);
+    }
+
+    fn graph(extra: Value) -> Value {
+        let mut series = json!({
+            "type": "graph",
+            "layout": "none",
+            "animation": false,
+            "data": [{"name": "a", "x": 0, "y": 0}, {"name": "b", "x": 100, "y": 0}],
+            "links": [{"source": "a", "target": "b", "value": 1234}],
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            series[k] = v.clone();
+        }
+        json!({"series": [series]})
+    }
+
+    #[test]
+    fn a_graph_that_roams_zooms_about_the_pointer_and_pans_by_drag() {
+        let mut c = Chart::new();
+        c.set_option(
+            &graph(json!({"roam": true, "scaleLimit": {"max": 1.3}})),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let r = c.wheel(Point::new(300.0, 200.0), 1.0);
+        assert_eq!(r.events[0]["type"], "graphRoam");
+        assert_eq!(
+            c.views()[&0].roam,
+            Some([300.0 - 300.0 * 1.2, 200.0 - 200.0 * 1.2, 1.2])
+        );
+        c.wheel(Point::new(300.0, 200.0), 1.0);
+        assert_eq!(
+            c.views()[&0].roam.unwrap()[2],
+            1.3,
+            "held at scaleLimit.max"
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let before = centre_of(&c.layout().hits[1].shape);
+        c.press(Point::new(300.0, 50.0));
+        c.pointer_move(Point::new(320.0, 60.0));
+        c.release(Point::new(320.0, 60.0));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let after = centre_of(&c.layout().hits[1].shape);
+        assert_eq!((after.x - before.x, after.y - before.y), (20.0, 10.0));
+    }
+
+    fn parallel() -> Value {
+        json!({
+            "animation": false,
+            "parallelAxis": [
+                {"dim": 0, "name": "Price"},
+                {"dim": 1, "name": "Score", "type": "category", "data": ["Good", "OK", "Bad"]},
+            ],
+            "series": [{"type": "parallel", "lineStyle": {"width": 3},
+                "data": [[12.99, "Good"], [9.99, "OK"], [20, "Bad"]]}],
+        })
+    }
+
+    /// The opacity of each row's line, in order.
+    fn line_alphas(c: &mut Chart) -> Vec<f32> {
+        c.build((640.0, 400.0), &Estimate, Anim::default())
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Path {
+                    stroke: Some(s), ..
+                } if s.width == 3.0 => Some((s.color.a * 100.0).round() / 100.0),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_drag_along_a_parallel_axis_brushes_it_and_fades_the_rows_outside() {
+        let mut c = Chart::new();
+        c.set_option(&parallel(), true);
+        // The box is 80/60/80/60 of 640 × 400: the price axis stands at
+        // x 80 from 0 at y 340 to 20 at y 60.
+        assert_eq!(line_alphas(&mut c), [0.45, 0.45, 0.45]);
+        c.press(Point::new(80.0, 200.0));
+        let r = c.pointer_move(Point::new(84.0, 40.0));
+        assert_eq!(r.events[0]["type"], "axisareaselected");
+        assert_eq!(r.events[0]["path"], json!([0.0, 10.0, 20.0]));
+        c.release(Point::new(84.0, 40.0));
+        assert_eq!(c.views()[&0].brush[&0], [10.0, 20.0]);
+        assert_eq!(line_alphas(&mut c), [1.0, 0.05, 1.0]);
+        // A category axis reads its interval as the categories' indices.
+        c.press(Point::new(560.0, 340.0));
+        c.pointer_move(Point::new(560.0, 200.0));
+        c.release(Point::new(560.0, 200.0));
+        // Not over a row, which would be drawn wider.
+        c.leave();
+        assert_eq!(c.views()[&0].brush[&1], [-0.5, 1.0]);
+        assert_eq!(line_alphas(&mut c), [1.0, 0.05, 0.05]);
+        // A click in the band takes the interval away.
+        c.press(Point::new(80.0, 300.0));
+        let r = c.release(Point::new(80.0, 300.0));
+        assert_eq!(r.events[0]["path"], json!([0.0]));
+        assert!(!c.views()[&0].brush.contains_key(&0));
+    }
+
+    fn heatmap(vm: Value) -> Value {
+        json!({
+            "xAxis": {"type": "category", "data": ["a", "b", "c", "d"]},
+            "yAxis": {"type": "category", "data": ["x"]},
+            "visualMap": vm,
+            "series": [{"type": "heatmap", "data": [[0, 0, 1], [1, 0, 4], [2, 0, 6], [3, 0, 9]]}],
+        })
+    }
+
+    fn cells(c: &mut Chart) -> usize {
+        c.build((640.0, 400.0), &Estimate, Anim::default());
+        c.describe()["items"].as_array().map_or(0, Vec::len)
+    }
+
+    #[test]
+    fn a_handle_narrows_the_range_and_the_cells_outside_go() {
+        let mut c = Chart::new();
+        c.set_option(
+            &heatmap(json!({"min": 0, "max": 10, "calculable": true, "orient": "horizontal"})),
+            true,
+        );
+        assert_eq!(cells(&mut c), 4);
+        let low = c.point_of("visualMap:0:low").unwrap();
+        c.press(low);
+        // The bar is 140 long from 0 to 10: 42 pixels is 3.
+        let r = c.pointer_move(Point::new(low.x + 42.0, low.y));
+        assert_eq!(r.events[0]["type"], "datarangeselected");
+        assert_eq!(r.events[0]["selected"], json!([3.0, 10.0]));
+        c.release(Point::new(low.x + 42.0, low.y));
+        assert_eq!(cells(&mut c), 3);
+        // The low handle pushes the high one at the far end.
+        let low = c.point_of("visualMap:0:low").unwrap();
+        c.press(low);
+        c.pointer_move(Point::new(low.x + 500.0, low.y));
+        c.release(Point::new(low.x + 500.0, low.y));
+        cells(&mut c);
+        assert_eq!(c.describe()["visualMaps"][0]["range"], json!([10.0, 10.0]));
+        // A new range from the option wins over the person's.
+        c.set_option(&json!({"visualMap": {"range": [2, 8]}}), false);
+        assert_eq!(cells(&mut c), 2);
+    }
+
+    #[test]
+    fn a_range_dragged_without_realtime_is_told_once_let_go() {
+        let mut c = Chart::new();
+        c.set_option(&heatmap(json!({"min": 0, "max": 10, "range": [0, 5], "calculable": true, "realtime": false})), true);
+        cells(&mut c);
+        let mid = c.point_of("visualMap:0:range").unwrap();
+        c.press(mid);
+        // Vertical: up is higher.
+        assert!(
+            c.pointer_move(Point::new(mid.x, mid.y - 28.0))
+                .events
+                .is_empty()
+        );
+        let r = c.release(Point::new(mid.x, mid.y - 28.0));
+        assert_eq!(r.events[0]["selected"], json!([2.0, 7.0]));
+    }
+
+    #[test]
+    fn a_click_on_a_piece_switches_it() {
+        let mut c = Chart::new();
+        c.set_option(
+            &heatmap(json!({"type": "piecewise", "min": 0, "max": 10, "splitNumber": 2})),
+            true,
+        );
+        assert_eq!(cells(&mut c), 4);
+        let p = c.point_of("visualMap:0:piece:0").unwrap();
+        let r = c.press(p);
+        assert_eq!(r.events[0]["selected"], json!([1.0]));
+        c.release(p);
+        assert_eq!(cells(&mut c), 2);
+        c.set_option(&heatmap(json!({"type": "piecewise", "min": 0, "max": 10, "splitNumber": 2, "selectedMode": "single"})), true);
+        cells(&mut c);
+        let p = c.point_of("visualMap:0:piece:1").unwrap();
+        c.press(p);
+        c.release(p);
+        assert_eq!(cells(&mut c), 2);
+        assert_eq!(
+            c.describe()["visualMaps"][0]["pieces"][0]["selected"],
+            false
+        );
+    }
+
+    #[test]
+    fn a_graph_that_does_not_roam_ignores_the_wheel() {
+        let mut c = Chart::new();
+        c.set_option(&graph(json!({})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert!(c.wheel(Point::new(300.0, 200.0), 1.0).events.is_empty());
+        assert!(c.views().is_empty());
+    }
+
+    #[test]
+    fn an_edge_ends_in_its_symbol_at_the_node_rim_and_tells_its_value() {
+        let mut c = Chart::new();
+        c.set_option(
+            &graph(json!({"edgeSymbol": ["none", "arrow"], "symbolSize": 20, "edgeLabel": {"show": true}})),
+            true,
+        );
+        let s = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let b = centre_of(&c.layout().hits[1].shape);
+        // The edge stops 10 px short of b's centre, where its arrow sits.
+        let arrow = s
+            .marks
+            .iter()
+            .find_map(|m| match m {
+                Mark::Path {
+                    path,
+                    fill: Some(_),
+                    stroke: None,
+                } if path.segs.len() == 5 => Some(
+                    path.segs
+                        .iter()
+                        .filter_map(|s| match s {
+                            crate::scene::Seg::Move(p) | crate::scene::Seg::Line(p) => Some(*p),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .expect("an arrow");
+        assert!((arrow[0].x - (b.x - 10.0 + 5.0)).abs() < 1e-6, "{arrow:?}");
+        let label = s
+            .marks
+            .iter()
+            .find_map(|m| match m {
+                Mark::Text(t) if t.text == "1,234" => Some(t),
+                _ => None,
+            })
+            .expect("the edge's value");
+        assert_eq!(label.baseline, crate::scene::Baseline::Bottom);
     }
 
     #[test]

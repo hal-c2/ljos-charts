@@ -142,13 +142,24 @@ impl Chart {
     #[qml(signal)]
     fn zoomed(index: i32, start: f64, end: f64);
 
-    /// A person moved through a hierarchy: `action` is `rootToNode` (a
+    /// A person moved a series' view: `action` is `rootToNode` (a
     /// treemap drilled into, or back up to, the node at `path`),
-    /// `zoomToNode` or `toggle` (a tree node folded or unfolded). `path`
-    /// is the node's place: the index among its parent's children at each
-    /// level from the root.
+    /// `zoomToNode` or `toggle` (a tree node folded or unfolded), and
+    /// `path` is the node's place, the index among its parent's children at
+    /// each level from the root. For `roam` (a graph panned or zoomed),
+    /// `path` is the view it came to: `[x, y, scale]`. For `brush` (a
+    /// parallel axis brushed), `path` is the axis' column, then the
+    /// interval's low and high values, or the column alone when a click
+    /// took the interval away; a category axis' interval is in its
+    /// categories' indices.
     #[qml(signal)]
     fn navigated(series_index: i32, action: String, path: Vec<f64>);
+
+    /// A person chose what colour map `index` shows: for a `ColorScale`,
+    /// `selected` is the range its handles came to, `[low, high]`; for
+    /// `ColorSteps`, the pieces switched on, by their place.
+    #[qml(signal)]
+    fn range_selected(index: i32, selected: Vec<f64>);
 
     /// The values changed, under the person's hand or from a property:
     /// play `morph` from 0 to 1.
@@ -346,19 +357,38 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
                 e.get("start").and_then(Json::as_f64).unwrap_or(0.0),
                 e.get("end").and_then(Json::as_f64).unwrap_or(100.0),
             ),
-            Some(t @ ("treemapRootToNode" | "treemapZoomToNode" | "treeExpandAndCollapse")) => {
-                let action = match t {
-                    "treemapRootToNode" => "rootToNode",
-                    "treemapZoomToNode" => "zoomToNode",
-                    _ => "toggle",
+            Some(
+                t @ ("treemapRootToNode"
+                | "treemapZoomToNode"
+                | "treeExpandAndCollapse"
+                | "graphRoam"
+                | "axisareaselected"),
+            ) => {
+                let (action, key) = match t {
+                    "treemapRootToNode" => ("rootToNode", "path"),
+                    "treemapZoomToNode" => ("zoomToNode", "path"),
+                    // A roam tells the view it came to, `[x, y, scale]`.
+                    "graphRoam" => ("roam", "roam"),
+                    // A brush tells the axis' dimension, then its interval;
+                    // the dimension alone when it was taken away.
+                    "axisareaselected" => ("brush", "path"),
+                    _ => ("toggle", "path"),
                 };
                 let path = e
-                    .get("path")
+                    .get(key)
                     .and_then(Json::as_array)
                     .map(|p| p.iter().filter_map(Json::as_f64).collect())
                     .unwrap_or_default();
                 Chart::emit_navigated(&cx, int(e.get("seriesIndex")), action.into(), path)
             }
+            Some("datarangeselected") => Chart::emit_range_selected(
+                &cx,
+                int(e.get("visualMapIndex")),
+                e.get("selected")
+                    .and_then(Json::as_array)
+                    .map(|p| p.iter().filter_map(Json::as_f64).collect())
+                    .unwrap_or_default(),
+            ),
             _ => Ok(()),
         };
     }

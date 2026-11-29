@@ -39,7 +39,7 @@ pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
         }
         scene.fade_from(first, ctx.entrance_opacity());
     }
-    crate::visual_map::draw(ctx, scene, area);
+    crate::visual_map::draw(ctx, scene, out, area);
 }
 
 /// `center` and `radius` as pie, radar, gauge and sunburst read them: the
