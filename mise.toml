@@ -5,7 +5,7 @@ pnpm = "12"
 [env]
 # ljos-web, which the web build of the demos stands on: a checkout at this
 # commit in .deps/ljos-web (`mise run setup`), or LJOS_WEB_DIR to use another.
-LJOS_WEB_REV = "5e2b532c"
+LJOS_WEB_REV = "26e2d97d"
 
 [tasks.setup]
 description = "Fetch ljos-web at its pin, install the web packages, fetch wasm-bindgen, build qmlc"

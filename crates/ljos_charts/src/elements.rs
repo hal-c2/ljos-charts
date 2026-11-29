@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ljos::item;
+#[cfg(not(target_arch = "wasm32"))]
 use ljos::ljos_engine::{ConvertError, TypeTag};
 use ljos::prelude::*;
 use serde_json::{Map, Value as Json};
@@ -166,6 +167,7 @@ pub(crate) trait Part: QmlValue {
     /// script made (`Array.from(…)`, an object literal, an element's id)
     /// stays with the engine and the field does not follow it, so the
     /// property is read, and a script's value copied out as data.
+    #[cfg(not(target_arch = "wasm32"))]
     fn take(
         engine: &Engine,
         obj: ObjectId,
@@ -181,6 +183,7 @@ pub(crate) trait Part: QmlValue {
 }
 
 /// `x_axis` as QML writes it: `xAxis`.
+#[cfg(not(target_arch = "wasm32"))]
 fn camel(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut up = false;
@@ -295,6 +298,7 @@ impl Part for Vec<String> {
 #[derive(Clone, Debug, Default)]
 pub struct Data(pub Value);
 
+#[cfg(not(target_arch = "wasm32"))]
 impl QmlValue for Data {
     fn type_tag() -> TypeTag {
         TypeTag::Var
@@ -307,11 +311,37 @@ impl QmlValue for Data {
     }
 }
 
+// On the web a `var` is the JavaScript value itself, read as data when
+// the chart reads it.
+#[cfg(target_arch = "wasm32")]
+impl QmlValue for Data {
+    type Wire = <Value as QmlValue>::Wire;
+    fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
+        Value::from_js(value).map(Data)
+    }
+    fn to_js(&self) -> ljos::ljos_web::wasm_bindgen::JsValue {
+        self.0.to_js()
+    }
+    fn into_wire(self) -> Self::Wire {
+        self.0.into_wire()
+    }
+    fn from_wire(wire: Self::Wire) -> Result<Self, ConvertError> {
+        Value::from_wire(wire).map(Data)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+}
+
 impl Part for Data {
     const KIND: Kind = Kind::Structured;
     /// Takes the value as data: [`Part::take`] copied a script's out.
     fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
-        if let Ok(j) = <Json as QmlValue>::from_value(&self.0) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let data = <Json as QmlValue>::from_value(&self.0);
+        #[cfg(target_arch = "wasm32")]
+        let data = <Json as QmlValue>::from_js(&self.0.0);
+        if let Ok(j) = data {
             j.put(name, path, out);
         }
     }
@@ -343,7 +373,11 @@ impl Part for Option<ObjectId> {
 impl Part for Value {
     const KIND: Kind = Kind::Model;
     fn put(&self, _: &'static str, _: &'static str, out: &mut Parts) {
-        if !matches!(self, Value::Undefined | Value::Null) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let none = matches!(self, Value::Undefined | Value::Null);
+        #[cfg(target_arch = "wasm32")]
+        let none = self.is_nullish();
+        if !none {
             out.model = Some(self.clone());
         }
     }
@@ -397,9 +431,21 @@ macro_rules! element {
         }
 
         impl Element for $name {
+            #[cfg(not(target_arch = "wasm32"))]
             fn parts(engine: &Engine, obj: ObjectId) -> Parts {
                 let mut out = Parts { slot: $slot, kind: None $(.or(Some($kind)))?, ..Parts::default() };
                 $( <$ty as Part>::take(engine, obj, stringify!($field), $path, &mut out); )*
+                out
+            }
+
+            // On the web every write, a script's too, reaches the struct
+            // through the face, so the fields are what the element holds.
+            #[cfg(target_arch = "wasm32")]
+            fn parts(engine: &Engine, obj: ObjectId) -> Parts {
+                let mut out = Parts { slot: $slot, kind: None $(.or(Some($kind)))?, ..Parts::default() };
+                let _ = engine.with(obj, |e: &Self| {
+                    $( <$ty as Part>::put(&e.$field, stringify!($field), $path, &mut out); )*
+                });
                 out
             }
         }

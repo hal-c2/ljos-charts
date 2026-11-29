@@ -12,9 +12,9 @@ publish = false
 
 [workspace.dependencies]
 serde_json = "1.0.145"
-# ljos-web's pin of ljos-ui (its site/ljos-ui.sha), so the faces it builds read
+# ljos-web's pin of ljos-ui (its crates/ljos_web/Cargo.toml), so the faces it builds read
 # what these macros write.
-ljos = { git = "https://github.com/hal-c2/ljos-ui.git", rev = "3bdb194e8bf39774fc5ee0f60ad9a42bd2618be0", default-features = false }
+ljos = { git = "https://github.com/hal-c2/ljos-ui.git", rev = "7b55e3a41ce3078bc69e603089b32a1234bbc737", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

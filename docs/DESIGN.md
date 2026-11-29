@@ -444,6 +444,12 @@ than in this repository:
    type writes its own read-only property with `set_internal`; the facade on
    wasm32 has only `set`. So `Chart.cursor`, which only the item should
    write, is a writable property for now.
+9. **An `Instantiator`'s objects in ljos-web's facade.** Natively the
+   chart lists what an `Instantiator` made with `objectAt`, tracked; the
+   facade lists only an object's written children and cannot call a QML
+   method by name. So on the web a chart reads only the elements written
+   in it, and the Instantiator scenarios are `@native-only` until the facade
+   can do this.
 
 ## 9. Chart types after the first slice
 

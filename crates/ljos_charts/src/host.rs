@@ -1,8 +1,9 @@
 //! What a chart asks of the engine beyond its own properties: the elements
 //! declared in it, the rows of an item model, and the app's design colours.
 //! Natively from `ljos_engine`; on the web from ljos-web's facade, which
-//! does not yet list an object's children, read models or look singletons
-//! up (docs/DESIGN.md section 8), so there a chart reads no elements yet.
+//! lists an object's children and reads its models as natively but has no
+//! `Instantiator` and looks no singletons up (docs/DESIGN.md section 8), so
+//! there a chart reads only the elements written in it, in default colours.
 
 use ljos::prelude::*;
 use serde_json::Value as Json;
@@ -11,6 +12,7 @@ use serde_json::Value as Json;
 const DESIGN: &str = "Ljos.Design";
 
 /// An engine value as option JSON: numbers, text, colours as `rgba()`.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn json_of(v: &Value) -> Json {
     match v {
         Value::Undefined | Value::Null => Json::Null,
@@ -25,24 +27,28 @@ pub(crate) fn json_of(v: &Value) -> Json {
     }
 }
 
+/// On the web a value is already JavaScript data; colours are CSS text.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn json_of(v: &Value) -> Json {
+    <Json as QmlValue>::from_js(&v.0).unwrap_or(Json::Null)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn css(c: ljos::ljos_engine::Color) -> String {
     let [r, g, b, a] = c.to_rgba8();
     format!("rgba({r},{g},{b},{})", f64::from(a) / 255.0)
 }
 
-#[cfg(target_arch = "wasm32")]
-fn css<C: std::fmt::Display>(c: C) -> String {
-    c.to_string()
-}
+use std::rc::Rc;
+
+#[cfg(not(target_arch = "wasm32"))]
+use ljos::ljos_engine::{ItemModel, ModelChange};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use super::*;
-    use std::rc::Rc;
 
     use ljos::ljos_engine::Instantiator;
-    pub(crate) use ljos::ljos_engine::{ItemModel, ModelChange};
 
     /// The chart's elements in order: the objects written in it that are
     /// not items (where an item's default property puts them), with an
@@ -69,13 +75,6 @@ mod imp {
         out
     }
 
-    pub(crate) type Model = Rc<dyn ItemModel>;
-
-    /// The model a `model` property's value is: a ListModel, an array, a count.
-    pub(crate) fn model(engine: &Engine, v: &Value, view: ObjectId) -> Model {
-        engine.model_from_value(v, Some(view))
-    }
-
     /// Something that tells one model from another without comparing rows.
     pub(crate) fn model_key(v: &Value) -> Option<usize> {
         match v {
@@ -88,46 +87,6 @@ mod imp {
             Value::List(l) => Some(std::sync::Arc::as_ptr(l) as *const () as usize),
             _ => None,
         }
-    }
-
-    pub(crate) fn rows(m: &Model) -> usize {
-        m.row_count()
-    }
-
-    pub(crate) fn roles(m: &Model) -> Vec<String> {
-        m.role_names().iter().map(|r| r.to_string()).collect()
-    }
-
-    pub(crate) fn cell(engine: &Engine, m: &Model, row: usize, role: &str) -> Json {
-        json_of(&m.data(engine, row, role))
-    }
-
-    /// Rows added at the end, or anything else: what a listener is told.
-    pub(crate) enum Change {
-        Appended { first: usize, count: usize },
-        Other,
-    }
-
-    pub(crate) fn subscribe(m: &Model, f: impl Fn(&Engine, Change) + 'static) -> u64 {
-        let rows = Rc::clone(m);
-        m.subscribe(Rc::new(move |engine, change| match change {
-            ModelChange::RowsInserted { first, count } if *first + *count == rows.row_count() => {
-                f(
-                    engine,
-                    Change::Appended {
-                        first: *first,
-                        count: *count,
-                    },
-                );
-            }
-            ModelChange::RowsAboutToBeInserted { .. }
-            | ModelChange::RowsAboutToBeRemoved { .. } => {}
-            _ => f(engine, Change::Other),
-        }))
-    }
-
-    pub(crate) fn unsubscribe(m: &Model, id: u64) {
-        m.unsubscribe(id);
     }
 
     /// The design colours as a core theme object, read tracked so a change
@@ -185,45 +144,21 @@ mod imp {
 mod imp {
     use super::*;
 
-    pub(crate) fn children(_: &Engine, _: ObjectId) -> Vec<ObjectId> {
-        Vec::new()
+    /// The chart's elements in order: what is written in it. The web has
+    /// no `Instantiator`; items among them are no element and are skipped.
+    pub(crate) fn children(engine: &Engine, chart: ObjectId) -> Vec<ObjectId> {
+        engine.children(chart)
     }
 
-    #[derive(Clone)]
-    pub(crate) struct Model;
-
-    pub(crate) fn model(_: &Engine, _: &Value, _: ObjectId) -> Model {
-        Model
+    /// An object model is told apart by its id; an array is read afresh.
+    pub(crate) fn model_key(v: &Value) -> Option<usize> {
+        v.as_object().map(|o| {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            o.hash(&mut h);
+            h.finish() as usize
+        })
     }
-
-    pub(crate) fn model_key(_: &Value) -> Option<usize> {
-        None
-    }
-
-    pub(crate) fn rows(_: &Model) -> usize {
-        0
-    }
-
-    pub(crate) fn roles(_: &Model) -> Vec<String> {
-        Vec::new()
-    }
-
-    pub(crate) fn cell(_: &Engine, _: &Model, _: usize, _: &str) -> Json {
-        Json::Null
-    }
-
-    pub(crate) enum Change {
-        #[allow(dead_code)]
-        Appended { first: usize, count: usize },
-        #[allow(dead_code)]
-        Other,
-    }
-
-    pub(crate) fn subscribe(_: &Model, _: impl Fn(&Engine, Change) + 'static) -> u64 {
-        0
-    }
-
-    pub(crate) fn unsubscribe(_: &Model, _: u64) {}
 
     pub(crate) fn design_theme(_: &Engine) -> Option<Json> {
         let _ = DESIGN;
@@ -232,3 +167,49 @@ mod imp {
 }
 
 pub(crate) use imp::*;
+
+pub(crate) type Model = Rc<dyn ItemModel>;
+
+/// The model a `model` property's value is: a ListModel, an array, a count.
+pub(crate) fn model(engine: &Engine, v: &Value, view: ObjectId) -> Model {
+    engine.model_from_value(v, Some(view))
+}
+
+pub(crate) fn rows(m: &Model) -> usize {
+    m.row_count()
+}
+
+pub(crate) fn roles(m: &Model) -> Vec<String> {
+    m.role_names().iter().map(|r| r.to_string()).collect()
+}
+
+pub(crate) fn cell(engine: &Engine, m: &Model, row: usize, role: &str) -> Json {
+    json_of(&m.data(engine, row, role))
+}
+
+/// Rows added at the end, or anything else: what a listener is told.
+pub(crate) enum Change {
+    Appended { first: usize, count: usize },
+    Other,
+}
+
+pub(crate) fn subscribe(m: &Model, f: impl Fn(&Engine, Change) + 'static) -> u64 {
+    let rows = Rc::clone(m);
+    m.subscribe(Rc::new(move |engine, change| match change {
+        ModelChange::RowsInserted { first, count } if *first + *count == rows.row_count() => {
+            f(
+                engine,
+                Change::Appended {
+                    first: *first,
+                    count: *count,
+                },
+            );
+        }
+        ModelChange::RowsAboutToBeInserted { .. } | ModelChange::RowsAboutToBeRemoved { .. } => {}
+        _ => f(engine, Change::Other),
+    }))
+}
+
+pub(crate) fn unsubscribe(m: &Model, id: u64) {
+    m.unsubscribe(id);
+}
