@@ -1,9 +1,17 @@
 // An item tooltip with a formatter template over a bar series.
+import Ljos.Charts
+
 Demo {
-    option: ({
-        tooltip: { trigger: "item", formatter: "{b}: {c} units" },
-        xAxis: { type: "category", data: ["North", "East", "South", "West"] },
-        yAxis: { type: "value" },
-        series: [{ name: "Sales", type: "bar", data: [320, 410, 280, 390] }]
-    })
+    Tooltip {
+        trigger: "item"
+        formatter: "{b}: {c} units"
+    }
+    CategoryAxis {
+        categories: ["North", "East", "South", "West"]
+    }
+    ValueAxis {}
+    BarSeries {
+        name: "Sales"
+        values: [320, 410, 280, 390]
+    }
 }

@@ -1,14 +1,30 @@
 // ECharts example line-smooth, with a second, stepped series.
+import Ljos.Charts
+
 Demo {
-    option: ({
-        title: { text: "Weekly visits" },
-        tooltip: { trigger: "axis" },
-        legend: {},
-        xAxis: { type: "category", data: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
-        yAxis: { type: "value" },
-        series: [
-            { name: "Visits", type: "line", smooth: true, data: [820, 932, 901, 934, 1290, 1330, 1320] },
-            { name: "Sign-ups", type: "line", step: "middle", data: [320, 332, 301, 334, 590, 630, 720] }
-        ]
-    })
+    /// The first series, for the scenarios to change.
+    property alias visits: visits
+
+    Title {
+        text: "Weekly visits"
+    }
+    Legend {}
+    Tooltip {
+        trigger: "axis"
+    }
+    CategoryAxis {
+        categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    }
+    ValueAxis {}
+    LineSeries {
+        id: visits
+        name: "Visits"
+        smooth: true
+        values: [820, 932, 901, 934, 1290, 1330, 1320]
+    }
+    LineSeries {
+        name: "Sign-ups"
+        step: "middle"
+        values: [320, 332, 301, 334, 590, 630, 720]
+    }
 }

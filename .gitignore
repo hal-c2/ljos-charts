@@ -6,3 +6,4 @@ pictures/
 crates/ljos_charts/pkg/
 web/test-results/
 web/playwright-report/
+demos/qml/Scenario_*.qml

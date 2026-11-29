@@ -1,21 +1,19 @@
 // ECharts example pie-doughnut, with outer labels.
+import Ljos.Charts
+
 Demo {
-    option: ({
-        tooltip: { trigger: "item" },
-        legend: { top: 5 },
-        series: [{
-            name: "Access from",
-            type: "pie",
-            radius: ["40%", "70%"],
-            center: ["50%", "55%"],
-            itemStyle: { borderRadius: 6 },
-            data: [
-                { value: 1048, name: "Search" },
-                { value: 735, name: "Direct" },
-                { value: 580, name: "Email" },
-                { value: 484, name: "Union ads" },
-                { value: 300, name: "Video ads" }
-            ]
-        }]
-    })
+    Legend {
+        top: "5"
+    }
+    Tooltip {
+        trigger: "item"
+    }
+    PieSeries {
+        name: "Access from"
+        radius: ["40%", "70%"]
+        center: ["50%", "55%"]
+        borderRadius: 6
+        names: ["Search", "Direct", "Email", "Union ads", "Video ads"]
+        values: [1048, 735, 580, 484, 300]
+    }
 }
