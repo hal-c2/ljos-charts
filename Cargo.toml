@@ -12,9 +12,12 @@ publish = false
 
 [workspace.dependencies]
 serde_json = "1.0.145"
-# ljos-web's pin of ljos-ui (its crates/ljos_web/Cargo.toml), so the faces it builds read
-# what these macros write.
-ljos = { git = "https://github.com/hal-c2/ljos-ui.git", rev = "7b55e3a41ce3078bc69e603089b32a1234bbc737", default-features = false }
+# ljos-ui's main with the web facade's `invoke_by_name` (#869), which the web build's
+# `Instantiator` needs. It is ahead of ljos-web's own pin of ljos-ui (its
+# crates/ljos_web/Cargo.toml, 7b55e3a): the faces ljos-web builds read what these macros
+# write, and the macros are the same at both for what the charts use (every scenario runs
+# on the web at this pair). Move it back onto ljos-web's pin once that reaches it.
+ljos = { git = "https://github.com/hal-c2/ljos-ui.git", rev = "6e9907f801a891b46547ad6c0290723d0bf4d1d0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,9 +1,9 @@
 //! What a chart asks of the engine beyond its own properties: the elements
 //! declared in it, the rows of an item model, and the app's design colours.
 //! Natively from `ljos_engine`; on the web from ljos-web's facade, which
-//! lists an object's children and reads its models as natively but has no
-//! `Instantiator` and looks no singletons up (docs/DESIGN.md section 8), so
-//! there a chart reads only the elements written in it, in default colours.
+//! lists an object's children, calls their methods and reads its models as
+//! natively but looks no singletons up (docs/DESIGN.md section 8), so there
+//! a chart is drawn in default colours.
 
 use ljos::prelude::*;
 use serde_json::Value as Json;
@@ -144,10 +144,30 @@ mod imp {
 mod imp {
     use super::*;
 
-    /// The chart's elements in order: what is written in it. The web has
-    /// no `Instantiator`; items among them are no element and are skipped.
+    /// The chart's elements in order: what is written in it, with an
+    /// object that answers `objectAt` (an `Instantiator`) standing for the
+    /// objects it made, in row order. Items among them are no element and
+    /// are skipped.
     pub(crate) fn children(engine: &Engine, chart: ObjectId) -> Vec<ObjectId> {
-        engine.children(chart)
+        let written = engine.children(chart);
+        let mut out = Vec::with_capacity(written.len());
+        for o in written {
+            // `objectAt` is tracked, as natively: the paint that reads this
+            // runs again when the Instantiator's objects change.
+            let at = |row: i32| engine.invoke_by_name(o, "objectAt", &[Value::from(row.to_js())]);
+            let Ok(first) = at(0) else {
+                out.push(o);
+                continue;
+            };
+            let mut made = first.as_object();
+            let mut row = 0;
+            while let Some(m) = made {
+                out.push(m);
+                row += 1;
+                made = at(row).ok().and_then(|v| v.as_object());
+            }
+        }
+        out
     }
 
     /// An object model is told apart by its id; an array is read afresh.

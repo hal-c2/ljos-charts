@@ -5,7 +5,7 @@ pnpm = "12"
 [env]
 # ljos-web, which the web build of the demos stands on: a checkout at this
 # commit in .deps/ljos-web (`mise run setup`), or LJOS_WEB_DIR to use another.
-LJOS_WEB_REV = "26e2d97d"
+LJOS_WEB_REV = "58047f00"
 
 [tasks.setup]
 description = "Fetch ljos-web at its pin, install the web packages, fetch wasm-bindgen, build qmlc"
@@ -60,7 +60,7 @@ description = "Build Chart for wasm32 and write its faces for ljos-web (crates/l
 run = """
 set -euo pipefail
 web=.deps/ljos-web
-WASM_BINDGEN="$(realpath "$($web/mise-tasks/tool/wasm-bindgen)")" node $web/packages/runtime/bin/ljos-web.js faces crates/ljos_charts
+WASM_BINDGEN="$(realpath "$($web/mise-tasks/tool/wasm-bindgen)")" node $web/packages/runtime/bin/ljos-web.js faces crates/ljos_charts --features workload
 """
 
 [tasks."web:dev"]
