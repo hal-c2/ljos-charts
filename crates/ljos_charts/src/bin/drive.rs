@@ -16,9 +16,11 @@
 //! - `{"leave":true}`: the pointer leaves the window.
 //! - `{"advance":ms}`: time passes.
 //! - `{"call":"name","args":[…]}`: calls a method of the demo's `chart`.
-//! - `{"read":"name"}`: a property of the demo's root (`lastEvent`,
-//!   `eventLog`), or `chart.name` of its chart.
-//! - `{"write":"name","value":v}`: sets a property of the demo's root.
+//! - `{"read":"name"}`: a property of the demo's root, or of an object one
+//!   names (`chart.cursor`, `sales.values`).
+//! - `{"write":"name","value":v}`: sets such a property.
+//! - `{"events":true}`: the rows of the demo's `events` model, what its
+//!   chart told.
 
 use std::io::{BufRead as _, Write as _};
 use std::path::Path;
@@ -139,22 +141,40 @@ fn step_once(
             .invoke_by_name(chart, name, &args)
             .map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
         window.settle().map_err(|e| anyhow::anyhow!("{e}"))?;
-        return Ok(to_json(&v));
+        return Ok(to_json(engine, &v));
     }
     if let Some(name) = step.get("read").and_then(Json::as_str) {
-        let v = match name.strip_prefix("chart.") {
-            Some(prop) => engine.read_by_name(chart, prop),
-            None => engine.read_by_name(root, name),
-        };
-        return Ok(to_json(&v));
+        let (obj, prop) = owner(engine, root, name)?;
+        return Ok(to_json(engine, &engine.read_by_name(obj, prop)));
     }
     if let Some(name) = step.get("write").and_then(Json::as_str) {
+        let (obj, prop) = owner(engine, root, name)?;
         let v = to_value(step.get("value").unwrap_or(&Json::Null));
         engine
-            .write_by_name(root, name, v)
+            .write_by_name(obj, prop, v)
             .map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
         window.settle().map_err(|e| anyhow::anyhow!("{e}"))?;
         return Ok(Json::Null);
+    }
+    if step.get("events").is_some() {
+        let model = engine.model_from_value(&engine.read_by_name(root, "events"), Some(root));
+        let roles = model.role_names();
+        let rows: Vec<Json> = (0..model.row_count())
+            .map(|r| {
+                Json::Object(
+                    roles
+                        .iter()
+                        .map(|role| {
+                            (
+                                role.to_string(),
+                                to_json(engine, &model.data(engine, r, role)),
+                            )
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        return Ok(Json::Array(rows));
     }
     anyhow::bail!("no such step: {step}")
 }
@@ -170,23 +190,44 @@ fn setting(v: &str) -> Json {
     }
 }
 
+/// The object `path` names from the demo's root, and the property it ends
+/// with: `values` is the root's, `sales.values` that of its `sales`.
+fn owner<'a>(
+    engine: &Engine,
+    root: ObjectId,
+    path: &'a str,
+) -> anyhow::Result<(ObjectId, &'a str)> {
+    let mut obj = root;
+    let mut parts: Vec<&str> = path.split('.').collect();
+    let last = parts.pop().context("a property")?;
+    for p in parts {
+        obj = match engine.read_by_name(obj, p) {
+            Value::Object(id) => id,
+            other => anyhow::bail!("{p} is not an object (it is {other:?})"),
+        };
+    }
+    Ok((obj, last))
+}
+
+/// A step's value as the engine's: arrays as lists, objects as records.
 fn to_value(v: &Json) -> Value {
     match v {
-        Json::Null => Value::Null,
-        Json::Bool(b) => Value::Bool(*b),
         Json::Number(n) => Value::Real(n.as_f64().unwrap_or(f64::NAN)),
-        Json::String(s) => Value::from(s.as_str()),
-        // A method of the chart takes structured values as JSON text.
-        other => Value::from(other.to_string().as_str()),
+        other => QmlValue::to_value(other),
     }
 }
 
-fn to_json(v: &Value) -> Json {
-    match v {
+fn to_json(engine: &Engine, v: &Value) -> Json {
+    match engine.plain(v) {
         Value::Undefined | Value::Null => Json::Null,
-        Value::Bool(b) => Json::Bool(*b),
-        Value::Int(n) => json!(n),
-        Value::Real(n) => json!(n),
+        Value::Real(n) if !n.is_finite() => Json::Null,
+        v @ (Value::Bool(_)
+        | Value::Int(_)
+        | Value::Real(_)
+        | Value::String(_)
+        | Value::List(_)
+        | Value::Map(_)) => <Json as QmlValue>::from_value(&v)
+            .unwrap_or_else(|_| Json::String(v.to_js_string().to_string())),
         other => Json::String(other.to_js_string().to_string()),
     }
 }

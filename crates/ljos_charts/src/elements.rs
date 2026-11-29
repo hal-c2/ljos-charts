@@ -1,0 +1,1073 @@
+//! The elements a `Chart` is declared from: series, axes and components,
+//! each a native type whose typed properties map onto one part of Apache
+//! ECharts' option (docs/DESIGN.md section 2, which has the whole mapping).
+//!
+//! A derived work of Apache ECharts' option model (`src/model/Global.ts`,
+//! `src/model/Series.ts`, `src/model/Component.ts`, and the option types in
+//! `src/coord/*/AxisModel.ts`, `src/component/*/*Model.ts` and
+//! `src/chart/*/*Series.ts`). Not affiliated with or endorsed by the Apache
+//! Software Foundation.
+//!
+//! Every property has a `change` hook, [`touched`]: a change marks only its
+//! element dirty and asks the chart to paint again, and the chart's read
+//! then reads only the dirty elements back into the core.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+
+use ljos::item;
+use ljos::ljos_engine::{ConvertError, TypeTag};
+use ljos::prelude::*;
+use serde_json::{Map, Value as Json};
+
+thread_local! {
+    /// Each element's chart, as the chart's last read found it.
+    static CHART_OF: RefCell<HashMap<ObjectId, ObjectId>> = RefCell::new(HashMap::new());
+    /// Elements changed since their chart last read them.
+    static DIRTY: RefCell<HashSet<ObjectId>> = RefCell::new(HashSet::new());
+    /// Rows added to the end of a series' model or store since its chart
+    /// last read it, as `(first, count)`.
+    static APPENDS: RefCell<HashMap<ObjectId, Vec<(usize, usize)>>> = RefCell::new(HashMap::new());
+}
+
+/// What every element property calls when it changes, however it does.
+pub(crate) fn touched(cx: &Cx<'_>, _: PropIndex) {
+    touch(cx.engine, cx.this);
+}
+
+/// Marks `element` to be read again whole, and has its chart paint and
+/// play its change.
+pub(crate) fn touch(engine: &Engine, element: ObjectId) {
+    DIRTY.with(|d| d.borrow_mut().insert(element));
+    changed(engine, element);
+}
+
+/// Rows `first..first + count` were added to the end of `element`'s data.
+pub(crate) fn appended(engine: &Engine, element: ObjectId, first: usize, count: usize) {
+    APPENDS.with(|a| {
+        a.borrow_mut()
+            .entry(element)
+            .or_default()
+            .push((first, count))
+    });
+    changed(engine, element);
+}
+
+fn changed(engine: &Engine, element: ObjectId) {
+    if let Some(chart) = CHART_OF.with(|c| c.borrow().get(&element).copied()) {
+        item::repaint(engine, chart);
+        let _ = crate::Chart::emit_animate(&Cx::new(engine, chart));
+    }
+}
+
+/// The rows added to `element` since it was last read; clears them.
+pub(crate) fn take_appends(element: ObjectId) -> Vec<(usize, usize)> {
+    APPENDS.with(|a| a.borrow_mut().remove(&element).unwrap_or_default())
+}
+
+/// `element` is gone from its chart.
+pub(crate) fn forget(element: ObjectId) {
+    CHART_OF.with(|c| c.borrow_mut().remove(&element));
+    DIRTY.with(|d| d.borrow_mut().remove(&element));
+    APPENDS.with(|a| a.borrow_mut().remove(&element));
+}
+
+pub(crate) fn adopt(element: ObjectId, chart: ObjectId) {
+    CHART_OF.with(|c| c.borrow_mut().insert(element, chart));
+}
+
+/// Whether `element` changed since it was last read; clears the mark.
+pub(crate) fn take_dirty(element: ObjectId) -> bool {
+    DIRTY.with(|d| d.borrow_mut().remove(&element))
+}
+
+/// One element's properties, sorted by where they go.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Parts {
+    /// The component list the element is one of: `series`, `xAxis`, `legend`, …
+    pub slot: &'static str,
+    /// The `type` it writes (`line`, `value`, `slider`), if any.
+    pub kind: Option<&'static str>,
+    /// The option keys its plain properties set.
+    pub frag: Map<String, Json>,
+    /// Numeric columns: `values`, `xValues`, `open`, …
+    pub cols: Vec<(&'static str, Vec<f64>)>,
+    /// Text columns: `names`, `categories`, `hidden`, …
+    pub texts: Vec<(&'static str, Vec<String>)>,
+    /// Structured values: `root`, `nodes`, `links`, `items`, …
+    pub structs: Vec<(&'static str, Json)>,
+    /// Other elements it names: `xAxis`, `yAxis`, `source`, …
+    pub refs: Vec<(&'static str, ObjectId)>,
+    /// Role names and other words that are not option keys.
+    pub words: Vec<(&'static str, String)>,
+    /// A model to read the data from.
+    pub model: Option<Value>,
+}
+
+impl Parts {
+    pub fn col(&self, name: &str) -> Option<&[f64]> {
+        self.cols
+            .iter()
+            .find(|(n, c)| *n == name && !c.is_empty())
+            .map(|(_, c)| c.as_slice())
+    }
+    pub fn text(&self, name: &str) -> Option<&[String]> {
+        self.texts
+            .iter()
+            .find(|(n, c)| *n == name && !c.is_empty())
+            .map(|(_, c)| c.as_slice())
+    }
+    pub fn structured(&self, name: &str) -> Option<&Json> {
+        self.structs
+            .iter()
+            .find(|(n, v)| *n == name && !v.is_null())
+            .map(|(_, v)| v)
+    }
+    pub fn reference(&self, name: &str) -> Option<ObjectId> {
+        self.refs.iter().find(|(n, _)| *n == name).map(|(_, o)| *o)
+    }
+    pub fn word(&self, name: &str) -> Option<&str> {
+        self.words
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, w)| w.as_str())
+    }
+}
+
+/// Sets `path` (`lineStyle.width`) in `out` to `v`, making the objects on the way.
+fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
+    match path.split_once('.') {
+        None => {
+            out.insert(path.to_owned(), v);
+        }
+        Some((head, rest)) => {
+            let next = out
+                .entry(head.to_owned())
+                .or_insert_with(|| Json::Object(Map::new()));
+            if !next.is_object() {
+                *next = Json::Object(Map::new());
+            }
+            if let Json::Object(m) = next {
+                put_path(m, rest, v);
+            }
+        }
+    }
+}
+
+/// How a property's value goes into [`Parts`]. A path that starts with `@`
+/// is not an option key: the value goes to its column, word or reference
+/// under the property's name.
+pub(crate) trait Part: QmlValue {
+    /// What a value of the property is, for the importer's checks.
+    const KIND: Kind;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts);
+
+    /// Puts property `name` of `obj` as the engine holds it. A value a
+    /// script made (`Array.from(…)`, an object literal, an element's id)
+    /// stays with the engine and the field does not follow it, so the
+    /// property is read, and a script's value copied out as data.
+    fn take(
+        engine: &Engine,
+        obj: ObjectId,
+        name: &'static str,
+        path: &'static str,
+        out: &mut Parts,
+    ) {
+        let v = engine.read_by_name(obj, &camel(name));
+        if let Ok(x) = Self::from_value(&engine.deep_copy(&v)) {
+            x.put(name, path, out);
+        }
+    }
+}
+
+/// `x_axis` as QML writes it: `xAxis`.
+fn camel(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut up = false;
+    for c in name.chars() {
+        if c == '_' {
+            up = true;
+        } else if up {
+            out.extend(c.to_uppercase());
+            up = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The kinds of value a property holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Number,
+    Int,
+    Bool,
+    Text,
+    Numbers,
+    Texts,
+    /// A structured value: objects and arrays as written.
+    Structured,
+    /// Another element.
+    Element,
+    Model,
+}
+
+/// What the importer knows of an element type: its name, where it goes,
+/// and each property's QML name, option path and kind.
+#[derive(Debug)]
+pub struct Description {
+    pub qml: &'static str,
+    pub slot: &'static str,
+    pub kind: Option<&'static str>,
+    pub fields: &'static [(&'static str, &'static str, Kind)],
+}
+
+impl Part for Option<f64> {
+    const KIND: Kind = Kind::Number;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        if let Some(v) = self
+            && let Some(n) = serde_json::Number::from_f64(*v)
+        {
+            put_path(&mut out.frag, path, Json::Number(n));
+        }
+        let _ = name;
+    }
+}
+
+impl Part for Option<i32> {
+    const KIND: Kind = Kind::Int;
+    fn put(&self, _: &'static str, path: &'static str, out: &mut Parts) {
+        if let Some(v) = self {
+            put_path(&mut out.frag, path, Json::from(*v));
+        }
+    }
+}
+
+impl Part for Option<bool> {
+    const KIND: Kind = Kind::Bool;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        let Some(v) = self else { return };
+        if path.starts_with('@') {
+            out.words.push((name, v.to_string()));
+        } else {
+            put_path(&mut out.frag, path, Json::Bool(*v));
+        }
+    }
+}
+
+impl Part for Option<String> {
+    const KIND: Kind = Kind::Text;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        let Some(v) = self else { return };
+        if path.starts_with('@') {
+            out.words.push((name, v.clone()));
+        } else {
+            put_path(&mut out.frag, path, Json::String(v.clone()));
+        }
+    }
+}
+
+impl Part for Vec<f64> {
+    const KIND: Kind = Kind::Numbers;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        if path.starts_with('@') {
+            out.cols.push((name, self.clone()));
+        } else if !self.is_empty() {
+            put_path(&mut out.frag, path, Json::from(self.clone()));
+        }
+    }
+}
+
+impl Part for Vec<String> {
+    const KIND: Kind = Kind::Texts;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        if path.starts_with('@') {
+            out.texts.push((name, self.clone()));
+        } else if !self.is_empty() {
+            put_path(&mut out.frag, path, Json::from(self.clone()));
+        }
+    }
+}
+
+/// A structured property (`root`, `nodes`, `items`, …): a `var`, so that
+/// what a script writes, objects and arrays, is kept as written.
+#[derive(Clone, Debug, Default)]
+pub struct Data(pub Value);
+
+impl QmlValue for Data {
+    fn type_tag() -> TypeTag {
+        TypeTag::Var
+    }
+    fn to_value(&self) -> Value {
+        self.0.clone()
+    }
+    fn from_value(v: &Value) -> Result<Self, ConvertError> {
+        Ok(Data(v.clone()))
+    }
+}
+
+impl Part for Data {
+    const KIND: Kind = Kind::Structured;
+    /// Takes the value as data: [`Part::take`] copied a script's out.
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        if let Ok(j) = <Json as QmlValue>::from_value(&self.0) {
+            j.put(name, path, out);
+        }
+    }
+}
+
+impl Part for Json {
+    const KIND: Kind = Kind::Structured;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        if self.is_null() {
+            return;
+        }
+        if path.starts_with('@') {
+            out.structs.push((name, self.clone()));
+        } else {
+            put_path(&mut out.frag, path, self.clone());
+        }
+    }
+}
+
+impl Part for Option<ObjectId> {
+    const KIND: Kind = Kind::Element;
+    fn put(&self, name: &'static str, _: &'static str, out: &mut Parts) {
+        if let Some(o) = self {
+            out.refs.push((name, *o));
+        }
+    }
+}
+
+impl Part for Value {
+    const KIND: Kind = Kind::Model;
+    fn put(&self, _: &'static str, _: &'static str, out: &mut Parts) {
+        if !matches!(self, Value::Undefined | Value::Null) {
+            out.model = Some(self.clone());
+        }
+    }
+}
+
+/// An element: what it reads into [`Parts`].
+pub(crate) trait Element: QmlType {
+    /// What `obj`, one of these, holds now.
+    fn parts(engine: &Engine, obj: ObjectId) -> Parts;
+}
+
+/// Declares an element type: its QML name, the component list it is one of,
+/// the `type` it writes, and each property with the option path it sets.
+/// `series` adds the properties every series has.
+/// The `type` an element writes, if it names one.
+const fn kind_of(kinds: &[&'static str]) -> Option<&'static str> {
+    match kinds {
+        [k, ..] => Some(k),
+        [] => None,
+    }
+}
+
+macro_rules! element {
+    (
+        $(#[$doc:meta])*
+        $name:ident as $qml:literal in $slot:literal $(/ $kind:literal)? {
+            $( $(#[$fdoc:meta])* $field:ident : $ty:ty => $path:literal ),* $(,)?
+        }
+    ) => {
+        $(#[$doc])*
+        #[derive(Debug, Default, QmlObject)]
+        #[qml(module = "Ljos.Charts", name = $qml, extends = QtObject)]
+        pub struct $name {
+            #[qml(base)]
+            pub object: QtObject,
+            $(
+                $(#[$fdoc])*
+                #[qml(notify, change = crate::elements::touched)]
+                pub $field: $ty,
+            )*
+        }
+
+        impl $name {
+            /// What the importer knows of this type.
+            pub const DESCRIPTION: Description = Description {
+                qml: $qml,
+                slot: $slot,
+                kind: kind_of(&[$($kind)?]),
+                fields: &[$( (stringify!($field), $path, <$ty as Part>::KIND) ),*],
+            };
+        }
+
+        impl Element for $name {
+            fn parts(engine: &Engine, obj: ObjectId) -> Parts {
+                let mut out = Parts { slot: $slot, kind: None $(.or(Some($kind)))?, ..Parts::default() };
+                $( <$ty as Part>::take(engine, obj, stringify!($field), $path, &mut out); )*
+                out
+            }
+        }
+    };
+}
+
+/// [`element!`] for a series: the properties every series has, then its own.
+macro_rules! series {
+    (
+        $(#[$doc:meta])*
+        $name:ident as $qml:literal = $kind:literal {
+            $( $(#[$fdoc:meta])* $field:ident : $ty:ty => $path:literal ),* $(,)?
+        }
+    ) => {
+        element! {
+            $(#[$doc])*
+            $name as $qml in "series" / $kind {
+                /// The series' name: the legend's and the tooltip's.
+                name: Option<String> => "name",
+                /// The series' colour, in place of the palette's.
+                color: Option<String> => "itemStyle.color",
+                opacity: Option<f64> => "itemStyle.opacity",
+                label_visible: Option<bool> => "label.show",
+                label_position: Option<String> => "label.position",
+                /// ECharts' template: `{a}` series, `{b}` name, `{c}` value.
+                label_formatter: Option<String> => "label.formatter",
+                label_rotate: Option<f64> => "label.rotate",
+                label_color: Option<String> => "label.color",
+                label_size: Option<f64> => "label.fontSize",
+                /// `self`, `series`, `adjacency`, `ancestor`, `descendant`, `none`.
+                emphasis_focus: Option<String> => "emphasis.focus",
+                animation: Option<bool> => "animation",
+                /// The values: y on a cartesian chart, the size of a slice.
+                values: Vec<f64> => "@",
+                /// The x of each value, on a value or time x axis.
+                x_values: Vec<f64> => "@",
+                /// The y of each value, where `values` is a third dimension (heatmap).
+                y_values: Vec<f64> => "@",
+                /// The name of each value (pie slices, funnel steps).
+                names: Vec<String> => "@",
+                /// ECharts' per-item form, `{ name, value, itemStyle, label }`.
+                items: Data => "@",
+                /// An item model to read the values from, by the roles below.
+                model: Value => "@",
+                x_role: Option<String> => "@",
+                y_role: Option<String> => "@",
+                value_role: Option<String> => "@",
+                name_role: Option<String> => "@",
+                /// A `ChartData` that holds the columns in Rust.
+                source: Option<ObjectId> => "@",
+                /// A `Dataset` whose columns `xRole` and `valueRole` name.
+                dataset: Option<ObjectId> => "@",
+                /// The axis this series is on; the first x axis by default.
+                x_axis: Option<ObjectId> => "@",
+                /// The axis this series is on; the first y axis by default.
+                y_axis: Option<ObjectId> => "@",
+                $( $(#[$fdoc])* $field : $ty => $path ),*
+            }
+        }
+    };
+}
+
+/// The properties every cartesian axis has, then its own.
+macro_rules! axis {
+    (
+        $(#[$doc:meta])*
+        $name:ident as $qml:literal = $kind:literal {
+            $( $(#[$fdoc:meta])* $field:ident : $ty:ty => $path:literal ),* $(,)?
+        }
+    ) => {
+        element! {
+            $(#[$doc])*
+            $name as $qml in "axis" / $kind {
+                /// `x` (horizontal) or `y` (vertical). Unset, the first axis
+                /// declared is x and the next y.
+                dimension: Option<String> => "@",
+                name: Option<String> => "name",
+                /// `start`, `middle`, `end`: where the name sits.
+                name_location: Option<String> => "nameLocation",
+                min: Option<f64> => "min",
+                max: Option<f64> => "max",
+                /// Fit the values without taking in zero.
+                scale: Option<bool> => "scale",
+                split_number: Option<i32> => "splitNumber",
+                inverse: Option<bool> => "inverse",
+                /// `bottom`/`top` for x, `left`/`right` for y.
+                position: Option<String> => "position",
+                offset: Option<f64> => "offset",
+                split_lines: Option<bool> => "splitLine.show",
+                split_areas: Option<bool> => "splitArea.show",
+                label_rotate: Option<f64> => "axisLabel.rotate",
+                label_formatter: Option<String> => "axisLabel.formatter",
+                labels_visible: Option<bool> => "axisLabel.show",
+                ticks_visible: Option<bool> => "axisTick.show",
+                line_visible: Option<bool> => "axisLine.show",
+                /// The plot area this axis belongs to; the first by default.
+                plot_area: Option<ObjectId> => "@",
+                $( $(#[$fdoc])* $field : $ty => $path ),*
+            }
+        }
+    };
+}
+
+element! {
+    /// The chart's title (`title`).
+    Title as "Title" in "title" {
+        text: Option<String> => "text",
+        subtext: Option<String> => "subtext",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+        text_align: Option<String> => "textAlign",
+    }
+}
+
+element! {
+    /// The legend (`legend`): one entry per series, or per item of a pie.
+    Legend as "Legend" in "legend" {
+        /// `horizontal` or `vertical`.
+        orient: Option<String> => "orient",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+        /// `true`/`multiple`, `single`, or `false`: what a click selects.
+        selected_mode: Option<String> => "selectedMode",
+        /// The names shown, in this order; all by default.
+        names: Vec<String> => "data",
+        /// The names shown as deselected, their series hidden.
+        hidden: Vec<String> => "@",
+        icon: Option<String> => "icon",
+        item_gap: Option<f64> => "itemGap",
+    }
+}
+
+element! {
+    /// The tooltip (`tooltip`).
+    Tooltip as "Tooltip" in "tooltip" {
+        /// `item`, `axis` or `none`.
+        trigger: Option<String> => "trigger",
+        /// The axis pointer: `line`, `shadow`, `cross` or `none`.
+        pointer: Option<String> => "axisPointer.type",
+        /// ECharts' template: `{a}` series, `{b}` name, `{c}` value.
+        formatter: Option<String> => "formatter",
+        visible: Option<bool> => "show",
+    }
+}
+
+element! {
+    /// The rectangle a cartesian chart plots in (`grid`).
+    PlotArea as "PlotArea" in "grid" {
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+        width: Option<String> => "width",
+        height: Option<String> => "height",
+        /// The rectangle takes in the axes' labels.
+        contain_label: Option<bool> => "containLabel",
+    }
+}
+
+axis! {
+    /// An axis of numbers (`xAxis`/`yAxis` with `type: "value"`).
+    ValueAxis as "ValueAxis" = "value" {
+        boundary_gap: Vec<f64> => "boundaryGap",
+    }
+}
+
+axis! {
+    /// An axis of named bands (`type: "category"`).
+    CategoryAxis as "CategoryAxis" = "category" {
+        categories: Vec<String> => "data",
+        /// A gap of half a band at either end, which bars want and lines may not.
+        boundary_gap: Option<bool> => "boundaryGap",
+    }
+}
+
+axis! {
+    /// An axis of times, in milliseconds since 1970 (`type: "time"`).
+    TimeAxis as "TimeAxis" = "time" {}
+}
+
+axis! {
+    /// An axis of numbers on a log scale (`type: "log"`).
+    LogAxis as "LogAxis" = "log" {
+        log_base: Option<f64> => "logBase",
+    }
+}
+
+element! {
+    /// A zoom window over an axis (`dataZoom`): by wheel and drag inside
+    /// the plot, or by a slider below it.
+    DataZoom as "DataZoom" in "dataZoom" {
+        /// `inside` or `slider`.
+        kind: Option<String> => "type",
+        /// The axis it windows; the first x axis by default.
+        axis: Option<ObjectId> => "@",
+        /// The window, in percent of the data.
+        start: Option<f64> => "start",
+        end: Option<f64> => "end",
+        /// The window, in the axis' values.
+        start_value: Option<f64> => "startValue",
+        end_value: Option<f64> => "endValue",
+        /// The window by the categories it starts and ends at.
+        start_category: Option<String> => "startValue",
+        end_category: Option<String> => "endValue",
+        /// `filter`, `weakFilter`, `empty`, `none`.
+        filter_mode: Option<String> => "filterMode",
+        left: Option<String> => "left",
+        right: Option<String> => "right",
+        top: Option<String> => "top",
+        bottom: Option<String> => "bottom",
+        height: Option<String> => "height",
+    }
+}
+
+/// The properties a colour map (`visualMap`) has, then its own.
+macro_rules! visual_map {
+    (
+        $(#[$doc:meta])*
+        $name:ident as $qml:literal = $kind:literal {
+            $( $(#[$fdoc:meta])* $field:ident : $ty:ty => $path:literal ),* $(,)?
+        }
+    ) => {
+        element! {
+            $(#[$doc])*
+            $name as $qml in "visualMap" / $kind {
+                min: Option<f64> => "min",
+                max: Option<f64> => "max",
+                /// The colours from `min` to `max`.
+                colors: Vec<String> => "inRange.color",
+                /// The dimension of the data it reads; the last by default.
+                dimension: Option<i32> => "dimension",
+                /// The series it colours, by their index; all by default.
+                series: Vec<f64> => "seriesIndex",
+                /// Handles to drag the range with.
+                calculable: Option<bool> => "calculable",
+                /// `horizontal` or `vertical`.
+                orient: Option<String> => "orient",
+                left: Option<String> => "left",
+                top: Option<String> => "top",
+                right: Option<String> => "right",
+                bottom: Option<String> => "bottom",
+                visible: Option<bool> => "show",
+                $( $(#[$fdoc])* $field : $ty => $path ),*
+            }
+        }
+    };
+}
+
+visual_map! {
+    /// A continuous colour map (`visualMap` with `type: "continuous"`).
+    ColorScale as "ColorScale" = "continuous" {}
+}
+
+visual_map! {
+    /// A colour map in steps (`visualMap` with `type: "piecewise"`).
+    ColorSteps as "ColorSteps" = "piecewise" {
+        split_number: Option<i32> => "splitNumber",
+        /// `[{ min, max, label, color }]`, in place of `splitNumber` equal steps.
+        pieces: Data => "pieces",
+    }
+}
+
+element! {
+    /// A table several series read by column (`dataset`).
+    Dataset as "Dataset" in "dataset" {
+        /// The rows, the first naming the columns unless `dimensions` does.
+        rows: Data => "source",
+        /// An item model to read the rows from, one column per role.
+        model: Value => "@",
+        dimensions: Vec<String> => "dimensions",
+    }
+}
+
+element! {
+    /// The radar's axes (`radar`).
+    RadarAxes as "RadarAxes" in "radar" {
+        /// `[{ name, max }]`, one per axis.
+        indicators: Data => "indicator",
+        /// `polygon` or `circle`.
+        shape: Option<String> => "shape",
+        center: Vec<String> => "center",
+        radius: Option<String> => "radius",
+        split_number: Option<i32> => "splitNumber",
+    }
+}
+
+element! {
+    /// One axis of a parallel chart (`parallelAxis`).
+    ParallelAxis as "ParallelAxis" in "parallelAxis" {
+        name: Option<String> => "name",
+        /// The column of each row this axis shows; the axis' place by default.
+        column: Option<i32> => "dim",
+        /// `value` or `category`.
+        kind: Option<String> => "type",
+        categories: Vec<String> => "data",
+        min: Option<f64> => "min",
+        max: Option<f64> => "max",
+        inverse: Option<bool> => "inverse",
+    }
+}
+
+series! {
+    /// A line through the values (`series` with `type: "line"`).
+    LineSeries as "LineSeries" = "line" {
+        smooth: Option<bool> => "smooth",
+        /// `start`, `middle` or `end`: a stepped line.
+        step: Option<String> => "step",
+        /// Series with the same stack are drawn one on another.
+        stack: Option<String> => "stack",
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        show_symbol: Option<bool> => "showSymbol",
+        line_width: Option<f64> => "lineStyle.width",
+        line_type: Option<String> => "lineStyle.type",
+        line_opacity: Option<f64> => "lineStyle.opacity",
+        line_color: Option<String> => "lineStyle.color",
+        connect_nulls: Option<bool> => "connectNulls",
+        /// `lttb`, `average`, `min`, `max`, `minmax`, `sum`.
+        sampling: Option<String> => "sampling",
+        large: Option<bool> => "large",
+        large_threshold: Option<f64> => "largeThreshold",
+        /// Fill the area under the line.
+        area: Option<bool> => "@",
+        area_color: Option<String> => "areaStyle.color",
+        area_opacity: Option<f64> => "areaStyle.opacity",
+    }
+}
+
+series! {
+    /// A line with the area under it filled: a `LineSeries` with `area` set.
+    AreaSeries as "AreaSeries" = "line" {
+        smooth: Option<bool> => "smooth",
+        step: Option<String> => "step",
+        stack: Option<String> => "stack",
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        show_symbol: Option<bool> => "showSymbol",
+        line_width: Option<f64> => "lineStyle.width",
+        line_type: Option<String> => "lineStyle.type",
+        line_opacity: Option<f64> => "lineStyle.opacity",
+        line_color: Option<String> => "lineStyle.color",
+        connect_nulls: Option<bool> => "connectNulls",
+        sampling: Option<String> => "sampling",
+        area_color: Option<String> => "areaStyle.color",
+        area_opacity: Option<f64> => "areaStyle.opacity",
+    }
+}
+
+series! {
+    /// Bars from the axis to the values (`type: "bar"`).
+    BarSeries as "BarSeries" = "bar" {
+        stack: Option<String> => "stack",
+        bar_width: Option<String> => "barWidth",
+        bar_gap: Option<String> => "barGap",
+        bar_category_gap: Option<String> => "barCategoryGap",
+        border_radius: Option<f64> => "itemStyle.borderRadius",
+        /// Each corner's radius: top left, top right, bottom right, bottom left.
+        corner_radii: Vec<f64> => "itemStyle.borderRadius",
+        border_color: Option<String> => "itemStyle.borderColor",
+        border_width: Option<f64> => "itemStyle.borderWidth",
+        show_background: Option<bool> => "showBackground",
+        large: Option<bool> => "large",
+        large_threshold: Option<f64> => "largeThreshold",
+    }
+}
+
+series! {
+    /// A symbol at each point (`type: "scatter"`).
+    ScatterSeries as "ScatterSeries" = "scatter" {
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        border_color: Option<String> => "itemStyle.borderColor",
+        border_width: Option<f64> => "itemStyle.borderWidth",
+        large: Option<bool> => "large",
+        large_threshold: Option<f64> => "largeThreshold",
+    }
+}
+
+series! {
+    /// Slices of a circle or ring (`type: "pie"`).
+    PieSeries as "PieSeries" = "pie" {
+        /// `[outer]` or `[inner, outer]`, in pixels or as `"40%"`.
+        radius: Vec<String> => "radius",
+        center: Vec<String> => "center",
+        /// `radius` or `area`: a Nightingale rose.
+        rose_type: Option<String> => "roseType",
+        start_angle: Option<f64> => "startAngle",
+        clockwise: Option<bool> => "clockwise",
+        pad_angle: Option<f64> => "padAngle",
+        border_radius: Option<f64> => "itemStyle.borderRadius",
+        border_color: Option<String> => "itemStyle.borderColor",
+        border_width: Option<f64> => "itemStyle.borderWidth",
+    }
+}
+
+series! {
+    /// Open, close, low and high per category (`type: "candlestick"`).
+    CandlestickSeries as "CandlestickSeries" = "candlestick" {
+        open: Vec<f64> => "@",
+        close: Vec<f64> => "@",
+        low: Vec<f64> => "@",
+        high: Vec<f64> => "@",
+        open_role: Option<String> => "@",
+        close_role: Option<String> => "@",
+        low_role: Option<String> => "@",
+        high_role: Option<String> => "@",
+        up_color: Option<String> => "itemStyle.color",
+        down_color: Option<String> => "itemStyle.color0",
+        up_border_color: Option<String> => "itemStyle.borderColor",
+        down_border_color: Option<String> => "itemStyle.borderColor0",
+        bar_width: Option<String> => "barWidth",
+    }
+}
+
+series! {
+    /// A box and whiskers per category (`type: "boxplot"`).
+    BoxplotSeries as "BoxplotSeries" = "boxplot" {
+        min: Vec<f64> => "@",
+        q1: Vec<f64> => "@",
+        median: Vec<f64> => "@",
+        q3: Vec<f64> => "@",
+        max: Vec<f64> => "@",
+        box_width: Vec<String> => "boxWidth",
+        border_color: Option<String> => "itemStyle.borderColor",
+        border_width: Option<f64> => "itemStyle.borderWidth",
+    }
+}
+
+series! {
+    /// A cell per x and y, coloured by its value (`type: "heatmap"`).
+    HeatmapSeries as "HeatmapSeries" = "heatmap" {}
+}
+
+series! {
+    /// A polygon per row over the radar's axes (`type: "radar"`).
+    RadarSeries as "RadarSeries" = "radar" {
+        /// `[{ name, value: [...] }]`, one polygon each.
+        rows: Data => "@",
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        line_width: Option<f64> => "lineStyle.width",
+        area: Option<bool> => "@",
+        area_opacity: Option<f64> => "areaStyle.opacity",
+    }
+}
+
+series! {
+    /// A dial (`type: "gauge"`).
+    GaugeSeries as "GaugeSeries" = "gauge" {
+        min: Option<f64> => "min",
+        max: Option<f64> => "max",
+        start_angle: Option<f64> => "startAngle",
+        end_angle: Option<f64> => "endAngle",
+        split_number: Option<i32> => "splitNumber",
+        radius: Option<String> => "radius",
+        center: Vec<String> => "center",
+        progress: Option<bool> => "progress.show",
+        progress_width: Option<f64> => "progress.width",
+        pointer: Option<bool> => "pointer.show",
+        detail_formatter: Option<String> => "detail.formatter",
+        /// The number in the middle counts to a new value.
+        detail_animates: Option<bool> => "detail.valueAnimation",
+    }
+}
+
+series! {
+    /// Steps narrowing by value (`type: "funnel"`).
+    FunnelSeries as "FunnelSeries" = "funnel" {
+        min: Option<f64> => "min",
+        max: Option<f64> => "max",
+        min_size: Option<String> => "minSize",
+        max_size: Option<String> => "maxSize",
+        /// `descending`, `ascending` or `none`.
+        sort: Option<String> => "sort",
+        gap: Option<f64> => "gap",
+        orient: Option<String> => "orient",
+        funnel_align: Option<String> => "funnelAlign",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+        width: Option<String> => "width",
+        height: Option<String> => "height",
+    }
+}
+
+series! {
+    /// Nodes and the links between them (`type: "graph"`).
+    GraphSeries as "GraphSeries" = "graph" {
+        /// `none` (the nodes' own x and y), `circular` or `force`.
+        layout: Option<String> => "layout",
+        /// `[{ name, x, y, value, category, symbolSize }]`.
+        nodes: Data => "@",
+        /// `[{ source, target, value, lineStyle, label }]`, by node name or index.
+        links: Data => "@",
+        categories: Data => "categories",
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        /// The view pans and zooms by drag and wheel.
+        roam: Option<bool> => "roam",
+        draggable: Option<bool> => "draggable",
+        /// The symbols at a link's two ends: `none`, `arrow`, `circle`, …
+        edge_symbols: Vec<String> => "edgeSymbol",
+        edge_symbol_size: Vec<f64> => "edgeSymbolSize",
+        edge_label_visible: Option<bool> => "edgeLabel.show",
+        edge_label_size: Option<f64> => "edgeLabel.fontSize",
+        edge_label_formatter: Option<String> => "edgeLabel.formatter",
+        line_width: Option<f64> => "lineStyle.width",
+        line_opacity: Option<f64> => "lineStyle.opacity",
+        line_color: Option<String> => "lineStyle.color",
+        curveness: Option<f64> => "lineStyle.curveness",
+        repulsion: Option<f64> => "force.repulsion",
+        edge_length: Option<f64> => "force.edgeLength",
+        gravity: Option<f64> => "force.gravity",
+    }
+}
+
+series! {
+    /// A tree of nodes (`type: "tree"`).
+    TreeSeries as "TreeSeries" = "tree" {
+        /// `{ name, value, children: [...] }`.
+        root: Data => "@",
+        /// `orthogonal` or `radial`.
+        layout: Option<String> => "layout",
+        /// `LR`, `RL`, `TB`, `BT`.
+        orient: Option<String> => "orient",
+        initial_tree_depth: Option<i32> => "initialTreeDepth",
+        /// A click on a node folds or unfolds it.
+        expand_and_collapse: Option<bool> => "expandAndCollapse",
+        symbol: Option<String> => "symbol",
+        symbol_size: Option<f64> => "symbolSize",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+    }
+}
+
+series! {
+    /// Nested rectangles by value (`type: "treemap"`).
+    TreemapSeries as "TreemapSeries" = "treemap" {
+        root: Data => "@",
+        leaf_depth: Option<i32> => "leafDepth",
+        roam: Option<bool> => "roam",
+        /// `zoomToNode`, `link` or `false`.
+        node_click: Option<String> => "nodeClick",
+        /// The path from the root to the node shown, to click back up.
+        breadcrumb: Option<bool> => "breadcrumb.show",
+        gap_width: Option<f64> => "itemStyle.gapWidth",
+        border_color: Option<String> => "itemStyle.borderColor",
+        border_width: Option<f64> => "itemStyle.borderWidth",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+    }
+}
+
+series! {
+    /// Nested rings by value (`type: "sunburst"`).
+    SunburstSeries as "SunburstSeries" = "sunburst" {
+        root: Data => "@",
+        radius: Vec<String> => "radius",
+        center: Vec<String> => "center",
+        sort: Option<String> => "sort",
+        node_click: Option<String> => "nodeClick",
+        /// `radial`, `tangential`, or none: how the labels turn with their ring.
+        label_turn: Option<String> => "label.rotate",
+    }
+}
+
+series! {
+    /// Flows between nodes (`type: "sankey"`).
+    SankeySeries as "SankeySeries" = "sankey" {
+        nodes: Data => "@",
+        links: Data => "@",
+        orient: Option<String> => "orient",
+        node_width: Option<f64> => "nodeWidth",
+        node_gap: Option<f64> => "nodeGap",
+        /// `justify`, `left`, `right`.
+        node_align: Option<String> => "nodeAlign",
+        layout_iterations: Option<i32> => "layoutIterations",
+        curveness: Option<f64> => "lineStyle.curveness",
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
+    }
+}
+
+series! {
+    /// A line per row across the parallel axes (`type: "parallel"`).
+    ParallelSeries as "ParallelSeries" = "parallel" {
+        /// One array of values per line, one value per axis.
+        rows: Data => "@",
+        line_width: Option<f64> => "lineStyle.width",
+        line_opacity: Option<f64> => "lineStyle.opacity",
+        smooth: Option<bool> => "smooth",
+    }
+}
+
+/// Calls `$m!` with every element type.
+macro_rules! every_element {
+    ($m:ident) => {
+        $m!(
+            Title,
+            Legend,
+            Tooltip,
+            PlotArea,
+            ValueAxis,
+            CategoryAxis,
+            TimeAxis,
+            LogAxis,
+            DataZoom,
+            ColorScale,
+            ColorSteps,
+            Dataset,
+            RadarAxes,
+            ParallelAxis,
+            LineSeries,
+            AreaSeries,
+            BarSeries,
+            ScatterSeries,
+            PieSeries,
+            CandlestickSeries,
+            BoxplotSeries,
+            HeatmapSeries,
+            RadarSeries,
+            GaugeSeries,
+            FunnelSeries,
+            GraphSeries,
+            TreeSeries,
+            TreemapSeries,
+            SunburstSeries,
+            SankeySeries,
+            ParallelSeries
+        )
+    };
+}
+pub(crate) use every_element;
+
+/// The parts of `obj` if it is an element, read untracked.
+pub(crate) fn parts_of(engine: &Engine, obj: ObjectId) -> Option<Parts> {
+    macro_rules! try_each {
+        ($($t:ident),*) => {
+            $(
+                if engine.with(obj, |_: &$t| ()).is_ok() {
+                    let mut p = $t::parts(engine, obj);
+                    if stringify!($t) == "AreaSeries" {
+                        p.words.push(("area", "true".to_owned()));
+                    }
+                    return Some(p);
+                }
+            )*
+        };
+    }
+    every_element!(try_each);
+    None
+}
+
+/// What the importer knows of every element type, in the order it writes them.
+pub fn descriptions() -> Vec<&'static Description> {
+    macro_rules! each {
+        ($($t:ident),*) => { vec![$(&$t::DESCRIPTION),*] };
+    }
+    every_element!(each)
+}

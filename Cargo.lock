@@ -2338,6 +2338,7 @@ dependencies = [
  "ljos",
  "ljos_charts_core",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

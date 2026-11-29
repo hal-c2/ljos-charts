@@ -1,18 +1,37 @@
-//! `Ljos.Charts`: the `Chart` item, which draws an Apache ECharts option.
+//! `Ljos.Charts`: the `Chart` item and the elements it is declared from.
+//!
+//! ```qml
+//! Chart {
+//!     Legend {}
+//!     CategoryAxis { categories: ["Mon", "Tue", "Wed"] }
+//!     ValueAxis {}
+//!     BarSeries { name: "Sales"; values: [120, 200, 150] }
+//! }
+//! ```
 //!
 //! A derived work of Apache ECharts (`src/core/echarts.ts`, the `ECharts`
-//! instance: `setOption`, `dispatchAction`, the events it fires) and of
+//! instance: its option, `dispatchAction`, the events it fires) and of
 //! ZRender (`src/zrender.ts`, `src/Handler.ts`: the painter and the pointer
 //! handling it hands to elements). Not affiliated with or endorsed by the
 //! Apache Software Foundation.
 //!
 //! Everything a chart decides is in `ljos_charts_core`, which knows no
-//! toolkit. This crate is the seam to Ljós: the option crosses as text, the
-//! core's marks become display-list ops, and pointer and wheel input goes
-//! back to the core. The same source builds for the desktop and, with the
-//! `web` feature, for ljos-web, whose facade replays the ops on a canvas.
+//! toolkit. This crate is the seam to Ljós: each element's typed properties
+//! become one part of the core's option, and only the parts that changed
+//! cross again; the core's marks become display-list ops; and pointer and
+//! wheel input goes back to the core. The same source builds for the
+//! desktop and, with the `web` feature, for ljos-web, whose facade replays
+//! the ops on a canvas.
+
+mod data;
+mod elements;
+mod host;
+pub mod import;
+#[cfg(feature = "workload")]
+mod workload;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -20,37 +39,46 @@ use ljos::item::{self, DisplayListBuilder, ItemPaint, Rgba, TextEngine, kurbo};
 use ljos::prelude::*;
 use ljos_charts_core::scene::{self as cs, Align, Baseline, Fill, Mark, Measure, Seg};
 use ljos_charts_core::{Anim, Response};
-use serde_json::Value;
+use serde_json::{Map, Value as Json, json};
 
-/// An Apache ECharts chart: what `echarts.init(dom)` gives, as an item.
+pub use data::{ChartData, Columns};
+pub use elements::*;
+
+use data::Rows;
+use elements::Parts;
+
+/// A chart: the series, axes and components declared in it, drawn.
 ///
-/// `option` is the option as JSON text, as `JSON.stringify(option)` writes
-/// it; `setOption` is the call of the same name. `reveal` and `morph` are
-/// the entrance and the change to the last option, each 0 to 1, for an
-/// animation to drive: the item never runs a clock of its own, so a chart
-/// that is still costs nothing.
+/// `reveal` and `morph` are the entrance and the change to the last
+/// values, each 0 to 1, for an animation to drive: the item never runs a
+/// clock of its own, so a chart that is still costs nothing. `animate`
+/// tells when a change wants `morph` played.
 #[derive(Debug, QmlObject)]
 #[qml(module = "Ljos.Charts", name = "Chart", extends = Item)]
 pub struct Chart {
     #[qml(base)]
     pub item: Item,
-    /// The option, as JSON text.
-    #[qml(notify)]
-    pub option: String,
-    /// `setOption(option, { notMerge })` for `option`: replace rather than merge.
-    #[qml(notify)]
-    pub not_merge: bool,
-    /// `"light"`, `"dark"`, a theme object as JSON text (an app's palette),
-    /// or empty for the one `dark` says.
+    /// `"light"` or `"dark"` for ECharts' own colours; empty, the app's
+    /// `Ljos.Design` colours where it imports them, else the one `dark` says.
     #[qml(notify)]
     pub theme: String,
-    /// The app's palette is dark: what an empty `theme` follows.
+    /// The app's palette is dark: what an empty `theme` follows without
+    /// `Ljos.Design`.
     #[qml(notify)]
     pub dark: bool,
+    /// The series colours, in turn, in place of the theme's.
+    #[qml(notify)]
+    pub palette: Vec<String>,
+    /// The background, in place of the theme's.
+    #[qml(notify)]
+    pub background_color: String,
+    /// The labels' colour, in place of the theme's.
+    #[qml(notify)]
+    pub text_color: String,
     /// The entrance, 0 (nothing drawn) to 1 (all drawn).
     #[qml(notify)]
     pub reveal: f64,
-    /// The change to the last option, 0 (as it was) to 1 (as it is).
+    /// The change to the last values, 0 (as they were) to 1 (as they are).
     #[qml(notify)]
     pub morph: f64,
     /// The person asked for less movement: changes fade, nothing slides.
@@ -77,10 +105,11 @@ impl Default for Chart {
     fn default() -> Self {
         Self {
             item: Item::default(),
-            option: String::new(),
-            not_merge: false,
             theme: String::new(),
             dark: false,
+            palette: Vec::new(),
+            background_color: String::new(),
+            text_color: String::new(),
             reveal: 1.0,
             morph: 1.0,
             reduced_motion: false,
@@ -92,93 +121,65 @@ impl Default for Chart {
 
 #[qml_impl]
 impl Chart {
-    /// An ECharts event (`click`, `legendselectchanged`, `datazoom`, …) as
-    /// JSON text: `{ "type": …, "seriesIndex": …, "dataIndex": …, … }`.
+    /// A person clicked an item: a bar, a point, a slice, a node.
+    /// `value` is the item's number, or NaN where it has several.
     #[qml(signal)]
-    fn chart_event(json: String);
+    fn clicked(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
 
-    /// The values changed under the person's hand or a `setOption`: play
-    /// `morph` from 0 to 1.
+    /// The pointer came onto an item.
+    #[qml(signal)]
+    fn hovered(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
+
+    /// The pointer left an item.
+    #[qml(signal)]
+    fn unhovered(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
+
+    /// A legend entry was switched: its series is `shown` or hidden.
+    #[qml(signal)]
+    fn legend_toggled(name: String, shown: bool);
+
+    /// Zoom window `index` moved to `start`..`end`, in percent.
+    #[qml(signal)]
+    fn zoomed(index: i32, start: f64, end: f64);
+
+    /// The values changed, under the person's hand or from a property:
+    /// play `morph` from 0 to 1.
     #[qml(signal)]
     fn animate();
-
-    /// `chart.setOption(option, notMerge)`, with the option as JSON text.
-    #[qml(invokable)]
-    fn set_option(cx: &Cx, json: String, not_merge: bool) {
-        let Ok(next) = serde_json::from_str::<Value>(&json) else {
-            return;
-        };
-        let core = core_of(cx.engine, cx.this);
-        core.0.borrow_mut().chart.set_option(&next, not_merge);
-        respond(
-            cx.engine,
-            cx.this,
-            Response {
-                repaint: true,
-                animate: true,
-                ..Default::default()
-            },
-        );
-    }
-
-    /// The option as it now stands, merged, as JSON text.
-    #[qml(invokable)]
-    fn get_option(cx: &Cx) -> String {
-        core_of(cx.engine, cx.this)
-            .0
-            .borrow()
-            .chart
-            .option()
-            .to_string()
-    }
 
     /// The pointer is at (`x`, `y`) in the item, not pressed: what a
     /// `HoverHandler` sees. Shows the tooltip and the hover emphasis.
     #[qml(invokable)]
     fn hover(cx: &Cx, x: f64, y: f64) {
-        let r = core_of(cx.engine, cx.this)
-            .0
-            .borrow_mut()
-            .chart
-            .pointer_move(cs::Point::new(x, y));
-        respond(cx.engine, cx.this, r);
+        with_core(cx.engine, cx.this, |c| c.pointer_move(cs::Point::new(x, y)));
     }
 
     /// The pointer left the item.
     #[qml(invokable)]
     fn leave(cx: &Cx) {
-        let r = core_of(cx.engine, cx.this).0.borrow_mut().chart.leave();
-        respond(cx.engine, cx.this, r);
+        with_core(cx.engine, cx.this, |c| c.leave());
     }
 
-    /// `dispatchAction({ type: "dataZoom", dataZoomIndex, start, end })`.
+    /// Moves zoom window `index` to `start`..`end`, in percent.
     #[qml(invokable)]
     fn zoom_to(cx: &Cx, index: i32, start: f64, end: f64) {
-        let r = core_of(cx.engine, cx.this).0.borrow_mut().chart.zoom_to(
-            index.max(0) as usize,
-            start,
-            end,
-        );
-        respond(cx.engine, cx.this, r);
+        with_core(cx.engine, cx.this, |c| {
+            c.zoom_to(index.max(0) as usize, start, end)
+        });
     }
 
-    /// `dispatchAction({ type: "legendToggleSelect", name })`.
+    /// Switches the legend entry `name`, as a click on it does.
     #[qml(invokable)]
     fn toggle_legend(cx: &Cx, name: String) {
-        let r = core_of(cx.engine, cx.this)
-            .0
-            .borrow_mut()
-            .chart
-            .toggle_legend(&name);
-        respond(cx.engine, cx.this, r);
+        with_core(cx.engine, cx.this, |c| c.toggle_legend(&name));
     }
 
-    /// The window of dataZoom `index`, as `[start, end]` percent in JSON.
+    /// Zoom window `index` as `[start, end]`, in percent.
     #[qml(invokable)]
-    fn zoom_window(cx: &Cx, index: i32) -> String {
+    fn zoom_window(cx: &Cx, index: i32) -> Vec<f64> {
         let core = core_of(cx.engine, cx.this);
         let state = core.0.borrow();
-        let shown = ljos_charts_core::zoom::zooms(state.chart.option())
+        ljos_charts_core::zoom::zooms(state.chart.option())
             .get(index.max(0) as usize)
             .and_then(|z| {
                 z.axes
@@ -186,8 +187,8 @@ impl Chart {
                     .and_then(|k| state.chart.zoom_windows().get(k))
                     .copied()
             })
-            .unwrap_or([0.0, 100.0]);
-        serde_json::json!(shown).to_string()
+            .unwrap_or([0.0, 100.0])
+            .to_vec()
     }
 
     /// What the tooltip shows as last painted, as lines of text (its header,
@@ -202,23 +203,34 @@ impl Chart {
             .to_owned()
     }
 
-    /// Where a part was last drawn, as `[x, y]` in the item, or `null`:
+    /// Where a part was last drawn, as `[x, y]` in the item, or `[]`:
     /// `item:<series>:<data>`, `legend:<name>`, `grid:<index>`,
     /// `slider:<index>:start|end|filler`. For placing things by the chart
     /// (a popup by a bar) and for driving it as a person would.
     #[qml(invokable)]
-    fn point_of(cx: &Cx, part: String) -> String {
+    fn point_of(cx: &Cx, part: String) -> Vec<f64> {
         let p = core_of(cx.engine, cx.this).0.borrow().chart.point_of(&part);
-        p.map_or_else(
-            || "null".to_owned(),
-            |p| serde_json::json!([p.x, p.y]).to_string(),
-        )
+        p.map_or_else(Vec::new, |p| vec![p.x, p.y])
     }
 
-    /// What the chart shows as last drawn, as JSON: `grids`, `axes` (each
-    /// with its `ticks`), `legend` (each `name` and whether `selected`),
-    /// `sliders` (each window), `items` (each `name`, `value`, `color`),
-    /// and the theme's `background` and `palette`.
+    /// The series names the legend has switched off.
+    #[qml(invokable)]
+    fn hidden_series(cx: &Cx) -> Vec<String> {
+        core_of(cx.engine, cx.this)
+            .0
+            .borrow()
+            .chart
+            .hidden()
+            .iter()
+            .cloned()
+            .collect()
+    }
+
+    /// A diagnostic, for tests and tools that inspect a chart: what it
+    /// shows as last drawn, as JSON text: `grids`, `axes` (each with its
+    /// `ticks`), `legend` (each `name` and whether `selected`), `sliders`
+    /// (each window), `items` (each `name`, `value`, `color`), and the
+    /// theme's `background` and `palette`. Not a way to change it.
     #[qml(invokable)]
     fn describe(cx: &Cx) -> String {
         core_of(cx.engine, cx.this)
@@ -228,20 +240,30 @@ impl Chart {
             .describe()
             .to_string()
     }
-
-    /// The series names the legend has switched off, as a JSON array.
-    #[qml(invokable)]
-    fn hidden_series(cx: &Cx) -> String {
-        serde_json::json!(core_of(cx.engine, cx.this).0.borrow().chart.hidden()).to_string()
-    }
 }
 
-/// The core's chart, and what of the item's properties it was last given.
+/// An item model a series or a dataset reads, and its listener.
+struct Watch {
+    key: Option<usize>,
+    model: host::Model,
+    id: u64,
+}
+
+/// The core's chart, and what of the elements it was last given.
 #[derive(Default)]
 struct State {
     chart: ljos_charts_core::Chart,
-    option: String,
-    theme: Option<(String, bool)>,
+    /// Every object declared in the chart as last read, and whether it is
+    /// an element.
+    seen: HashMap<ObjectId, bool>,
+    /// The elements, in the order written.
+    elements: Vec<ObjectId>,
+    /// Each element's properties as last read.
+    parts: HashMap<ObjectId, Parts>,
+    /// Each element's list and index in the core's option.
+    placed: HashMap<ObjectId, (&'static str, usize)>,
+    watches: HashMap<ObjectId, Watch>,
+    theme: Option<Json>,
 }
 
 #[derive(Clone, Default)]
@@ -259,7 +281,15 @@ fn core_of(engine: &Engine, chart: ObjectId) -> Core {
         .unwrap_or_default()
 }
 
-/// What an input did, done: a repaint, the events told, the morph asked for.
+fn int(v: Option<&Json>) -> i32 {
+    v.and_then(Json::as_i64).unwrap_or(-1) as i32
+}
+
+fn text(v: Option<&Json>) -> String {
+    v.and_then(Json::as_str).unwrap_or_default().to_owned()
+}
+
+/// What an input did, done: a repaint, the signals emitted, the morph asked for.
 fn respond(engine: &Engine, chart: ObjectId, r: Response) {
     let cursor = r.cursor.unwrap_or("").to_owned();
     if item::prop(engine, chart, Chart::CURSOR) != cursor {
@@ -270,7 +300,46 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
     }
     let cx = Cx::new(engine, chart);
     for e in r.events {
-        let _ = Chart::emit_chart_event(&cx, e.to_string());
+        let item = || {
+            (
+                int(e.get("seriesIndex")),
+                int(e.get("dataIndex")),
+                text(e.get("seriesName")),
+                text(e.get("name")),
+                e.get("value").and_then(Json::as_f64).unwrap_or(f64::NAN),
+            )
+        };
+        let _ = match e.get("type").and_then(Json::as_str) {
+            Some("click") => {
+                let (s, d, sn, n, v) = item();
+                Chart::emit_clicked(&cx, s, d, sn, n, v)
+            }
+            Some("mouseover") => {
+                let (s, d, sn, n, v) = item();
+                Chart::emit_hovered(&cx, s, d, sn, n, v)
+            }
+            Some("mouseout") => {
+                let (s, d, sn, n, v) = item();
+                Chart::emit_unhovered(&cx, s, d, sn, n, v)
+            }
+            Some("legendselectchanged") => {
+                // `selected` holds every legend item's state, by name.
+                let name = text(e.get("name"));
+                let shown = e
+                    .get("selected")
+                    .and_then(|s| s.get(&name))
+                    .and_then(Json::as_bool)
+                    .unwrap_or(true);
+                Chart::emit_legend_toggled(&cx, name, shown)
+            }
+            Some("datazoom") => Chart::emit_zoomed(
+                &cx,
+                int(e.get("dataZoomIndex")),
+                e.get("start").and_then(Json::as_f64).unwrap_or(0.0),
+                e.get("end").and_then(Json::as_f64).unwrap_or(100.0),
+            ),
+            _ => Ok(()),
+        };
     }
     if r.animate {
         let _ = Chart::emit_animate(&cx);
@@ -284,38 +353,352 @@ struct Face {
     anim: Anim,
 }
 
+/// The theme the core is given: the chart's own, else the app's design
+/// colours, else ECharts' light or dark; then the chart's overrides.
+fn theme_of(engine: &Engine, chart: ObjectId) -> Json {
+    let theme: String = item::prop(engine, chart, Chart::THEME);
+    let dark: bool = item::prop(engine, chart, Chart::DARK);
+    let palette: Vec<String> = item::prop(engine, chart, Chart::PALETTE);
+    let background: String = item::prop(engine, chart, Chart::BACKGROUND_COLOR);
+    let text: String = item::prop(engine, chart, Chart::TEXT_COLOR);
+    let mut t = match theme.as_str() {
+        "dark" | "light" => Map::new(),
+        _ => match host::design_theme(engine) {
+            Some(Json::Object(o)) => o,
+            _ => Map::new(),
+        },
+    };
+    let is_dark = match theme.as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => t.get("dark").and_then(Json::as_bool).unwrap_or(dark),
+    };
+    t.insert("dark".into(), Json::Bool(is_dark));
+    if !palette.is_empty() {
+        t.insert("color".into(), json!(palette));
+    }
+    if !background.is_empty() {
+        t.insert("backgroundColor".into(), Json::String(background));
+    }
+    if !text.is_empty() {
+        t.insert("textColor".into(), Json::String(text));
+    }
+    Json::Object(t)
+}
+
+/// Each element's list and index: series, axes and components in the order
+/// written, an axis by its `dimension` (the first unsaid one x, then y).
+fn place(
+    order: &[ObjectId],
+    parts: &HashMap<ObjectId, Parts>,
+) -> HashMap<ObjectId, (&'static str, usize)> {
+    let mut count: HashMap<&'static str, usize> = HashMap::new();
+    let mut out = HashMap::new();
+    for id in order {
+        let Some(p) = parts.get(id) else { continue };
+        let slot = match p.slot {
+            "axis" => match p.word("dimension") {
+                Some("y") => "yAxis",
+                Some("x") => "xAxis",
+                _ if count.get("xAxis").copied().unwrap_or(0) == 0 => "xAxis",
+                _ => "yAxis",
+            },
+            s => s,
+        };
+        let n = count.entry(slot).or_default();
+        out.insert(*id, (slot, *n));
+        *n += 1;
+    }
+    out
+}
+
+/// The option part element `id` is, with the other elements it names as
+/// their indices and its rows read from wherever they are.
+fn fragment(engine: &Engine, state: &State, id: ObjectId) -> Json {
+    let p = &state.parts[&id];
+    let mut f = p.frag.clone();
+    if let Some(k) = p.kind {
+        f.entry("type")
+            .or_insert_with(|| Json::String(k.to_owned()));
+    }
+    for (name, other) in &p.refs {
+        let Some((slot, index)) = state.placed.get(other) else {
+            continue;
+        };
+        let key = match *name {
+            "x_axis" => "xAxisIndex",
+            "y_axis" => "yAxisIndex",
+            "plot_area" => "gridIndex",
+            "dataset" => "datasetIndex",
+            "axis" if *slot == "yAxis" => "yAxisIndex",
+            "axis" => "xAxisIndex",
+            _ => continue,
+        };
+        f.insert(key.into(), json!(index));
+    }
+    if p.word("area") == Some("true") {
+        f.entry("areaStyle").or_insert_with(|| json!({}));
+    }
+    match p.slot {
+        "series" => series_data(engine, state, id, p, &mut f),
+        "dataset" => {
+            if let Some(w) = state.watches.get(&id) {
+                let roles = host::roles(&w.model);
+                let mut rows = vec![json!(roles)];
+                for r in 0..host::rows(&w.model) {
+                    rows.push(Json::Array(
+                        roles
+                            .iter()
+                            .map(|role| host::cell(engine, &w.model, r, role))
+                            .collect(),
+                    ));
+                }
+                f.insert("source".into(), Json::Array(rows));
+            }
+        }
+        "legend" => {
+            let hidden = p.text("hidden").unwrap_or_default();
+            if !hidden.is_empty() {
+                f.insert(
+                    "selected".into(),
+                    Json::Object(
+                        hidden
+                            .iter()
+                            .map(|n| (n.clone(), Json::Bool(false)))
+                            .collect(),
+                    ),
+                );
+            }
+        }
+        _ => {}
+    }
+    Json::Object(f)
+}
+
+fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut Map<String, Json>) {
+    let kind = p.kind.unwrap_or("line");
+    let structured = |name| p.structured(name).cloned();
+    match kind {
+        "tree" | "treemap" | "sunburst" => {
+            if let Some(root) = structured("root") {
+                let data = if root.is_array() { root } else { json!([root]) };
+                f.insert("data".into(), data);
+                return;
+            }
+        }
+        "graph" | "sankey" => {
+            if let Some(nodes) = structured("nodes") {
+                f.insert("data".into(), nodes);
+            }
+            if let Some(links) = structured("links") {
+                f.insert("links".into(), links);
+            }
+            return;
+        }
+        "radar" | "parallel" => {
+            if let Some(rows) = structured("rows") {
+                f.insert("data".into(), rows);
+                return;
+            }
+        }
+        _ => {}
+    }
+    if let Some(items) = structured("items") {
+        f.insert("data".into(), items);
+        return;
+    }
+    if p.reference("dataset").is_some() {
+        let mut encode = Map::new();
+        for (word, key) in [
+            ("x_role", "x"),
+            ("value_role", "y"),
+            ("name_role", "itemName"),
+        ] {
+            if let Some(r) = p.word(word) {
+                encode.insert(key.into(), Json::String(r.to_owned()));
+            }
+        }
+        if !encode.is_empty() {
+            f.insert("encode".into(), Json::Object(encode));
+        }
+        return;
+    }
+    let data = rows_of(engine, state, id, p, |rows| rows.rows(kind, 0, rows.len()));
+    f.insert("data".into(), Json::Array(data));
+}
+
+/// `read` over the rows of series `id`, from its model, store or arrays.
+fn rows_of<R>(
+    engine: &Engine,
+    state: &State,
+    id: ObjectId,
+    p: &Parts,
+    read: impl FnOnce(&Rows<'_>) -> R,
+) -> R {
+    if let Some(w) = state.watches.get(&id) {
+        return read(&Rows::model(engine, &w.model, p));
+    }
+    if let Some(store) = p
+        .reference("source")
+        .and_then(|s| data::store_of(engine, s))
+    {
+        return read(&Rows::store(&store, p));
+    }
+    read(&Rows::Arrays(p))
+}
+
+/// Keeps `id`'s model watched, for the rows it adds and its other changes.
+fn watch(engine: &Engine, state: &mut State, chart: ObjectId, id: ObjectId) {
+    let wanted = state.parts.get(&id).and_then(|p| p.model.clone());
+    let key = wanted.as_ref().and_then(host::model_key);
+    if let Some(w) = state.watches.get(&id)
+        && wanted.is_some()
+        && w.key == key
+        && key.is_some()
+    {
+        return;
+    }
+    if let Some(w) = state.watches.remove(&id) {
+        host::unsubscribe(&w.model, w.id);
+    }
+    let Some(v) = wanted else { return };
+    let model = host::model(engine, &v, chart);
+    let appends = state.parts.get(&id).is_some_and(|p| p.slot == "series");
+    let id_ = id;
+    let sub = host::subscribe(&model, move |engine, change| match change {
+        host::Change::Appended { first, count } if appends => {
+            elements::appended(engine, id_, first, count);
+        }
+        _ => elements::touch(engine, id_),
+    });
+    state.watches.insert(
+        id,
+        Watch {
+            key,
+            model,
+            id: sub,
+        },
+    );
+}
+
+/// Brings the core up to the elements: all of them when one came or went,
+/// else only the ones that changed, and only the rows added where that is
+/// all that changed.
+fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
+    let kids = host::children(engine, chart);
+    let mut order = Vec::with_capacity(kids.len());
+    for k in &kids {
+        let is = match state.seen.get(k) {
+            Some(b) => *b,
+            None => {
+                let parts = elements::parts_of(engine, *k);
+                let is = parts.is_some();
+                if let Some(p) = parts {
+                    elements::take_dirty(*k);
+                    state.parts.insert(*k, p);
+                    elements::adopt(*k, chart);
+                }
+                state.seen.insert(*k, is);
+                is
+            }
+        };
+        if is {
+            order.push(*k);
+        }
+    }
+    let mut structural = order != state.elements;
+    if structural {
+        for gone in state.elements.iter().filter(|e| !order.contains(e)) {
+            state.parts.remove(gone);
+            if let Some(w) = state.watches.remove(gone) {
+                host::unsubscribe(&w.model, w.id);
+            }
+            elements::forget(*gone);
+        }
+        state.seen.retain(|k, _| kids.contains(k));
+    }
+    let mut dirty = Vec::new();
+    for e in &order {
+        if elements::take_dirty(*e)
+            && let Some(p) = elements::parts_of(engine, *e)
+        {
+            state.parts.insert(*e, p);
+            dirty.push(*e);
+        }
+    }
+    let placed = place(&order, &state.parts);
+    structural |= placed != state.placed;
+    state.placed = placed;
+    for e in &order {
+        if structural || dirty.contains(e) {
+            watch(engine, state, chart, *e);
+        }
+        if let Some(store) = state.parts[e].reference("source") {
+            data::uses(store, *e);
+        }
+    }
+    if structural {
+        let mut option = Map::new();
+        for e in &order {
+            let (slot, index) = state.placed[e];
+            let list = option
+                .entry(slot)
+                .or_insert_with(|| Json::Array(Vec::new()))
+                .as_array_mut()
+                .expect("an array");
+            debug_assert_eq!(list.len(), index);
+            list.push(fragment(engine, state, *e));
+            elements::take_appends(*e);
+        }
+        state.chart.set_option(&Json::Object(option), true);
+        state.elements = order;
+        return;
+    }
+    for e in &order {
+        let (slot, index) = state.placed[e];
+        if dirty.contains(e) {
+            elements::take_appends(*e);
+            let part = fragment(engine, state, *e);
+            state.chart.set_part(slot, index, part);
+            if slot == "legend" {
+                let hidden = state.parts[e].text("hidden").unwrap_or_default().to_vec();
+                state.chart.set_hidden(hidden);
+            }
+            continue;
+        }
+        let appends = elements::take_appends(*e);
+        if appends.is_empty() || slot != "series" {
+            continue;
+        }
+        let p = &state.parts[e];
+        let kind = p.kind.unwrap_or("line");
+        let rows: Vec<Json> = rows_of(engine, state, *e, p, |rows| {
+            appends
+                .iter()
+                .flat_map(|(first, count)| rows.rows(kind, *first, *count))
+                .collect()
+        });
+        state.chart.append_data(index, rows);
+    }
+}
+
 fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
     // Read here, so a change to any of them repaints the item.
-    let option = item::prop(engine, chart, Chart::OPTION);
-    let not_merge = item::prop(engine, chart, Chart::NOT_MERGE);
-    let theme = item::prop(engine, chart, Chart::THEME);
-    let dark = item::prop(engine, chart, Chart::DARK);
     let anim = Anim {
         reveal: item::prop(engine, chart, Chart::REVEAL),
         morph: item::prop(engine, chart, Chart::MORPH),
         reduced: item::prop(engine, chart, Chart::REDUCED_MOTION),
     };
+    let theme = theme_of(engine, chart);
     let core = core_of(engine, chart);
     {
         let mut state = core.0.borrow_mut();
-        if state.option != option {
-            if let Ok(next) = serde_json::from_str::<Value>(&option) {
-                state.chart.set_option(&next, not_merge);
-            }
-            state.option = option;
+        if state.theme.as_ref() != Some(&theme) {
+            let dark = theme.get("dark").and_then(Json::as_bool).unwrap_or(false);
+            state.chart.set_theme(theme.clone(), dark);
+            state.theme = Some(theme);
         }
-        let wanted = (theme, dark);
-        if state.theme.as_ref() != Some(&wanted) {
-            let value = if wanted.0.trim_start().starts_with('{') {
-                serde_json::from_str(&wanted.0).unwrap_or(Value::Null)
-            } else if wanted.0.is_empty() {
-                Value::Null
-            } else {
-                Value::String(wanted.0.clone())
-            };
-            state.chart.set_theme(value, wanted.1);
-            state.theme = Some(wanted);
-        }
+        sync(engine, chart, &mut state);
     }
     Rc::new(Face { core, anim })
 }
@@ -585,7 +968,17 @@ fn with_core(
 
 /// Registers `Ljos.Charts` and the hooks its `Chart` paints and is handled with.
 pub fn register(engine: &Engine) {
-    engine.register_module(ljos::module!("Ljos.Charts" 1.0 => [Chart]));
+    macro_rules! register_all {
+        ($($t:ident),*) => {
+            #[cfg(not(feature = "workload"))]
+            engine.register_module(ljos::module!("Ljos.Charts" 1.0 => [Chart, ChartData, $($t),*]));
+            #[cfg(feature = "workload")]
+            engine.register_module(ljos::module!("Ljos.Charts" 1.0 => [Chart, ChartData, Workload, $($t),*]));
+        };
+    }
+    #[cfg(feature = "workload")]
+    use workload::Workload;
+    elements::every_element!(register_all);
     item::register_paint_item::<Chart>(engine, read);
     item::register_pointer_item::<Chart>(
         engine,

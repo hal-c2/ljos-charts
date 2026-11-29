@@ -16,13 +16,20 @@ picture = ["ljos/render", "ljos/dev-qml", "dep:anyhow"]
 # The scenarios' driver: input and time through a window off-screen.
 drive = ["ljos/testing", "ljos/dev-qml", "dep:anyhow"]
 # The benchmarks' window: the shell and its renderer, as an application has them.
-bench = ["ljos/shell", "ljos/dev-qml", "dep:anyhow"]
+bench = ["workload", "ljos/shell", "ljos/dev-qml", "dep:anyhow"]
+# The benchmarks' numbers, made in Rust (`Workload`): natively and in the web's bench page.
+workload = []
 
 [dependencies]
 ljos.workspace = true
 ljos_charts_core = { path = "../ljos_charts_core" }
 serde_json.workspace = true
+thiserror = "2.0.21"
 anyhow = { version = "1", optional = true }
+
+# An ECharts option, as JSON, written as the elements of a Chart.
+[[bin]]
+name = "from-option"
 
 [[bin]]
 name = "picture"
