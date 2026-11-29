@@ -17,7 +17,8 @@ The raw runs are in [results.json](results.json); `node bench/summary.mjs` print
     1000 × 1000).
   - Native scatter of 1 000 points is still no faster than the browsers (55 fps against 55–59,
     *Native, before and after*).
-  - Many lines natively hold the most memory of any native case: 1 GB at 1000 × 1000.
+  - Many lines natively hold the most memory of any native case: 750 MB at 1000 × 1000
+    (1 GB before a line's points were hit as one run, *Native, a line's points as one compact run*).
   - The native rows for many lines in the table below were wrong: the chart drew nothing (see
     *Native, before and after*). Measured again with the lines drawn, native is 8.5 fps at
     500 × 500 and 1.9 at 1000 × 1000. That is still ahead of every browser, but not the 100 fps
@@ -136,6 +137,40 @@ load 19–69. The raw runs are in [results-native-2026-11-29.json](results-nativ
   | append 100 000 + 10 000 | 44.1 | 23.5 |
 
   Under callgrind, laying out 100 000 scattered points went from 784 M to 498 M instructions.
+
+## Native, a line's points as one compact run (2026-11-29)
+
+A line's plain points (no name, one number) are kept for hit testing as one `PointRun` per
+series instead of one `Hit` of about 200 bytes each. Against the build before it (c96d364),
+`node bench/run.mjs --rounds 3 --only lines,append --impl native-before,native`, the two
+interleaved, 1-minute load 10–21. The raw runs are in
+[results-native-compact-2026-11-29.json](results-native-compact-2026-11-29.json).
+
+| case | implementation | fps (median, range) | frame p50 / p95 / max ms | first paint ms | peak RSS MB |
+|---|---|---|---|---|---|
+| lines 100×100 | before | 60.2 (50.8–60.2) | 17 / 17 / 17 | 307 | 84 |
+| lines 100×100 | after | 60.1 (59.0–60.2) | 17 / 17 / 18 | 138 | 81 |
+| lines 500×500 | before | 12.6 (10.3–13.3) | 77 / 107 / 110 | 102 | 325 |
+| lines 500×500 | after | 14.0 (11.4–14.1) | 72 / 77 / 93 | 123 | 247 |
+| lines 1000×1000 | before | 3.1 (2.7–4.0) | 325 / 445 / 445 | 202 | 1056 |
+| lines 1000×1000 | after | 3.6 (3.6–4.4) | 279 / 346 / 346 | 134 | 747 |
+| append 1000+100 | before | 56.3 (55.3–58.2) | 17 / 21 / 23 | 199 | 126 |
+| append 1000+100 | after | 57.0 (54.6–59.0) | 17 / 21 / 22 | 162 | 119 |
+| append 10000+1000 | before | 23.8 (22.8–26.0) | 40 / 64 / 68 | 191 | 291 |
+| append 10000+1000 | after | 25.2 (24.6–28.0) | 41 / 57 / 62 | 347 | 275 |
+| append 100000+10000 | before | 7.0 (6.2–8.2) | 143 / 225 / 227 | 215 | 804 |
+| append 100000+10000 | after | 7.4 (6.5–8.6) | 137 / 207 / 221 | 200 | 802 |
+
+- **Memory.** Many lines hold 30 % less at 1000 × 1000 (747 MB against 1056) and 24 % less
+  at 500 × 500. Under massif, the core alone laying out 200 lines of 1000 points
+  (`--example profile lines:200x1000`) peaks at 123 MB against 216 MB.
+- **Time.** The core lays out 1000 × 1000 in 110 ms against 131–163 ms (`--example profile`,
+  two rounds each, interleaved). The fps gains on lines are inside the noise floor stated
+  below, but none of the cases got slower.
+- **Append is unchanged.** One line of 100 000 points was never held down by its hits: its
+  800 MB is the series kept as ECharts' JSON array of points (docs/DESIGN.md section 2.2).
+- The machine was quieter than on 2026-11-28 (load 10–21 against 25–88), so these absolute
+  numbers are higher than the ones in the main table. Compare the rows only with each other.
 
 ## How it was run
 

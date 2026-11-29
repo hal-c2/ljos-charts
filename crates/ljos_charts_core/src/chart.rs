@@ -15,6 +15,7 @@ use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
 use crate::zoom::{SliderPart, clamp_window, pan, zoom_about, zooms};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -352,6 +353,7 @@ impl Chart {
             )
         {
             let hit = hit_at(&layout, p);
+            let hit = hit.as_deref();
             layout.tooltip = crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
         }
         let record = ctx.record.into_inner();
@@ -359,7 +361,7 @@ impl Chart {
     }
 
     /// The item under `p`, as last drawn.
-    pub fn hit(&self, p: Point) -> Option<&Hit> {
+    pub fn hit(&self, p: Point) -> Option<Cow<'_, Hit>> {
         hit_at(&self.layout, p)
     }
 
@@ -562,11 +564,7 @@ impl Chart {
     /// for the one it enters.
     fn hover_events(&self, next: Option<(usize, usize)>, r: &mut Response) {
         let event = |kind: &str, (series, index): (usize, usize)| {
-            let h = self
-                .layout
-                .hits
-                .iter()
-                .find(|h| h.series == series && h.index == index)?;
+            let h = self.layout.hit_of(series, index)?;
             Some(json!({
                 "type": kind, "componentType": "series", "seriesIndex": series,
                 "seriesName": &*h.series_name, "dataIndex": index, "name": h.name, "value": h.raw.json(),
@@ -602,11 +600,7 @@ impl Chart {
         match kind {
             "item" => {
                 let (series, index) = (a.parse::<usize>().ok()?, b?.parse::<usize>().ok()?);
-                let h = self
-                    .layout
-                    .hits
-                    .iter()
-                    .find(|h| h.series == series && h.index == index)?;
+                let h = self.layout.hit_of(series, index)?;
                 Some(match &h.shape {
                     HitShape::Rect(r) => mid(r),
                     HitShape::Circle(c, _) => *c,
@@ -727,7 +721,7 @@ impl Chart {
             "axes": axes,
             "legend": self.layout.legend.iter().map(|(_, n)| json!({"name": n, "selected": !self.hidden.contains(n)})).collect::<Vec<_>>(),
             "sliders": self.layout.sliders.iter().map(|s| json!({"dataZoomIndex": s.index, "start": s.window[0], "end": s.window[1]})).collect::<Vec<_>>(),
-            "items": self.layout.hits.iter().map(|h| json!({
+            "items": self.layout.all_hits().map(|h| json!({
                 "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
                 "name": h.name, "value": h.raw.json(), "color": h.color.css(),
                 "shape": shape(&h.shape),
@@ -1222,8 +1216,8 @@ impl Chart {
     }
 }
 
-fn hit_at(layout: &Layout, p: Point) -> Option<&Hit> {
-    layout.hits.iter().rev().find(|h| h.shape.contains(p))
+fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
+    layout.hit_at(p)
 }
 
 #[cfg(test)]

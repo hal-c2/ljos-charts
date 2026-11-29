@@ -19,7 +19,8 @@ use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name, series_data};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, Raw, SeriesRef, Track, fill_of,
+    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, PointRun, Raw, RunPoint, SeriesRef,
+    Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -701,7 +702,9 @@ fn grid<'a>(
             name: l.s.display_name().to_owned(),
             color: l.s.color,
             kind: l.s.kind.to_owned(),
-            items: Vec::new(),
+            // At most one per item: grown by doubling, a million points
+            // held up to twice the room for a moment.
+            items: Vec::with_capacity(l.items.len()),
         };
         match l.s.kind {
             "bar" => draw_bars(
@@ -760,6 +763,7 @@ fn grid<'a>(
             _ => draw_scatter(ctx, scene, out, l, rect, grow, &point, &mut track),
         }
         scene.fade_from(first, ctx.entrance_opacity());
+        track.items.shrink_to_fit();
         tracks.push(track);
     }
 
@@ -1896,6 +1900,14 @@ fn draw_line(
     let dense = keep.len() as f64 * (size + 2.0) > span_px * 1.2
         && at(l.s.opt, "showAllSymbol").and_then(Value::as_bool) != Some(true);
     let label_on = flag(l.s.opt, "label.show").unwrap_or(false);
+    let mut run = PointRun {
+        series: l.s.index,
+        series_name: series_name.clone(),
+        color,
+        radius: (size / 2.0 + 3.0).max(6.0),
+        at: out.hits.len(),
+        points: Vec::with_capacity(keep.len()),
+    };
     for (&k, &p) in keep.iter().zip(&placed) {
         let it = &l.items[k];
         if !it.to.is_finite() {
@@ -1925,10 +1937,22 @@ fn draw_line(
                 rotate: 0.0,
             });
         }
+        // A plain point goes in the run while no other hit came after it.
+        if let (None, Label::Num(value), Raw::Num(raw)) = (&l.names[k], &value_text, &l.raw[k])
+            && run.at == out.hits.len()
+        {
+            run.points.push(RunPoint {
+                p,
+                index: it.index,
+                value: *value,
+                raw: *raw,
+            });
+            continue;
+        }
         out.hits.push(Hit {
             series: l.s.index,
             index: it.index,
-            shape: HitShape::Circle(p, (size / 2.0 + 3.0).max(6.0)),
+            shape: HitShape::Circle(p, run.radius),
             series_name: series_name.clone(),
             name: l.names[k].clone().unwrap_or_default(),
             value: value_text,
@@ -1936,6 +1960,10 @@ fn draw_line(
             color,
             raw: l.raw[k].clone(),
         });
+    }
+    if !run.points.is_empty() {
+        run.points.shrink_to_fit();
+        out.runs.push(run);
     }
 }
 
@@ -2054,7 +2082,7 @@ fn draw_scatter(
         }
         let value_text = display_value(l, k, it);
         track.items.push((it.base, value_text.clone(), p, it.index));
-        if !large || out.hits.len() < 20_000 {
+        if !large || out.hit_count() < 20_000 {
             out.hits.push(Hit {
                 series: l.s.index,
                 index: it.index,

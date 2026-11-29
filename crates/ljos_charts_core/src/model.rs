@@ -552,6 +552,110 @@ pub struct Hit {
     pub raw: Raw,
 }
 
+/// The plain points of one series, which differ only in where they are and
+/// in their number: no name, the value written as one number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointRun {
+    pub series: usize,
+    pub series_name: std::sync::Arc<str>,
+    pub color: Color,
+    /// Every point's hit radius.
+    pub radius: f64,
+    /// Where the run sits among `hits`: before `hits[at]`.
+    pub at: usize,
+    pub points: Vec<RunPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunPoint {
+    pub p: Point,
+    pub index: usize,
+    /// The value shown (`Label::Num`), and the one written (`Raw::Num`),
+    /// which differ on a stack.
+    pub value: f64,
+    pub raw: f64,
+}
+
+impl PointRun {
+    fn hit(&self, q: &RunPoint) -> Hit {
+        Hit {
+            series: self.series,
+            index: q.index,
+            shape: HitShape::Circle(q.p, self.radius),
+            series_name: self.series_name.clone(),
+            name: String::new(),
+            value: Label::Num(q.value),
+            percent: None,
+            color: self.color,
+            raw: Raw::Num(q.raw),
+        }
+    }
+}
+
+impl Layout {
+    /// The topmost item at `p`.
+    pub fn hit_at(&self, p: Point) -> Option<std::borrow::Cow<'_, Hit>> {
+        use std::borrow::Cow;
+        let r2 = |run: &PointRun, q: &RunPoint| {
+            (p.x - q.p.x).powi(2) + (p.y - q.p.y).powi(2) <= run.radius * run.radius
+        };
+        let mut runs = self.runs.iter().rev().peekable();
+        for i in (0..=self.hits.len()).rev() {
+            while let Some(run) = runs.next_if(|r| r.at >= i) {
+                if let Some(q) = run.points.iter().rev().find(|q| r2(run, q)) {
+                    return Some(Cow::Owned(run.hit(q)));
+                }
+            }
+            if i > 0 && self.hits[i - 1].shape.contains(p) {
+                return Some(Cow::Borrowed(&self.hits[i - 1]));
+            }
+        }
+        None
+    }
+
+    /// The item `index` of `series`, where it was drawn.
+    pub fn hit_of(&self, series: usize, index: usize) -> Option<std::borrow::Cow<'_, Hit>> {
+        use std::borrow::Cow;
+        if let Some(h) = self
+            .hits
+            .iter()
+            .find(|h| h.series == series && h.index == index)
+        {
+            return Some(Cow::Borrowed(h));
+        }
+        self.runs
+            .iter()
+            .filter(|r| r.series == series)
+            .find_map(|r| {
+                r.points
+                    .iter()
+                    .find(|q| q.index == index)
+                    .map(|q| Cow::Owned(r.hit(q)))
+            })
+    }
+
+    /// Every item, in the order drawn.
+    pub fn all_hits(&self) -> impl Iterator<Item = std::borrow::Cow<'_, Hit>> {
+        use std::borrow::Cow;
+        let mut runs = self.runs.iter().peekable();
+        let mut out = Vec::new();
+        for i in 0..=self.hits.len() {
+            while let Some(run) = runs.next_if(|r| r.at <= i) {
+                out.extend(run.points.iter().map(|q| Cow::Owned(run.hit(q))));
+            }
+            if let Some(h) = self.hits.get(i) {
+                out.push(Cow::Borrowed(h));
+            }
+        }
+        out.into_iter()
+    }
+
+    /// How many items there are.
+    pub fn hit_count(&self) -> usize {
+        self.hits.len() + self.runs.iter().map(|r| r.points.len()).sum::<usize>()
+    }
+}
+
 /// An item's value as the option wrote it. A grid item's one or two numbers
 /// stay numbers until an event reads them: a scatter of a million points
 /// made a million small JSON arrays, and cloned each into its hit.
@@ -685,7 +789,13 @@ pub struct GridInfo {
 /// What laying a chart out leaves for interaction.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
+    /// The items a pointer can be over, topmost last, except the points
+    /// kept in `runs`. Read them through [`Layout::hit_at`],
+    /// [`Layout::hit_of`] and [`Layout::all_hits`], which see both.
     pub hits: Vec<Hit>,
+    /// A line's plain points, kept compact: a chart of a thousand lines of
+    /// a thousand points made a million hits of 200 bytes each.
+    pub runs: Vec<PointRun>,
     pub grids: Vec<GridInfo>,
     pub legend: Vec<(Rect, String)>,
     pub sliders: Vec<crate::zoom::SliderInfo>,
