@@ -1005,6 +1005,11 @@ series! {
         repulsion: Option<f64> => "force.repulsion",
         edge_length: Option<f64> => "force.edgeLength",
         gravity: Option<f64> => "force.gravity",
+        /// The box the graph is laid out in; the whole chart without them.
+        left: Option<String> => "left",
+        top: Option<String> => "top",
+        right: Option<String> => "right",
+        bottom: Option<String> => "bottom",
     }
 }
 

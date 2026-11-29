@@ -1,6 +1,7 @@
 # Sources:
 #   https://echarts.apache.org/en/option.html#series-graph
 #   https://echarts.apache.org/en/option.html#series-graph.layout
+#   https://echarts.apache.org/en/option.html#series-graph.top
 
 Feature: A graph draws nodes and the links between them
   With the layout "none" nodes keep the places they are given, scaled into the chart; "circular"
@@ -34,6 +35,21 @@ Feature: A graph draws nodes and the links between them
       """
     And 2 seconds pass
     Then the chart shows 3 items
+
+  Scenario: A circular graph keeps to the box it is given
+    Given a chart of:
+      """qml
+      GraphSeries {
+          layout: "circular"
+          left: "0"
+          right: "0"
+          top: "0"
+          bottom: "200"
+          nodes: [{ name: "a" }, { name: "b" }]
+      }
+      """
+    Then the chart describes "items.0.shape.cy" as 100
+    And the chart describes "items.1.shape.cy" as 100
 
   Rule: A graph that roams pans by drag and zooms by wheel
     # https://echarts.apache.org/en/option.html#series-graph.roam
