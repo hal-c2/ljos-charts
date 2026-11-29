@@ -110,7 +110,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let tick_dist = num(opt, "axisTick.distance").unwrap_or(10.0);
     let label_dist = num(opt, "axisLabel.distance").unwrap_or(15.0);
     let label_size = ctx.font(at(opt, "axisLabel"), theme.font_size);
-    let label_color = color(opt, "axisLabel.color");
+    // A label is the text's colour; only `"auto"` takes the arc's at its place.
+    let label_auto = text(opt, "axisLabel.color") == Some("auto");
+    let label_color = color(opt, "axisLabel.color").unwrap_or(theme.text_secondary);
     let line_color = |path: &str, default: Color| {
         color(opt, &format!("{path}.lineStyle.color")).unwrap_or(default)
     };
@@ -140,9 +142,11 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 at: at_r(a, rr),
                 text: label,
                 size: label_size,
-                color: label_color
-                    .unwrap_or_else(|| stop_color(&stops, t))
-                    .with_alpha(1.0),
+                color: if label_auto {
+                    stop_color(&stops, t).with_alpha(1.0)
+                } else {
+                    label_color
+                },
                 align: if ux < -0.4 {
                     Align::Left
                 } else if ux > 0.4 {
@@ -193,10 +197,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let shown = min + (v - min) * grow;
         let a = angle_of(shown);
         let p = ((v - min) / span).clamp(0.0, 1.0);
-        let fallback = if data.len() > 1 {
-            theme.series_color(k)
-        } else {
+        // Each value takes the palette's colour, as any series' data does;
+        // only `"auto"` takes the arc's colour at the value's place.
+        let fallback = if text(opt, "itemStyle.color") == Some("auto") {
             stop_color(&stops, p)
+        } else {
+            theme.series_color(k)
         };
         let col = item_color(item, color(opt, "itemStyle.color").unwrap_or(fallback));
         let name = text(item, "name").unwrap_or_default().to_owned();

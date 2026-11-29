@@ -18,3 +18,8 @@ Feature: A gauge points at its value on an arc
       """
       Pressure <br/>SCORE : 50%
       """
+
+  Scenario: A value takes the palette's colour
+    The arc's colour at the value's place is only for `"auto"`: on the palette's own arc the
+    pointer would vanish into it.
+    Then the chart describes "items.0.color" as "rgba(80,112,221,1)"
