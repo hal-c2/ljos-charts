@@ -15,13 +15,18 @@ The raw runs are in [results.json](results.json); `node bench/summary.mjs` print
   - Many lines on the web: at 500 × 500 and 1000 × 1000, ljos-web is slower than ECharts
     (1.2 fps against 1.9–2.8; 0.4 against 0.6), and it holds the most memory (1.45 GB at
     1000 × 1000).
-  - Native scatter of 1 000 and 10 000 points is no faster than the browsers. It is the slowest
-    of the four at 1 000 and about level with ECharts canvas at 10 000.
-  - 100 000 scattered points natively: Ljós's JS watchdog cut off a frame's script, which took
-    over 120 ms, in 2 of 3 rounds. Those runs did not finish (see *Caveats*).
+  - Native scatter of 1 000 points is still no faster than the browsers (55 fps against 55–59,
+    *Native, before and after*).
+  - Many lines natively hold the most memory of any native case: 1 GB at 1000 × 1000.
+  - The native rows for many lines in the table below were wrong: the chart drew nothing (see
+    *Native, before and after*). Measured again with the lines drawn, native is 8.5 fps at
+    500 × 500 and 1.9 at 1000 × 1000. That is still ahead of every browser, but not the 100 fps
+    the table showed.
 - **Where Ljós wins.**
-  - Many lines natively: 500 × 500 and 1000 × 1000 run at 103–106 fps, where every browser
-    chart is under 3 fps.
+  - Many lines natively: 8.5 fps at 500 × 500 and 1.9 at 1000 × 1000, where every browser chart
+    is under 3 fps and 0.7 fps (measured 2026-11-29, not interleaved with the browsers).
+  - Native scatter of 10 000 points: 48 fps since the declarative API, against 14–17 for ECharts
+    on 2026-11-28.
   - 100 000 scattered points: native 6 fps and ljos-web 2.5, against ECharts canvas 1.3 and
     SVG 0.9.
   - Scatter of 10 000 points on ljos-web: 27 fps, against 14–17.
@@ -76,6 +81,62 @@ AMD RYZEN AI MAX+ 395 w/ Radeon 8060S, 32 threads, 94 GB, Linux 7.2.15-1-omarchy
 | append 100000+10000 | echarts-canvas | 2.5 (1.5–3.5) | 317 / 883 / 883 | 505 | 1016 | 42–85 |
 | append 100000+10000 | echarts-svg | 1.5 (1.4–3.6) | 467 / 1017 / 1017 | 358 | 967 | 40–84 |
 
+## Native, before and after (2026-11-29)
+
+The declarative API (`ChartData` filled in Rust by `Workload`, no JSON text) and the core's
+layout changes, against the build before them (6f90f8c). Run with
+`node bench/run.mjs --rounds 3 --impl native-before,native`, the two interleaved, 1-minute
+load 19–69. The raw runs are in [results-native-2026-11-29.json](results-native-2026-11-29.json).
+
+| case | implementation | fps (median, range) | frame p50 / p95 / max ms | first paint ms | peak RSS MB |
+|---|---|---|---|---|---|
+| lines 100×100 | before | 49.8 (40.2–59.2) | 19 / 27 / 38 | 362 | 82 |
+| lines 100×100 | after | 58.4 (37.2–60.1) | 17 / 20 / 25 | 318 | 84 |
+| lines 500×500 | before | *drew nothing* (110.2) | 9 / 10 / 11 | 325 | 78 |
+| lines 500×500 | after | 8.5 (6.2–10.9) | 120 / 135 / 154 | 493 | 321 |
+| lines 1000×1000 | before | *drew nothing* (109.3) | 9 / 10 / 17 | 382 | 77 |
+| lines 1000×1000 | after | 1.9 (1.4–2.5) | 543 / 644 / 644 | 526 | 1058 |
+| scatter 1000 | before | 47.5 (44.6–59.2) | 19 / 32 / 59 | 509 | 74 |
+| scatter 1000 | after | 55.0 (54.2–60.0) | 17 / 28 / 52 | 424 | 76 |
+| scatter 10000 | before | 15.1 (12.6–16.3) | 58 / 116 / 146 | 762 | 91 |
+| scatter 10000 | after | 47.9 (21.9–49.9) | 21 / 24 / 28 | 269 | 88 |
+| scatter 100000 | before | 6.4 (5.1–7.7), 1 of 3 cut off | 130 / 247 / 269 | 402 | 209 |
+| scatter 100000 | after | 5.1 (3.8–9.5), 3 of 3 ran | 204 / 279 / 279 | 525 | 178 |
+| append 1000+100 | before | 40.3 (35.5–41.4) | 25 / 37 / 50 | 242 | 119 |
+| append 1000+100 | after | 54.2 (43.6–55.7) | 17 / 23 / 32 | 298 | 117 |
+| append 10000+1000 | before | 14.7 (11.9–14.9) | 70 / 105 / 113 | 288 | 210 |
+| append 10000+1000 | after | 22.3 (21.7–23.0) | 45 / 71 / 76 | 240 | 238 |
+| append 100000+10000 | before | 3.4 (2.9–3.5) | 313 / 435 / 435 | 300 | 592 |
+| append 100000+10000 | after | 6.1 (5.7–6.4) | 169 / 251 / 251 | 390 | 682 |
+
+- **The "before" lines rows drew nothing.** Building 250 000 or a million numbers in script
+  ran into the JS watchdog, so the chart had no data and the frames timed an empty chart (note
+  the 78 MB). The same is true of the native lines rows in the table above. The workloads are
+  now made in Rust, so every case draws its data.
+- **Lines 100 × 100 against 500 × 500.** Measured correctly, 100 × 100 is the faster of the
+  two (58 fps against 8.5), as it should be. The profile below shows what changed in the core.
+- **Scatter 100 000 is not faster.** It no longer meets the watchdog, but its fps is level with
+  before, within the noise. In a 120 ms frame the core takes about 23 ms (6 ms writing the
+  series' part, 16 ms laying it out). The rest is the renderer tessellating 100 000
+  anti-aliased rectangles. `ljos_render` has no rectangle without anti-aliasing, and a path's
+  fill tessellates each subpath on its own, so batching the points into one path gains nothing.
+  That is the next thing to change, upstream.
+- **Many lines hold memory.** 1000 × 1000 peaks at 1 GB natively: the core still reads a
+  series as ECharts' JSON array of points, which the chart builds from the columns
+  (docs/DESIGN.md section 2.2).
+- **Core profile** (`cargo run --release -p ljos_charts_core --example profile`, the same load
+  for both):
+
+  | case | layout ms before | after |
+  |---|---|---|
+  | lines 100×100 | 4.9 | 1.6 |
+  | lines 500×500 | 101.6 | 40.6 |
+  | lines 1000×1000 | 427.7 | 211.9 |
+  | scatter 100 000 | 21.9 | 15.6 |
+  | append 100 000 + 10 000 | 44.1 | 23.5 |
+
+  Under callgrind, laying out 100 000 scattered points went from 784 M to 498 M instructions.
+
 ## How it was run
 
 - **Workloads.** `lines` draws m series of n points and widens the y axis every frame. `scatter`
@@ -113,15 +174,12 @@ AMD RYZEN AI MAX+ 395 w/ Radeon 8060S, 32 threads, 94 GB, Linux 7.2.15-1-omarchy
   - In scatter 100 000 the one native run that finished took longer than its 3 s budget. When
     ticks come late, the time is counted as a long frame, so the fps stays honest. The first
     paint, though, includes the slow first tick.
-- **Native lines 100 × 100 is slower than 500 × 500.** It runs at 36 fps against 106. At 100
-  points a series is not over `largeThreshold` (100), so the chart lays out every point as an
-  item with its own hit region. Over the threshold it draws one polyline. This is our reading of
-  the numbers and has not been profiled. ECharts makes the same switch.
+- **Native lines 100 × 100 looked slower than 500 × 500.** It was not: the 500 × 500 chart drew
+  nothing (*Native, before and after*).
 - **The JS watchdog.** Ljós stops a signal handler that runs longer than its budget and warns.
   In scatter 100 000, building 100 000 `[x, y]` pairs and their JSON each frame takes over
   120 ms in QuickJS. Two of three native runs hit the 90 s time-out instead of finishing.
-  - A chart fed data in bulk through Rust (a typed array or a model) would avoid that path. The
-    benchmark keeps the JSON path because it is what an app written like the ECharts examples
-    does.
+  - Since 2026-11-29 the benchmark fills a `ChartData` from Rust instead, and no case meets
+    the watchdog.
 - **Memory is resident set size,** sampled every 100 ms. A browser's figure includes its
   renderer and GPU processes. The JS heap of the page is in results.json as `heapMB`.
