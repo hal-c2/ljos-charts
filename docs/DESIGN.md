@@ -71,7 +71,7 @@ Two crates:
 - DECISION: Ljós's own names. A type says what it is (`LineSeries`,
   `CategoryAxis`, `PlotArea`); a property says what it sets, flat, with the
   ECharts style object folded into its name (`lineWidth`, not
-  `lineStyle.width`). Section 2.4 maps every ECharts key the port reads to
+  `lineStyle.width`). Section 2.5 maps every ECharts key the port reads to
   its type and property, so ECharts' documentation stays usable.
 - DECISION: an unset property is `undefined` (`Option<T>` in Rust) and the
   chart uses ECharts' default for it, which often depends on the series type
@@ -134,10 +134,12 @@ A series takes its data from exactly one of these; the first one set wins,
 in this order:
 
 1. **`source`**, a `ChartData` object: a column store in Rust. An app's Rust
-   code (or a bench, or a stream) fills it with `ChartData::set_columns` and
-   `ChartData::append`, which hand the core whole `f64` columns without a
-   value per point crossing into QML. This is the path for series of
-   10 000 points and more.
+   code (or a bench, or a stream) fills it with `ChartData::set_columns`,
+   `ChartData::append` and `ChartData::update`, which hand over whole `f64`
+   columns without a value per point crossing into QML. Script can fill one
+   too, with `setColumns({ x: […], y: […] })` and `appendColumns(…)`. A
+   series names its columns with `xRole` and `valueRole`, as it names a
+   model's roles. This is the path for series of 10 000 points and more.
 2. **`model`**, any item model (`ListModel`, a `Ljos.Models` model, a model a
    native type provides), with roles named by `xRole`, `valueRole` (the y, or
    the value of a pie slice), `nameRole`, and for candlestick and boxplot
@@ -155,17 +157,20 @@ in this order:
    form (`{ name, value, itemStyle, label }`) when items differ in style.
    These are plain QML values (`var`), not text.
 
-- DECISION: the core keeps a series' numbers as columns (`Vec<f64>` per
-  dimension), not as a JSON array of points. Arrays and models fill the
-  columns; a `ChartData` hands them over. ECharts' `SeriesData` is columnar
-  too (`src/data/DataStore.ts`).
+- DECISION: the API keeps a series' numbers as columns (`Vec<f64>` per
+  dimension), as ECharts' `SeriesData` does (`src/data/DataStore.ts`).
+- Not yet: the core still reads a series' data as ECharts' JSON array of
+  points, which the chart builds from the columns, the model or the arrays
+  when a series changes (and only the new rows when rows are appended). At
+  100 000 points that is about a twentieth of a frame (bench/RESULTS.md);
+  reading the columns in place is the next step for the large cases.
 
 ### 2.3 Changes are incremental
 
 Every element property has a `change` hook. A change marks that element and
 that part dirty and asks the chart to repaint; the chart's paint read reads
 only the dirty elements and patches only their part of the core
-(`set_component` for a component, `set_columns` for a series' data). An
+(`set_part`, and `append_data` for rows added at the end). An
 axis's `min` changing does not re-read 1 000 series' data; a row appended to
 a model appends one point. Layout still runs again on a change, as ECharts'
 does.
@@ -186,7 +191,22 @@ Logic an app writes about a chart (a formatter, a handler, a data
 transform) is typed TypeScript in the app; the chart's own types have
 TypeScript declarations from the same Rust source.
 
-### 2.4 From ECharts
+### 2.4 Repeated elements
+
+A chart's elements are the objects written in it. An `Instantiator` among
+them stands for the objects it made, in row order, so a chart of `n` series
+is one `Instantiator { model: n; LineSeries { … } }`, and the chart follows
+the Instantiator when its model changes. Not yet: an element given to the
+chart's `resources` from script after it is made is not read until the
+chart's elements change otherwise.
+
+`Workload` (with the `workload` feature only, which the benchmarks turn on)
+fills a `ChartData` with the benchmarks' random walks and moving points in
+Rust: a bench of a million numbers made in script would run into the
+engine's watchdog before it drew them. It is the benchmarks' and not part of
+the API.
+
+### 2.5 From ECharts
 
 `fromOption` is a secondary path for bringing an existing ECharts chart
 over: `ljos-charts from-option option.json` (and `ljos_charts::from_option`
@@ -240,7 +260,7 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `color` (the palette), `backgroundColor`, `textStyle.color` | `Chart` `palette`, `backgroundColor`, `textColor` |
 | `animation` | `Chart.animation`, or a series' `animation` |
 
-### 2.5 What the core reads
+### 2.6 What the core reads
 
 The elements become ECharts' option inside Rust, and the core reads it:
 

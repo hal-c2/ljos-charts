@@ -9,17 +9,22 @@ import Ljos.Charts
 Chart {
     anchors.fill: parent
     dark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
-    option: JSON.stringify({
-        xAxis: { type: "category", data: ["Mon", "Tue", "Wed"] },
-        yAxis: {},
-        tooltip: { trigger: "axis" },
-        series: [{ type: "line", data: [820, 932, 901] }]
-    })
+
+    Tooltip { trigger: "axis" }
+    CategoryAxis { categories: ["Mon", "Tue", "Wed"] }
+    ValueAxis {}
+    LineSeries { values: [820, 932, 901] }
 }
 ```
 
-An option written for ECharts works as it is. The chart has no clock and no
-renderer of its own:
+Series, axes and components are QML elements with typed, bindable properties,
+so a binding changes only the part of the chart it is about. A series reads
+its numbers from an array property, from an item model by its roles, or from
+a `ChartData` that holds columns in Rust; rows a model or a `ChartData` adds
+at the end reach the chart as those rows only. An option written for ECharts comes
+over once through `ljos-charts from-option option.json`, which writes these
+elements. The chart
+has no clock and no renderer of its own:
 
 - Ljós animations drive it, and reduced motion fades changes in place rather
   than moving them.
