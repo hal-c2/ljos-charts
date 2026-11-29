@@ -102,11 +102,18 @@ const setUpStart = performance.now();
 const step = lib === "ljos" ? await ljosBench() : await echartsBench(lib === "echarts-svg" ? "svg" : "canvas");
 const setUpMs = performance.now() - setUpStart;
 const frames = [];
-let first = 0, last = 0, points = 0;
+// First paint counts from navigation, as the native one counts from exec:
+// read when the frame after the first draw starts, so that draw was shown.
+// Not the callback's own timestamp, which is the frame's start and can be
+// earlier than the set-up that came before it.
+let first = 0, last = 0, points = 0, painted = 0;
 await new Promise((done) => {
   const frame = (now) => {
     if (first === 0) first = now;
-    else frames.push(now - last);
+    else {
+      painted ||= performance.now();
+      frames.push(now - last);
+    }
     last = now;
     points = step();
     if (now - first >= duration) done();
@@ -118,6 +125,6 @@ window.result = {
   frames,
   points,
   setUpMs,
-  firstFrameMs: first,
+  firstFrameMs: painted,
   heap: performance.memory?.usedJSHeapSize ?? null,
 };
