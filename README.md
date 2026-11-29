@@ -72,6 +72,7 @@ mise trust && mise run setup           # ljos-web at its pin, web packages, qmlc
 mise run test                          # the core's unit tests
 mise run picture Line                  # a picture of a demo, off-screen
 mise run web:dev                       # the demos in a browser: /?scene=Line&dark=true
+mise run web:prebuilt                  # the faces, committed in web/prebuilt, for pages with no Rust
 mise run features                      # the Gherkin scenarios, native and in Chromium
 mise run bench                         # against ECharts (bench/RESULTS.md)
 ```

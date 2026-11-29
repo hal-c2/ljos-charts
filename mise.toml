@@ -63,6 +63,21 @@ web=.deps/ljos-web
 WASM_BINDGEN="$(realpath "$($web/mise-tasks/tool/wasm-bindgen)")" node $web/packages/runtime/bin/ljos-web.js faces crates/ljos_charts --features workload
 """
 
+[tasks."web:prebuilt"]
+description = "Write the faces into web/prebuilt, committed, for pages that load Chart without Rust (ljos.dev's /charts/)"
+depends = ["web:faces"]
+run = """
+set -euo pipefail
+out=web/prebuilt
+rm -rf "$out"
+mkdir -p "$out"
+cp crates/ljos_charts/pkg/ljos_charts.js crates/ljos_charts/pkg/ljos_charts_bg.wasm "$out/"
+cp -r crates/ljos_charts/pkg/faces "$out/faces"
+web="${LJOS_WEB_DIR:-.deps/ljos-web}"
+printf '{\n  "ljos-charts": "%s",\n  "ljos-web": "%s",\n  "features": ["workload"]\n}\n' \
+  "$(git rev-parse HEAD)" "$(git -C "$web" rev-parse HEAD)" > "$out/BUILT.json"
+"""
+
 [tasks."web:dev"]
 description = "The demos in a browser with reload: /?scene=Line&dark=true"
 depends = ["web:faces"]
