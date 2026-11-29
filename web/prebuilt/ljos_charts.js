@@ -7525,6 +7525,16 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get bottom() {
+        const ret = wasm.graphseries___get_bottom(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get categories() {
         const ret = wasm.graphseries___get_categories(this.__wbg_ptr);
         if (ret[2]) {
@@ -7745,6 +7755,16 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get left() {
+        const ret = wasm.graphseries___get_left(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get lineColor() {
         const ret = wasm.graphseries___get_line_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -7865,6 +7885,16 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get right() {
+        const ret = wasm.graphseries___get_right(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get roam() {
         const ret = wasm.graphseries___get_roam(this.__wbg_ptr);
         if (ret[2]) {
@@ -7917,6 +7947,16 @@ export class GraphSeries {
      */
     get symbolSize() {
         const ret = wasm.graphseries___get_symbol_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get top() {
+        const ret = wasm.graphseries___get_top(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8090,6 +8130,15 @@ export class GraphSeries {
      */
     set animation(value) {
         const ret = wasm.graphseries___set_animation(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set bottom(value) {
+        const ret = wasm.graphseries___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8295,6 +8344,15 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
+    set left(value) {
+        const ret = wasm.graphseries___set_left(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set lineColor(value) {
         const ret = wasm.graphseries___set_line_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8403,6 +8461,15 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
+    set right(value) {
+        const ret = wasm.graphseries___set_right(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set roam(value) {
         const ret = wasm.graphseries___set_roam(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8450,6 +8517,15 @@ export class GraphSeries {
      */
     set symbolSize(value) {
         const ret = wasm.graphseries___set_symbol_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set top(value) {
+        const ret = wasm.graphseries___set_top(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

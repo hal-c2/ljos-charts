@@ -4819,6 +4819,54 @@
        "constant": false,
        "group": false,
        "notify": "gravityChanged"
+      },
+      {
+       "name": "left",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "leftChanged"
+      },
+      {
+       "name": "top",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "topChanged"
+      },
+      {
+       "name": "right",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "rightChanged"
+      },
+      {
+       "name": "bottom",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "bottomChanged"
       }
      ],
      "signals": [],
