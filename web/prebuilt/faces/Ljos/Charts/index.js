@@ -17,6 +17,7 @@ export { default as HeatmapSeries } from "./HeatmapSeries.js";
 export { default as Legend } from "./Legend.js";
 export { default as LineSeries } from "./LineSeries.js";
 export { default as LogAxis } from "./LogAxis.js";
+export { default as ParallelArea } from "./ParallelArea.js";
 export { default as ParallelAxis } from "./ParallelAxis.js";
 export { default as ParallelSeries } from "./ParallelSeries.js";
 export { default as PieSeries } from "./PieSeries.js";

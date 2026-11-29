@@ -10917,6 +10917,242 @@ export class LogAxis {
 }
 if (Symbol.dispose) LogAxis.prototype[Symbol.dispose] = LogAxis.prototype.free;
 
+export class ParallelArea {
+    static __wrap(ptr) {
+        const obj = Object.create(ParallelArea.prototype);
+        obj.__wbg_ptr = ptr;
+        ParallelAreaFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ParallelAreaFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_parallelarea_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    get bottom() {
+        const ret = wasm.parallelarea___get_bottom(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get height() {
+        const ret = wasm.parallelarea___get_height(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get layout() {
+        const ret = wasm.parallelarea___get_layout(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get left() {
+        const ret = wasm.parallelarea___get_left(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get right() {
+        const ret = wasm.parallelarea___get_right(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get top() {
+        const ret = wasm.parallelarea___get_top(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get width() {
+        const ret = wasm.parallelarea___get_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {number}
+     */
+    get __ljos_id() {
+        const ret = wasm.parallelarea___id(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {any} face
+     */
+    __ljos_bind(face) {
+        wasm.parallelarea___ljos_bind(this.__wbg_ptr, face);
+    }
+    /**
+     * @returns {any}
+     */
+    static __ljos_enums() {
+        const ret = wasm.parallelarea___ljos_enums();
+        return ret;
+    }
+    /**
+     * @param {number} id
+     * @returns {ParallelArea}
+     */
+    static __ljos_from_id(id) {
+        const ret = wasm.parallelarea___ljos_from_id(id);
+        return ParallelArea.__wrap(ret);
+    }
+    /**
+     * @param {string} group
+     * @param {string} member
+     * @returns {any}
+     */
+    __ljos_group_get(group, member) {
+        const ptr0 = passStringToWasm0(group, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(member, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.parallelarea___ljos_group_get(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {string} group
+     * @param {string} member
+     * @param {any} value
+     * @returns {boolean}
+     */
+    __ljos_group_set(group, member, value) {
+        const ptr0 = passStringToWasm0(group, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(member, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.parallelarea___ljos_group_set(this.__wbg_ptr, ptr0, len0, ptr1, len1, value);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    __ljos_hooks() {
+        const ret = wasm.parallelarea___ljos_hooks(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {Function} listener
+     */
+    __ljos_listen(listener) {
+        wasm.parallelarea___ljos_listen(this.__wbg_ptr, listener);
+    }
+    constructor() {
+        const ret = wasm.parallelarea___new();
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        ParallelAreaFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {any} value
+     */
+    set bottom(value) {
+        const ret = wasm.parallelarea___set_bottom(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set height(value) {
+        const ret = wasm.parallelarea___set_height(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set layout(value) {
+        const ret = wasm.parallelarea___set_layout(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set left(value) {
+        const ret = wasm.parallelarea___set_left(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set right(value) {
+        const ret = wasm.parallelarea___set_right(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set top(value) {
+        const ret = wasm.parallelarea___set_top(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set width(value) {
+        const ret = wasm.parallelarea___set_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+}
+if (Symbol.dispose) ParallelArea.prototype[Symbol.dispose] = ParallelArea.prototype.free;
+
 export class ParallelAxis {
     static __wrap(ptr) {
         const obj = Object.create(ParallelAxis.prototype);
@@ -19366,7 +19602,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 224, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 227, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_e0e7e177914983cc___convert__closures_____invoke_______true_);
             return ret;
         },
@@ -19458,6 +19694,9 @@ const LineSeriesFinalization = (typeof FinalizationRegistry === 'undefined')
 const LogAxisFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_logaxis_free(ptr, 1));
+const ParallelAreaFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_parallelarea_free(ptr, 1));
 const ParallelAxisFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_parallelaxis_free(ptr, 1));
