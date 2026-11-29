@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const file = process.argv[2] ?? resolve(here, "results.json");
 const { machine, duration, rounds, runs } = JSON.parse(readFileSync(file, "utf8"));
-const impls = ["native", "ljos-web", "echarts-canvas", "echarts-svg"];
+const impls = ["native-before", "native", "ljos-web", "echarts-canvas", "echarts-svg"];
 const median = (xs) => {
   const s = xs.filter((x) => x != null && Number.isFinite(x)).sort((a, b) => a - b);
   if (!s.length) return null;

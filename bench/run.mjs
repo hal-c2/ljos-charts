@@ -4,12 +4,12 @@
 // change in the machine's load falls on all of them alike. The load average
 // is noted before each run.
 //
-// usage: node bench/run.mjs [--rounds R] [--only lines,scatter,append] [--impl native,ljos-web,…]
+// usage: node bench/run.mjs [--rounds R] [--only lines,scatter,append] [--impl native,ljos-web,…] [--out file.json]
 //
 // Needs: the `bench` binary (cargo build --release -p ljos_charts --features bench
 // --bin bench), the web dev server at CHARTS_WEB_URL (mise run web:dev),
 // and ljos-ui's off-screen sandbox (LJOS_UI_DIR, default ../ljos-ui) for the
-// native window. Writes bench/results.json; bench/summary.mjs turns it into
+// native window. Writes bench/results.json (or --out); bench/summary.mjs turns it into
 // the table of bench/RESULTS.md.
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -30,9 +30,17 @@ const web = process.env.CHARTS_WEB_URL ?? "http://127.0.0.1:4391";
 const target = process.env.CARGO_TARGET_DIR ?? resolve(here, "../target");
 // Release, as an application would ship; BENCH_PROFILE=debug for a quick look.
 const benchBin = resolve(target, process.env.BENCH_PROFILE ?? "release", "bench");
+// `native-before`: another build and its scenes, to set a change against
+// the one before it in the same rounds (BENCH_BEFORE_BIN, BENCH_BEFORE_QML).
+const natives = {
+  native: { bin: benchBin, qml: resolve(here, "qml") },
+  "native-before": { bin: process.env.BENCH_BEFORE_BIN, qml: process.env.BENCH_BEFORE_QML },
+};
 const ljosUi = resolve(process.env.LJOS_UI_DIR ?? resolve(here, "../../ljos-ui"));
 const duration = Number(opt("duration", 3000));
 const timeoutMs = Number(opt("timeout", 90000));
+// Where the runs go; bench/summary.mjs reads results.json.
+const out = opt("out", "results.json");
 
 // The suite's sizes, a few of each.
 const cases = [
@@ -77,7 +85,7 @@ function treeRss(pid) {
 }
 
 /** The pid of the running bench binary, which the sandbox starts for us. */
-function benchPid() {
+function benchPid(benchBin) {
   for (const entry of readdirSync("/proc")) {
     if (!/^\d+$/.test(entry)) continue;
     try {
@@ -98,12 +106,13 @@ function stats(frames) {
   return { fps: (frames.length * 1000) / sum, frames: frames.length, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: sorted.at(-1), sd };
 }
 
-async function runNative(c) {
+async function runNative(c, { bin, qml }) {
+  if (!bin || !qml) return { error: "no build: set BENCH_BEFORE_BIN and BENCH_BEFORE_QML" };
   const settings = Object.entries({ ...c, duration }).map(([k, v]) => `${k}=${v}`);
   const started = Date.now();
   const child = spawn(
     "bash",
-    [resolve(ljosUi, "scripts/cua-sandbox.sh"), "exec", benchBin, resolve(here, "qml"), "Bench.qml", "800", "600", ...settings],
+    [resolve(ljosUi, "scripts/cua-sandbox.sh"), "exec", bin, qml, "Bench.qml", "800", "600", ...settings],
     { cwd: ljosUi, env: { ...process.env, LJOS_CUA_HOME: process.env.LJOS_CUA_HOME ?? resolve(target, "cua") }, stdio: ["ignore", "pipe", "pipe"] },
   );
   let out = "";
@@ -111,7 +120,7 @@ async function runNative(c) {
   child.stderr.on("data", (d) => (out += d));
   let peak = 0;
   const sampler = setInterval(() => {
-    const pid = benchPid();
+    const pid = benchPid(bin);
     if (pid) peak = Math.max(peak, treeRss(pid));
   }, 100);
   const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
@@ -181,11 +190,11 @@ for (let round = 0; round < rounds; round++) {
     const order = impls.map((_, i) => impls[(i + round + ci) % impls.length]);
     for (const impl of order) {
       const loadBefore = load();
-      const r = impl === "native" ? await runNative(c) : await runWeb(c, impl === "ljos-web" ? "ljos" : impl);
+      const r = natives[impl] ? await runNative(c, natives[impl]) : await runWeb(c, impl === "ljos-web" ? "ljos" : impl);
       const run = { round, case: label(c), impl, loadBefore, ...r };
       runs.push(run);
       console.log(JSON.stringify(run, (k, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v)));
-      writeFileSync(resolve(here, "results.json"), JSON.stringify({ machine, duration, rounds, runs }, null, 1));
+      writeFileSync(resolve(here, out), JSON.stringify({ machine, duration, rounds, runs }, null, 1));
     }
   }
 }
