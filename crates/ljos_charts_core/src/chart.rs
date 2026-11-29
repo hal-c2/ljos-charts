@@ -6,7 +6,7 @@
 //! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
-use crate::model::{Anim, AxisKey, Ctx, Hit, HitShape, Layout, Snapshot};
+use crate::model::{Action, Anim, AxisKey, Ctx, Hit, HitShape, Layout, SeriesView, Snapshot};
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
@@ -55,6 +55,7 @@ pub struct Chart {
     hover: Option<(usize, usize)>,
     drag: Drag,
     active_slider: Option<usize>,
+    views: BTreeMap<usize, SeriesView>,
     /// What was shown before the last change, which a morph moves from.
     prev: Option<Snapshot>,
     shown: Snapshot,
@@ -79,6 +80,7 @@ impl Chart {
             hover: None,
             drag: Drag::None,
             active_slider: None,
+            views: BTreeMap::new(),
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
@@ -269,6 +271,7 @@ impl Chart {
             record: RefCell::new(Snapshot::default()),
             hover: self.hover,
             animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
+            views: &self.views,
         };
         let mut scene = Scene::default();
         let mut layout = Layout::default();
@@ -405,7 +408,10 @@ impl Chart {
                 SliderPart::Filler => "grab",
                 SliderPart::Track => "crosshair",
             })
-        } else if hover.is_some() || self.layout.legend.iter().any(|(r, _)| r.contains(p)) {
+        } else if hover.is_some()
+            || self.layout.legend.iter().any(|(r, _)| r.contains(p))
+            || self.action_at(p).is_some()
+        {
             Some("pointer")
         } else {
             None
@@ -463,7 +469,8 @@ impl Chart {
     /// pointer put there is on it. What ECharts' `convertToPixel` answers
     /// for an item, extended to the parts a person reaches for. `part` is
     /// `item:<series>:<data>`, `legend:<name>`, `grid:<index>` (its
-    /// middle), or `slider:<index>:start|end|filler`.
+    /// middle), `slider:<index>:start|end|filler`, or
+    /// `breadcrumb:<series>:<name>`.
     pub fn point_of(&self, part: &str) -> Option<Point> {
         let mut it = part.splitn(3, ':');
         let kind = it.next()?;
@@ -517,6 +524,17 @@ impl Chart {
                     Point::new(s.frame.x + s.frame.w / 2.0, along)
                 })
             }
+            "breadcrumb" => {
+                let (series, label) = (a.parse::<usize>().ok()?, format!("breadcrumb:{}", b?));
+                self.layout
+                    .actions
+                    .iter()
+                    .find(|x| x.series == series && x.label.as_deref() == Some(label.as_str()))
+                    .and_then(|x| match &x.shape {
+                        HitShape::Rect(r) => Some(mid(r)),
+                        _ => None,
+                    })
+            }
             _ => None,
         }
     }
@@ -569,6 +587,15 @@ impl Chart {
                 "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
                 "name": h.name, "value": h.raw.json(), "color": h.color.css(),
                 "shape": shape(&h.shape),
+            })).collect::<Vec<_>>(),
+            // The breadcrumbs' items, in order, by series.
+            "breadcrumbs": self.layout.actions.iter().filter_map(|x| {
+                let name = x.label.as_deref()?.strip_prefix("breadcrumb:")?;
+                Some(json!({"seriesIndex": x.series, "name": name}))
+            }).collect::<Vec<_>>(),
+            "views": self.views.iter().map(|(i, v)| json!({
+                "seriesIndex": i, "root": v.root, "target": v.target,
+                "toggled": v.toggled.iter().collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })
     }
@@ -634,6 +661,9 @@ impl Chart {
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         match drag {
             Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) <= 4.0 => {
+                if let Some(a) = self.action_at(p) {
+                    self.act(a.0, a.1, &mut r);
+                }
                 if let Some(h) = self.hit(p) {
                     r.events.push(json!({
                         "type": "click",
@@ -725,6 +755,53 @@ impl Chart {
             animate: true,
             ..Default::default()
         }
+    }
+
+    /// What each series' view is now: drilled, zoomed, folded, roamed, brushed.
+    pub fn views(&self) -> &BTreeMap<usize, SeriesView> {
+        &self.views
+    }
+
+    /// `dispatchAction` of a series' own action: `treemapRootToNode`,
+    /// `treemapZoomToNode`, or a tree node folded or unfolded.
+    pub fn act(&mut self, series: usize, action: Action, r: &mut Response) {
+        let view = self.views.entry(series).or_default();
+        let event = match &action {
+            Action::RootToNode(path) => {
+                if view.root == *path && view.target.is_none() {
+                    return;
+                }
+                view.root = path.clone();
+                view.target = None;
+                json!({"type": "treemapRootToNode", "seriesIndex": series, "path": path})
+            }
+            Action::ZoomToNode(path) => {
+                if view.target.as_ref() == Some(path) {
+                    return;
+                }
+                view.target = Some(path.clone());
+                json!({"type": "treemapZoomToNode", "seriesIndex": series, "path": path})
+            }
+            Action::Toggle(path) => {
+                if !view.toggled.remove(path) {
+                    view.toggled.insert(path.clone());
+                }
+                json!({"type": "treeExpandAndCollapse", "seriesIndex": series, "path": path})
+            }
+        };
+        self.prev = Some(self.shown.clone());
+        r.events.push(event);
+        r.repaint = true;
+        r.animate = true;
+    }
+
+    fn action_at(&self, p: Point) -> Option<(usize, Action)> {
+        self.layout
+            .actions
+            .iter()
+            .rev()
+            .find(|a| a.shape.contains(p))
+            .map(|a| (a.series, a.action.clone()))
     }
 
     fn window_of(&self, index: usize) -> [f64; 2] {
@@ -899,5 +976,232 @@ mod tests {
             },
         );
         let _ = moving;
+    }
+
+    fn treemap(extra: Value) -> Value {
+        let mut series = json!({
+            "name": "All", "type": "treemap", "animation": false,
+            "data": [
+                {"name": "A", "children": [{"name": "a1", "value": 6}, {"name": "a2", "value": 4}]},
+                {"name": "B", "children": [{"name": "b1", "value": 3}, {"name": "b2", "value": 2}]}
+            ]
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            series[k] = v.clone();
+        }
+        json!({"series": [series]})
+    }
+
+    fn click(c: &mut Chart, p: Point) -> Response {
+        c.press(p);
+        c.release(p)
+    }
+
+    fn centre_of(shape: &HitShape) -> Point {
+        match shape {
+            HitShape::Circle(p, _) => *p,
+            s => centre(s),
+        }
+    }
+
+    fn centre(shape: &HitShape) -> Point {
+        match shape {
+            HitShape::Rect(r) => Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_treemap_cut_by_leaf_depth_drills_in_and_its_breadcrumb_goes_back() {
+        let mut c = Chart::new();
+        c.set_option(&treemap(json!({"leafDepth": 1})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 2, "A and B are the leaves");
+        let a = c
+            .layout()
+            .actions
+            .iter()
+            .find(|x| x.action == Action::RootToNode(vec![0]))
+            .expect("A drills")
+            .shape
+            .clone();
+        let r = click(&mut c, centre(&a));
+        assert_eq!(r.events[0]["type"], "treemapRootToNode");
+        assert_eq!(r.events[0]["path"], json!([0]));
+        assert!(r.animate);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let names: Vec<&str> = c.layout().hits.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(names, ["a1", "a2"]);
+        // The breadcrumb reads All > A; All goes back up.
+        let back = c
+            .layout()
+            .actions
+            .iter()
+            .find(|x| x.action == Action::RootToNode(vec![]))
+            .expect("the breadcrumb's root")
+            .shape
+            .clone();
+        let r = click(&mut c, centre(&back));
+        assert_eq!(r.events[0]["path"], json!([]));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 2);
+        assert_eq!(c.views()[&0].root, Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_click_on_a_treemap_node_zooms_to_it() {
+        let mut c = Chart::new();
+        // b1 is a fifth of the whole: zoomed to, it takes 80 % of the box.
+        c.set_option(&treemap(json!({"zoomToNodeRatio": 0.8})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let b1 = c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == "b1")
+            .unwrap()
+            .shape
+            .clone();
+        let before = match b1 {
+            HitShape::Rect(r) => r.w * r.h,
+            _ => unreachable!(),
+        };
+        let r = click(&mut c, centre(&b1));
+        assert_eq!(r.events[0]["type"], "treemapZoomToNode");
+        assert_eq!(r.events[0]["path"], json!([1, 0]));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let after = match &c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == "b1")
+            .unwrap()
+            .shape
+        {
+            HitShape::Rect(r) => r.w * r.h,
+            _ => unreachable!(),
+        };
+        assert!(after > before * 2.0, "b1 grew from {before} to {after}");
+        // Zoomed in, the breadcrumb reaches b1.
+        assert!(
+            c.layout()
+                .actions
+                .iter()
+                .any(|x| x.action == Action::ZoomToNode(vec![1, 0])
+                    && !c.layout().hits.iter().any(|h| h.shape == x.shape))
+        );
+    }
+
+    #[test]
+    fn node_click_false_leaves_the_treemap_where_it_is() {
+        let mut c = Chart::new();
+        c.set_option(&treemap(json!({"nodeClick": false})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let b1 = c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == "b1")
+            .unwrap()
+            .shape
+            .clone();
+        let r = click(&mut c, centre(&b1));
+        assert!(
+            r.events
+                .iter()
+                .all(|e| !e["type"].as_str().unwrap().starts_with("treemap")),
+            "{:?}",
+            r.events
+        );
+    }
+
+    fn tree(extra: Value) -> Value {
+        let mut series = json!({
+            "type": "tree", "animation": false, "initialTreeDepth": 1,
+            "data": [{"name": "root", "children": [
+                {"name": "A", "children": [{"name": "a1"}, {"name": "a2"}]},
+                {"name": "B"}
+            ]}]
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            series[k] = v.clone();
+        }
+        json!({"series": [series]})
+    }
+
+    #[test]
+    fn a_click_folds_and_unfolds_a_tree_node() {
+        let mut c = Chart::new();
+        c.set_option(&tree(json!({})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 3, "A starts folded");
+        let a = c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == "A")
+            .unwrap()
+            .shape
+            .clone();
+        let r = click(&mut c, centre_of(&a));
+        assert_eq!(r.events[0]["type"], "treeExpandAndCollapse");
+        assert_eq!(r.events[0]["path"], json!([0]));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 5);
+        let a = c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == "A")
+            .unwrap()
+            .shape
+            .clone();
+        click(&mut c, centre_of(&a));
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 3);
+    }
+
+    #[test]
+    fn a_tree_that_does_not_fold_shows_everything_and_ignores_clicks() {
+        let mut c = Chart::new();
+        c.set_option(&tree(json!({"expandAndCollapse": false})), true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.layout().hits.len(), 5);
+        assert!(c.layout().actions.is_empty());
+    }
+
+    #[test]
+    fn a_radial_tree_puts_its_root_in_the_middle_and_its_leaves_round_it() {
+        let mut c = Chart::new();
+        c.set_option(
+            &tree(json!({"layout": "radial", "initialTreeDepth": -1})),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let at = |name: &str| match &c
+            .layout()
+            .hits
+            .iter()
+            .find(|h| h.name == name)
+            .unwrap()
+            .shape
+        {
+            HitShape::Circle(p, _) => *p,
+            _ => unreachable!(),
+        };
+        let root = at("root");
+        assert!(
+            (root.x - 300.0).abs() < 1e-6 && (root.y - 200.0).abs() < 1e-6,
+            "{root:?}"
+        );
+        // The leaves are all on the outer ring: 12 % in from each side,
+        // half the smaller side.
+        let ring = (400.0 * 0.76) / 2.0;
+        for leaf in ["a1", "a2", "B"] {
+            let p = at(leaf);
+            let r = (p.x - root.x).hypot(p.y - root.y);
+            let expect = if leaf == "B" { ring / 2.0 } else { ring };
+            assert!((r - expect).abs() < 1e-6, "{leaf} at {r}, not {expect}");
+        }
     }
 }

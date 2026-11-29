@@ -142,6 +142,14 @@ impl Chart {
     #[qml(signal)]
     fn zoomed(index: i32, start: f64, end: f64);
 
+    /// A person moved through a hierarchy: `action` is `rootToNode` (a
+    /// treemap drilled into, or back up to, the node at `path`),
+    /// `zoomToNode` or `toggle` (a tree node folded or unfolded). `path`
+    /// is the node's place: the index among its parent's children at each
+    /// level from the root.
+    #[qml(signal)]
+    fn navigated(series_index: i32, action: String, path: Vec<f64>);
+
     /// The values changed, under the person's hand or from a property:
     /// play `morph` from 0 to 1.
     #[qml(signal)]
@@ -338,6 +346,19 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
                 e.get("start").and_then(Json::as_f64).unwrap_or(0.0),
                 e.get("end").and_then(Json::as_f64).unwrap_or(100.0),
             ),
+            Some(t @ ("treemapRootToNode" | "treemapZoomToNode" | "treeExpandAndCollapse")) => {
+                let action = match t {
+                    "treemapRootToNode" => "rootToNode",
+                    "treemapZoomToNode" => "zoomToNode",
+                    _ => "toggle",
+                };
+                let path = e
+                    .get("path")
+                    .and_then(Json::as_array)
+                    .map(|p| p.iter().filter_map(Json::as_f64).collect())
+                    .unwrap_or_default();
+                Chart::emit_navigated(&cx, int(e.get("seriesIndex")), action.into(), path)
+            }
             _ => Ok(()),
         };
     }

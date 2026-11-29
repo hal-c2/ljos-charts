@@ -103,6 +103,8 @@ pub(crate) fn boxed(opt: &Value, defaults: Value, area: Rect) -> Rect {
 /// A node of a tree, treemap or sunburst's `data`: its value is its own,
 /// else the sum of its children's (ECharts `src/data/Tree.ts`).
 pub(crate) struct Node<'a> {
+    /// Where the item is in its parent's `children` (or the series' `data`).
+    pub at: usize,
     pub item: &'a Value,
     pub name: String,
     pub value: f64,
@@ -110,19 +112,28 @@ pub(crate) struct Node<'a> {
 }
 
 impl<'a> Node<'a> {
-    pub fn of(item: &'a Value) -> Self {
+    pub fn of(at: usize, item: &'a Value) -> Self {
         let children: Vec<Node> = crate::option::list(item, "children")
             .into_iter()
-            .map(Node::of)
+            .enumerate()
+            .map(|(i, c)| Node::of(i, c))
             .collect();
         let sum: f64 = children.iter().map(|c| c.value).sum();
         Node {
+            at,
             item,
             name: crate::option::text(item, "name")
                 .unwrap_or_default()
                 .to_owned(),
             value: value_of(item).filter(|v| v.is_finite()).unwrap_or(sum),
             children,
+        }
+    }
+    /// The node at `path` below this one, if the data still has it.
+    pub fn find(&self, path: &[usize]) -> Option<&Node<'a>> {
+        match path.split_first() {
+            None => Some(self),
+            Some((first, rest)) => self.children.iter().find(|c| c.at == *first)?.find(rest),
         }
     }
     pub fn height(&self) -> usize {
@@ -146,9 +157,11 @@ impl<'a> Node<'a> {
 pub(crate) fn root(opt: &Value) -> Node<'_> {
     let children: Vec<Node> = crate::option::list(opt, "data")
         .into_iter()
-        .map(Node::of)
+        .enumerate()
+        .map(|(i, c)| Node::of(i, c))
         .collect();
     Node {
+        at: 0,
         item: opt,
         name: String::new(),
         value: children.iter().map(|c| c.value).sum(),

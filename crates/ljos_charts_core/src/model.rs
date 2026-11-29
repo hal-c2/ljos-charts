@@ -66,6 +66,61 @@ pub struct Ctx<'a> {
     /// The option's `animation`: false shows every change at once, so
     /// nothing is kept to move from.
     pub animation: bool,
+    /// What the person has done to each series' own view, by series index.
+    pub views: &'a BTreeMap<usize, SeriesView>,
+}
+
+/// A node of a tree-shaped series, as the indices of its items in each
+/// `children` list from the series' `data` down.
+pub type NodePath = Vec<usize>;
+
+/// A stable number for the node at a path, which its tweens are kept under.
+pub fn path_key(path: &[usize]) -> usize {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    h.finish() as usize
+}
+
+/// What the person has done to one series' view.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeriesView {
+    /// Treemap: the node drilled down to (`treemapRootToNode`); the root
+    /// when empty.
+    pub root: NodePath,
+    /// Treemap: the node zoomed to (`treemapZoomToNode`), which the view
+    /// root is laid out around.
+    pub target: Option<NodePath>,
+    /// Tree: the nodes folded or unfolded, against how the series starts
+    /// them (`initialTreeDepth`, an item's `collapsed`).
+    pub toggled: BTreeSet<NodePath>,
+    /// Graph: the roam's move and scale, `[dx, dy, scale]`.
+    pub roam: Option<[f64; 3]>,
+    /// Parallel: the brushed interval on each axis, by its dimension, in
+    /// the axis' values.
+    pub brush: BTreeMap<usize, [f64; 2]>,
+}
+
+/// What a click on a part of the chart does to a series' view.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    /// Treemap: drill to a node, or back up to it from the breadcrumb.
+    RootToNode(NodePath),
+    /// Treemap: zoom to a node.
+    ZoomToNode(NodePath),
+    /// Tree: fold or unfold a node.
+    Toggle(NodePath),
+}
+
+/// A place that does an [`Action`] when clicked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActionArea {
+    pub series: usize,
+    pub shape: HitShape,
+    pub action: Action,
+    /// What the area reads, for one drawn as a control (a breadcrumb's
+    /// item), so that it can be found by it.
+    pub label: Option<String>,
 }
 
 impl Ctx<'_> {
@@ -94,6 +149,40 @@ impl Ctx<'_> {
             Some(&from) if self.tween < 1.0 && from.is_finite() => from + (v - from) * self.tween,
             _ => v,
         }
+    }
+
+    /// [`Self::tween_value`] for an item that was not shown before: it
+    /// moves from `start` (where its parent was, say) while the chart
+    /// changes, rather than standing where it ends.
+    pub fn tween_value_from(
+        &self,
+        series: usize,
+        index: usize,
+        dim: usize,
+        v: f64,
+        start: Option<f64>,
+    ) -> f64 {
+        if !self.animation {
+            return v;
+        }
+        let known = self
+            .prev
+            .is_some_and(|p| p.values.contains_key(&(series, index, dim)));
+        match start {
+            Some(from) if !known && self.prev.is_some() && self.tween < 1.0 && from.is_finite() => {
+                self.record
+                    .borrow_mut()
+                    .values
+                    .insert((series, index, dim), v);
+                from + (v - from) * self.tween
+            }
+            _ => self.tween_value(series, index, dim, v),
+        }
+    }
+
+    /// Where the chart showed an item before this change, if it did.
+    pub fn shown_before(&self, series: usize, index: usize, dim: usize) -> Option<f64> {
+        self.prev?.values.get(&(series, index, dim)).copied()
     }
 
     pub fn tween_extent(&self, key: &str, e: [f64; 2]) -> [f64; 2] {
@@ -456,4 +545,6 @@ pub struct Layout {
     /// Windows the option set by value, as the percent of their axes they
     /// came to; the chart keeps them, so that the wheel and a drag go on from there.
     pub resolved_zoom: std::collections::BTreeMap<AxisKey, [f64; 2]>,
+    /// The places a click changes a series' view, topmost last.
+    pub actions: Vec<ActionArea>,
 }

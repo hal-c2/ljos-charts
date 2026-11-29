@@ -39,6 +39,10 @@ pub struct Theme {
     pub pointer_line: Color,
     pub pointer_shadow: Color,
     pub font_size: f32,
+    /// A shade over the background: the treemap's breadcrumb (`backgroundShade`).
+    pub shade: Color,
+    /// `shade` under the pointer (`background`).
+    pub shade_emphasis: Color,
 }
 
 const THEME_COLORS: [&str; 9] = [
@@ -109,6 +113,8 @@ impl Theme {
             pointer_line: neutral(40),
             pointer_shadow: Color::from_u8(129, 130, 136, 0.2),
             font_size: 12.0,
+            shade: neutral(10),
+            shade_emphasis: neutral(5),
         }
     }
 
@@ -143,6 +149,8 @@ impl Theme {
             pointer_line: n(neutral(40)),
             pointer_shadow: n(l.pointer_shadow),
             font_size: 12.0,
+            shade: n(neutral(10)),
+            shade_emphasis: n(neutral(5)),
         }
     }
 

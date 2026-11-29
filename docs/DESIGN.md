@@ -181,10 +181,15 @@ moves to it (`morph`, section 6).
 
 Signals replace the event JSON: `clicked(seriesIndex, dataIndex, name,
 value)`, `hovered(seriesIndex, dataIndex)`, `legendToggled(name, shown)`,
-`zoomed(index, start, end)`, and `animate()`. Methods: `hover(x, y)`,
+`zoomed(index, start, end)`, `navigated(seriesIndex, action, path)` (a
+treemap drilled into or zoomed to a node, or a tree node folded: ECharts'
+`treemapRootToNode`, `treemapZoomToNode` and `treeExpandAndCollapse`, with
+`path` the node's index among its parent's children at each level), and
+`animate()`. Methods: `hover(x, y)`,
 `leave()`, `zoomTo(index, start, end)`, `toggleLegend(name)`,
 `zoomWindow(index)` (`list<real>`), `pointOf(part)` (`list<real>`),
-`hiddenSeries()` (`list<string>`), `tooltipText()`. `describe()` stays as a
+`hiddenSeries()` (`list<string>`), `tooltipText()`. `pointOf` also finds
+a breadcrumb's item, as `breadcrumb:<series>:<name>`. `describe()` stays as a
 diagnostic for scenarios and the observer.
 
 Logic an app writes about a chart (a formatter, a handler, a data
@@ -456,11 +461,27 @@ The table gives each type's coordinate system and its source:
 
 Not ported yet:
 
-- treemap: drill-down and the breadcrumb;
-- tree: the radial layout, and folding a node on click;
 - graph: edge symbols, edge labels and roam;
 - parallel: brushing;
 - visualMap: the drag handles. Only continuous maps are ported, and only heatmap reads them.
+
+A treemap drills and zooms as ECharts' does (`TreemapView.ts`,
+`treemapLayout.ts`, `Breadcrumb.ts`): a click on a node that `leafDepth`
+cuts off shows its children, a click on any other moves it to the middle,
+enlarged until it takes `zoomToNodeRatio` of the box, and the breadcrumb
+goes back up. Each rectangle moves from where it was. Its roam is not
+ported. Where the person has drilled to is the chart's, not an element's:
+setting the series' properties again keeps it while the node is still
+there.
+
+A tree folds as ECharts' does (`TreeView.ts`, `layoutHelper.ts`): levels
+deeper than `initialTreeDepth` start folded, a click on a node with
+children folds or unfolds it and tells `navigated` with action `toggle`,
+and `expandAndCollapse: false` shows every level and ignores clicks. Nodes
+that appear grow out of where their parent was. Nodes that fold away go at
+once, not into their parent. `layout: "radial"` puts the root in the middle
+and each level on a ring further out. Each label sits along its ray, but it
+is drawn upright, as every rotated label is (see "Missing").
 
 The radar's colours come from the theme's neutral steps rather than ECharts' fixed greys. Its
 scale is always `splitNumber` equal parts.

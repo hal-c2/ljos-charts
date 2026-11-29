@@ -22,3 +22,38 @@ Feature: A tree lays its nodes out tidily
       """
       display 3,000
       """
+
+  Scenario: A click on a folded node unfolds it
+    # https://echarts.apache.org/en/option.html#series-tree.expandAndCollapse
+    When item 2 of series 0 is clicked
+    And 1 second passes
+    Then the chart shows 14 items
+    And the events told are:
+      | type      | action | path | name    |
+      | hovered   |        |      | cluster |
+      | navigated | toggle | 0/0  |         |
+      | clicked   |        |      | cluster |
+
+  Scenario: A second click folds it again
+    When item 2 of series 0 is clicked
+    And 1 second passes
+    And item 2 of series 0 is clicked
+    And 1 second passes
+    Then the chart shows 12 items
+    And the chart describes "views.0.toggled" as []
+
+  Rule: A radial tree puts its root in the middle and each level on a ring further out
+    # https://echarts.apache.org/en/option.html#series-tree.layout
+
+    Background:
+      Given the demo "TreeRadial" in the light palette
+      And 1 second passes
+
+    Scenario: The root is in the middle of the box
+      Then the chart describes "items.0.shape.cx" as 320
+      And the chart describes "items.0.shape.cy" as 200
+
+    Scenario: A node folds on a ring too
+      When item 2 of series 0 is clicked
+      And 1 second passes
+      Then the chart shows 14 items

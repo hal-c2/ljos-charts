@@ -38,7 +38,9 @@ Rectangle {
             shown: e.shown ?? false,
             index: e.index ?? -1,
             start: e.start ?? NaN,
-            end: e.end ?? NaN
+            end: e.end ?? NaN,
+            action: e.action ?? "",
+            path: (e.path ?? []).join("/")
         })
     }
 
@@ -64,6 +66,7 @@ Rectangle {
             root.tell("unhovered", { seriesIndex, dataIndex, seriesName, name, value })
         onLegendToggled: (name, shown) => root.tell("legendToggled", { name, shown })
         onZoomed: (index, start, end) => root.tell("zoomed", { index, start, end })
+        onNavigated: (seriesIndex, action, path) => root.tell("navigated", { seriesIndex, action, path })
         onAnimate: morphing.restart()
 
         NumberAnimation on reveal {

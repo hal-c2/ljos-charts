@@ -267,6 +267,12 @@ const steps = [
     await d.step({ press: p });
     await d.step({ release: p });
   }],
+  [/^the breadcrumb item "(.+)" of series (\d+) is clicked$/, async (m, st, d) => {
+    const p = await pointOf(d, `breadcrumb:${m[2]}:${m[1]}`);
+    await d.step({ move: p });
+    await d.step({ press: p });
+    await d.step({ release: p });
+  }],
   [/^the slider's (start|end) handle is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await slider(d, m[1]), Number(m[2]))],
   [/^the slider's window is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await slider(d, "filler"), Number(m[1]))],
   [/^the grid is dragged by (-?\d+) pixels$/, async (m, st, d) => drag(d, await pointOf(d, "grid:0"), Number(m[1]))],
@@ -294,7 +300,11 @@ const steps = [
     expect(v && close(v[m[1]], json(m[2])), `the last event is ${JSON.stringify(v)}`);
   }],
   [/^the events told are:$/, async (m, st, d) => {
-    const told = (await events(d)).map((e) => [e.type, e.name ?? e.seriesName ?? ""]);
+    // The table's heading names the roles it compares; "name" falls back to
+    // the series' name, as the events of a whole series carry no item name.
+    const roles = st.table[0];
+    const role = (e, r) => (r === "name" ? e.name || e.seriesName : e[r]) ?? "";
+    const told = (await events(d)).map((e) => roles.map((r) => role(e, r)));
     const want = st.table.slice(1);
     expect(close(told, want), `the events told are ${JSON.stringify(told)}`);
   }],
