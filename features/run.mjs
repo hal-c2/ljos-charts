@@ -243,8 +243,10 @@ const slider = async (d, part) => {
 const drag = async (d, from, dx, dy = 0) => {
   await d.step({ move: from });
   await d.step({ press: from });
-  // In steps, as a hand moves.
-  for (let k = 1; k <= 5; k++) await d.step({ move: [from[0] + (dx * k) / 5, from[1] + (dy * k) / 5] });
+  // In steps, as a hand moves: quarters, which a page's coordinates hold
+  // exactly, so a drag of whole pixels moves by whole pixels once the page
+  // has taken its own offset off again.
+  for (let k = 1; k <= 4; k++) await d.step({ move: [from[0] + (dx * k) / 4, from[1] + (dy * k) / 4] });
   await d.step({ release: [from[0] + dx, from[1] + dy] });
 };
 const events = async (d) => (await d.step({ events: true })) ?? [];
