@@ -12,9 +12,10 @@ The raw runs are in [results.json](results.json); `node bench/summary.mjs` print
   - First paint: ECharts paints first in nearly every case (150–560 ms). Ljós takes
     290–1250 ms natively (window, GPU and QML start-up) and 340–4300 ms on ljos-web (the wasm
     module and the QML scene).
-  - Many lines on the web: at 500 × 500 and 1000 × 1000, ljos-web is slower than ECharts
-    (1.2 fps against 1.9–2.8; 0.4 against 0.6), and it holds the most memory (1.45 GB at
-    1000 × 1000).
+  - Many lines on the web, in the table below: at 500 × 500 and 1000 × 1000, ljos-web was
+    slower than ECharts (1.2 fps against 1.9–2.8; 0.4 against 0.6) and held the most memory
+    (1.45 GB at 1000 × 1000). Since series reach the core as columns it is level or ahead
+    (2.0 against 1.8; 0.7 against 0.6; 921 MB), *The web, series as columns*.
   - Native scatter of 1 000 points is still no faster than the browsers (55 fps against 55–59,
     *Native, before and after*).
   - Many lines natively hold the most memory of any native case: 750 MB at 1000 × 1000
@@ -171,6 +172,49 @@ interleaved, 1-minute load 10–21. The raw runs are in
   800 MB is the series kept as ECharts' JSON array of points (docs/DESIGN.md section 2.2).
 - The machine was quieter than on 2026-11-28 (load 10–21 against 25–88), so these absolute
   numbers are higher than the ones in the main table. Compare the rows only with each other.
+
+## The web, series as columns (2026-11-29)
+
+ljos-web against ECharts canvas after a series of numbers reaches the core as columns and the
+core keeps less per point (03a8ed0), `node bench/run.mjs --rounds 3 --impl ljos-web,echarts-canvas`
+against `vite preview` of `web/`, 1-minute load 28–54. The raw runs are in
+[results-web-2026-11-29.json](results-web-2026-11-29.json).
+
+The web rows of the table above could not be run again between 50b45ca and this: a chart of
+an `Instantiator`'s series needed `Engine::invoke_by_name` from ljos-web's facade (ljos-ui
+#869), and this build has it. First paint here is the frame the chart is first painted in,
+not the first frame of the page as above, so the two columns are not the same clock.
+
+| case | implementation | fps (median, range) | frame p50 / p95 / max ms | first paint ms | peak RSS MB |
+|---|---|---|---|---|---|
+| lines 100×100 | ljos-web | 50.4 (29.5–59.3) | 17 / 33 / 67 | 238 | 530 |
+| lines 100×100 | echarts-canvas | 35.1 (8.6–47.4) | 33 / 33 / 183 | 292 | 618 |
+| lines 500×500 | ljos-web | 2.0 (1.7–2.4) | 517 / 567 / 567 | 1642 | 617 |
+| lines 500×500 | echarts-canvas | 1.8 (0.2–3.4) | 433 / 1117 / 1117 | 1217 | 691 |
+| lines 1000×1000 | ljos-web | 0.7 (0.6–0.8) | 1650 / 1650 / 1650 | 3484 | 921 |
+| lines 1000×1000 | echarts-canvas | 0.6 (0.2–0.8) | 2650 / 2650 / 2650 | 2770 | 950 |
+| scatter 1000 | ljos-web | 60.0 (55.0–60.3) | 17 / 17 / 17 | 143 | 497 |
+| scatter 1000 | echarts-canvas | 59.3 (59.3–59.3) | 17 / 17 / 50 | 138 | 483 |
+| scatter 10000 | ljos-web | 60.0 (52.0–60.0) | 17 / 17 / 17 | 161 | 522 |
+| scatter 10000 | echarts-canvas | 32.6 (20.8–34.8) | 33 / 50 / 100 | 191 | 641 |
+| scatter 100000 | ljos-web | 11.7 (7.0–12.2) | 83 / 100 / 100 | 319 | 649 |
+| scatter 100000 | echarts-canvas | 3.1 (1.8–3.2) | 283 / 583 / 583 | 696 | 1041 |
+| append 1000+100 | ljos-web | 57.4 (50.7–59.0) | 17 / 17 / 33 | 130 | 507 |
+| append 1000+100 | echarts-canvas | 52.7 (40.6–57.7) | 17 / 33 / 100 | 177 | 547 |
+| append 10000+1000 | ljos-web | 18.2 (9.6–19.9) | 50 / 100 / 117 | 295 | 541 |
+| append 10000+1000 | echarts-canvas | 15.2 (11.7–17.9) | 50 / 233 / 250 | 276 | 755 |
+| append 100000+10000 | ljos-web | 3.5 (2.5–4.2) | 267 / 483 / 483 | 711 | 671 |
+| append 100000+10000 | echarts-canvas | 2.7 (2.5–2.8) | 333 / 717 / 717 | 715 | 967 |
+
+- **Many lines.** ljos-web went from behind ECharts to level with it or ahead: 2.0 fps at
+  500 × 500 (1.2 in the table above; ECharts 1.8 here) and 0.7 at 1000 × 1000 (0.4; 0.6). The
+  browser holds 921 MB at 1000 × 1000, from 1450.
+- **Memory of the module.** The wasm linear memory, which never shrinks, peaks at 5 / 87 /
+  340 MB for lines 100 / 500 / 1000 (`mem-bench`: `WebAssembly.Memory` read after the
+  run), from 7 / 117 / 459 MB before this work.
+- **Scatter and append.** ljos-web holds 60 fps at 10 000 scattered points (27 before), 11.7
+  at 100 000 (2.5), and is ahead of ECharts canvas in every append case (3.5 against 2.7 fps
+  at 100 000 + 10 000).
 
 ## How it was run
 
