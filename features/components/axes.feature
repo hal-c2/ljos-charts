@@ -8,7 +8,8 @@
 Feature: Axes span the data with round ticks
   A value axis reaches from zero, or from near the data with `scale`, to a round number past the
   data, in about five steps of 1, 2, 3 or 5 times a power of ten. A category axis has one tick per
-  category. An end the option fixes stays where it is put.
+  category. An end the option fixes stays where it is put. An axis over data that streams keeps its
+  extent and ticks while the data moves inside them.
 
   Scenario Outline: A value axis takes round steps past its data
     Given a chart of:
@@ -74,3 +75,56 @@ Feature: Axes span the data with round ticks
     And 1 second passes
     Then the chart describes "axes.1.ticks" as [0, 10, 20, 30, 40, 50, 60, 70, 80]
     And the chart describes "axes.2.ticks" as [0, 2, 4, 6, 8, 10, 12]
+
+  Scenario: An axis over a ChartData keeps its ticks while the data moves inside them
+    Given a chart of:
+      """qml
+      property int moved: 0
+      Component.onCompleted: points.setColumns({ x: [1, 2, 3], y: [-88, 10, 115] })
+      onMovedChanged: points.setColumns({ x: [1, 2, 3], y: moved === 1 ? [-97, 5, 98] : [-90, 0, 190] })
+      ValueAxis {
+          scale: true
+      }
+      ValueAxis {
+          scale: true
+      }
+      ChartData { id: points }
+      ScatterSeries {
+          source: points
+          xRole: "x"
+          valueRole: "y"
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-100, -50, 0, 50, 100, 150]
+    When the demo's "moved" becomes 1
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-100, -50, 0, 50, 100, 150]
+    When the demo's "moved" becomes 2
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-100, -50, 0, 50, 100, 150, 200]
+
+  Scenario: An axis that is not stable fits every change, as ECharts does
+    Given a chart of:
+      """qml
+      property int moved: 0
+      Component.onCompleted: points.setColumns({ x: [1, 2, 3], y: [-88, 10, 115] })
+      onMovedChanged: points.setColumns({ x: [1, 2, 3], y: [-97, 5, 98] })
+      ValueAxis {
+          scale: true
+      }
+      ValueAxis {
+          scale: true
+          stable: false
+      }
+      ChartData { id: points }
+      ScatterSeries {
+          source: points
+          xRole: "x"
+          valueRole: "y"
+      }
+      """
+    And 1 second passes
+    When the demo's "moved" becomes 1
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-120, -90, -60, -30, 0, 30, 60, 90, 120]

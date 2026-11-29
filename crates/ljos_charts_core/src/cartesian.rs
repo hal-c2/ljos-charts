@@ -563,13 +563,27 @@ fn grid<'a>(
                 ];
                 s
             } else {
-                IntervalScale::nice(
-                    data,
-                    fixed,
-                    include_zero,
-                    split,
-                    num(def.opt, "minInterval"),
-                )
+                let min_interval = num(def.opt, "minInterval");
+                let renice =
+                    |d: [f64; 2]| IntervalScale::nice(d, fixed, include_zero, split, min_interval);
+                // A held axis keeps its extent and ticks while its data moves
+                // inside it, so an axis over data that changes every frame
+                // does not jump between nice extents. Ends the option or a
+                // zoom window fixes are not held: they are where they are put.
+                let held = fixed.min.is_none()
+                    && fixed.max.is_none()
+                    && flag(def.opt, "stable").unwrap_or_else(|| streams(ctx, &laid, def));
+                let s = match ctx.held.get(&def.key) {
+                    Some(last) if held => last.hold(data, include_zero, renice),
+                    _ => renice(data),
+                };
+                if held {
+                    ctx.record
+                        .borrow_mut()
+                        .held
+                        .insert(def.key.clone(), s.clone());
+                }
+                s
             };
             let e = ctx.tween_extent(&def.key, s.extent);
             if e != s.extent {
@@ -880,6 +894,16 @@ fn max_count(laid: &[Laid], def: &AxisDef) -> usize {
         .flat_map(|l| l.items.iter().map(|i| i.base as usize + 1))
         .max()
         .unwrap_or(0)
+}
+
+/// Whether a series on the axis gets its values as columns (a `ChartData`):
+/// the store a chart streams through, whose axes are held unless the axis
+/// says `stable: false`.
+fn streams(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
+    laid.iter().any(|l| {
+        (if def.x { l.x_axis } else { l.y_axis }) == def.index
+            && ctx.columns.contains_key(&l.s.index)
+    })
 }
 
 /// The data's extent on a value axis: of every series on it, or only of the shown ones.

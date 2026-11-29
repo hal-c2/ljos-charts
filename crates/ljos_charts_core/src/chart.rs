@@ -191,6 +191,8 @@ impl Chart {
     pub fn replace_option(&mut self, next: Value) {
         let said = Said::of(&next);
         self.prev = Some(self.shown.clone());
+        // A new option is a new chart: its axes fit their data afresh.
+        self.shown.held.clear();
         self.option = next;
         self.columns.clear();
         self.hidden.clear();
@@ -402,6 +404,7 @@ impl Chart {
             columns: &self.columns,
             anim,
             prev: self.prev.as_ref(),
+            held: &self.shown.held,
             tween,
             record: RefCell::new(Snapshot::default()),
             hover: self.hover,
@@ -1526,6 +1529,96 @@ mod tests {
         cols.replace_option(opt(json!([]), json!([])));
         cols.build((600.0, 400.0), &Estimate, Anim::default());
         assert!(hits(&cols).is_empty());
+    }
+
+    // The y axis's ticks as `describe()` gives them.
+    fn y_ticks(c: &Chart) -> Value {
+        c.describe()["axes"][1]["ticks"].clone()
+    }
+
+    fn jittered(c: &mut Chart, y: &[f64]) -> Value {
+        c.set_columns(
+            0,
+            Some(SeriesColumns {
+                x: Some((0..y.len()).map(|i| i as f64).collect::<Vec<_>>().into()),
+                y: y.to_vec().into(),
+            }),
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        y_ticks(c)
+    }
+
+    fn streamed(axis: Value) -> Chart {
+        let mut c = Chart::new();
+        c.replace_option(json!({
+            "xAxis": {"type": "value", "scale": true},
+            "yAxis": axis,
+            "series": [{"type": "scatter", "data": [], "animation": false}],
+        }));
+        c
+    }
+
+    #[test]
+    fn an_axis_over_streamed_columns_keeps_its_ticks_while_the_data_moves_inside() {
+        let mut c = streamed(json!({"type": "value", "scale": true}));
+        let first = jittered(&mut c, &[-88.0, 10.0, 115.0]);
+        assert_eq!(first, json!([-100.0, -50.0, 0.0, 50.0, 100.0, 150.0]));
+        // Fitted afresh, -97..98 would be -120..120 by 30.
+        assert_eq!(jittered(&mut c, &[-97.0, 5.0, 98.0]), first);
+        assert_eq!(jittered(&mut c, &[-60.0, 40.0, 140.0]), first);
+        // Data that leaves the axis widens it at once, and it stays wide.
+        let grown = jittered(&mut c, &[-90.0, 0.0, 190.0]);
+        assert_eq!(grown.as_array().and_then(|t| t.last()), Some(&json!(200.0)));
+        assert_eq!(jittered(&mut c, &[-80.0, 0.0, 170.0]), grown);
+    }
+
+    #[test]
+    fn an_axis_says_whether_it_is_held() {
+        // `stable: false` fits every change, as ECharts does.
+        let mut c = streamed(json!({"type": "value", "scale": true, "stable": false}));
+        jittered(&mut c, &[-88.0, 10.0, 115.0]);
+        assert_eq!(
+            jittered(&mut c, &[-97.0, 5.0, 98.0]),
+            json!([-120.0, -90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0])
+        );
+        // An axis over values a series writes fits every change, unless it
+        // says `stable: true`.
+        let set = |c: &mut Chart, axis: &Value, y: Value| {
+            c.set_option(&json!({"yAxis": axis, "series": [{"data": y}]}), false);
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            y_ticks(c)
+        };
+        for (axis, held) in [
+            (json!({"type": "value", "scale": true}), false),
+            (
+                json!({"type": "value", "scale": true, "stable": true}),
+                true,
+            ),
+        ] {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({"xAxis": {"type": "category", "data": ["a", "b", "c"]}, "yAxis": axis, "series": [{"type": "line", "data": []}]}),
+                true,
+            );
+            let first = set(&mut c, &axis, json!([-88, 10, 115]));
+            let next = set(&mut c, &axis, json!([-97, 5, 98]));
+            assert_eq!(next == first, held, "{axis}: {first} then {next}");
+        }
+    }
+
+    #[test]
+    fn a_new_option_fits_its_axes_afresh() {
+        let mut c = streamed(json!({"type": "value", "scale": true}));
+        jittered(&mut c, &[-88.0, 10.0, 115.0]);
+        c.replace_option(json!({
+            "xAxis": {"type": "value", "scale": true},
+            "yAxis": {"type": "value", "scale": true},
+            "series": [{"type": "scatter", "data": []}],
+        }));
+        assert_eq!(
+            jittered(&mut c, &[-97.0, 5.0, 98.0]),
+            json!([-120.0, -90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0])
+        );
     }
 
     #[test]
