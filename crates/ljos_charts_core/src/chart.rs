@@ -10,6 +10,7 @@ use crate::model::{
     Action, Anim, AxisKey, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView, Snapshot,
     VisualArea, VisualPart, VisualShown, VisualView,
 };
+use crate::data::SeriesColumns;
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
@@ -90,6 +91,31 @@ fn visual_cursor(part: &VisualPart) -> &'static str {
     }
 }
 
+/// What an option set says beyond its parts, read before it is taken in.
+struct Said {
+    zoom: bool,
+    visual_map: bool,
+    legend_scroll: bool,
+    /// A legend's `selected`, in the order written.
+    selected: Vec<(String, bool)>,
+}
+
+impl Said {
+    fn of(next: &Value) -> Said {
+        let legends = list(next, "legend");
+        Said {
+            zoom: next.get("dataZoom").is_some(),
+            visual_map: next.get("visualMap").is_some(),
+            legend_scroll: legends.iter().any(|lg| lg.get("scrollDataIndex").is_some()),
+            selected: legends
+                .iter()
+                .filter_map(|lg| lg.get("selected").and_then(Value::as_object))
+                .flat_map(|sel| sel.iter().map(|(k, v)| (k.clone(), v.as_bool() != Some(false))))
+                .collect(),
+        }
+    }
+}
+
 pub struct Chart {
     option: Value,
     theme_value: Value,
@@ -106,6 +132,8 @@ pub struct Chart {
     /// The name a scroll legend's page starts from, as the person or the
     /// app last turned it.
     legend_scroll: Option<usize>,
+    /// The series whose values were handed over as columns.
+    columns: BTreeMap<usize, SeriesColumns>,
     /// What was shown before the last change, which a morph moves from.
     prev: Option<Snapshot>,
     shown: Snapshot,
@@ -133,6 +161,7 @@ impl Chart {
             views: BTreeMap::new(),
             visual: BTreeMap::new(),
             legend_scroll: None,
+            columns: BTreeMap::new(),
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
@@ -145,16 +174,30 @@ impl Chart {
 
     /// `setOption`: merged into what is there, or in its place with `not_merge`.
     pub fn set_option(&mut self, next: &Value, not_merge: bool) {
-        self.prev = Some(self.shown.clone());
         if not_merge {
-            self.option = next.clone();
-            self.hidden.clear();
-            self.zoom.clear();
-            self.visual.clear();
-        } else {
-            merge(&mut self.option, next);
+            return self.replace_option(next.clone());
         }
-        if next.get("dataZoom").is_some() {
+        let said = Said::of(next);
+        self.prev = Some(self.shown.clone());
+        merge(&mut self.option, next);
+        self.heed(said);
+    }
+
+    /// `setOption` with `notMerge`, taking `next` rather than a copy: an
+    /// option of a million points is not held twice while it is set.
+    pub fn replace_option(&mut self, next: Value) {
+        let said = Said::of(&next);
+        self.prev = Some(self.shown.clone());
+        self.option = next;
+        self.columns.clear();
+        self.hidden.clear();
+        self.zoom.clear();
+        self.visual.clear();
+        self.heed(said);
+    }
+
+    fn heed(&mut self, said: Said) {
+        if said.zoom {
             // A window given by value again is found again by the next layout.
             for z in zooms(&self.option)
                 .into_iter()
@@ -166,22 +209,18 @@ impl Chart {
             }
             self.zoom.extend(crate::zoom::windows(&self.option));
         }
-        if next.get("visualMap").is_some() {
+        if said.visual_map {
             // A range or pieces given again win over what the person chose.
             self.visual.clear();
         }
-        for lg in list(next, "legend") {
-            if lg.get("scrollDataIndex").is_some() {
-                self.legend_scroll = None;
-            }
-            if let Some(Value::Object(sel)) = lg.get("selected") {
-                for (k, v) in sel {
-                    if v.as_bool() == Some(false) {
-                        self.hidden.insert(k.clone());
-                    } else {
-                        self.hidden.remove(k);
-                    }
-                }
+        if said.legend_scroll {
+            self.legend_scroll = None;
+        }
+        for (k, shown) in said.selected {
+            if shown {
+                self.hidden.remove(&k);
+            } else {
+                self.hidden.insert(k);
             }
         }
         self.hover = None;
@@ -252,6 +291,20 @@ impl Chart {
                 d.extend(rows);
             }
         }
+        self.hover = None;
+    }
+
+    /// Hands series `index` of the grid its values as columns, in place of
+    /// the `data` its option writes, or takes them back with `None`. Its
+    /// option writes `data: []`, so that it counts as a series with data of
+    /// its own rather than one reading a dataset. [`Self::replace_option`]
+    /// takes every series' columns back.
+    pub fn set_columns(&mut self, index: usize, columns: Option<SeriesColumns>) {
+        self.prev = Some(self.shown.clone());
+        match columns {
+            Some(c) => self.columns.insert(index, c),
+            None => self.columns.remove(&index),
+        };
         self.hover = None;
     }
 
@@ -343,6 +396,7 @@ impl Chart {
             hidden: &self.hidden,
             zoom: &self.zoom,
             datasets: crate::data::datasets(&self.option),
+            columns: &self.columns,
             anim,
             prev: self.prev.as_ref(),
             tween,
@@ -1334,6 +1388,50 @@ mod tests {
 
     fn count(scene: &Scene, f: impl Fn(&Mark) -> bool) -> usize {
         scene.marks.iter().filter(|m| f(m)).count()
+    }
+
+    #[test]
+    fn columns_draw_what_the_same_values_written_inline_do() {
+        let opt = |line: Value, scatter: Value| {
+            json!({
+                "xAxis": {}, "yAxis": {},
+                "series": [
+                    {"type": "line", "data": line},
+                    {"type": "scatter", "data": scatter},
+                ]
+            })
+        };
+        let mut inline = Chart::new();
+        inline.set_option(
+            &opt(json!([3, "-", 9]), json!([[1, 4], [2, 5], [6, 1]])),
+            true,
+        );
+        let mut cols = Chart::new();
+        cols.replace_option(opt(json!([]), json!([])));
+        cols.set_columns(
+            0,
+            Some(SeriesColumns {
+                x: None,
+                y: vec![3.0, f64::NAN, 9.0].into(),
+            }),
+        );
+        cols.set_columns(
+            1,
+            Some(SeriesColumns {
+                x: Some(vec![1.0, 2.0, 6.0].into()),
+                y: vec![4.0, 5.0, 1.0].into(),
+            }),
+        );
+        let a = inline.build((600.0, 400.0), &Estimate, Anim::default());
+        let b = cols.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(a, b);
+        let hits = |c: &Chart| -> Vec<Hit> { c.layout().all_hits().map(Cow::into_owned).collect() };
+        assert_eq!(hits(&inline), hits(&cols));
+        assert_eq!(hits(&cols).len(), 5);
+        // A new option takes them back.
+        cols.replace_option(opt(json!([]), json!([])));
+        cols.build((600.0, 400.0), &Estimate, Anim::default());
+        assert!(hits(&cols).is_empty());
     }
 
     #[test]

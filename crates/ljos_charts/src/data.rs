@@ -13,11 +13,17 @@ use std::rc::Rc;
 use ljos::prelude::*;
 use serde_json::{Value as Json, json};
 
+use ljos_charts_core::data::SeriesColumns;
+
 use crate::elements::{self, Parts};
 use crate::host;
 
 /// Named columns of numbers.
 pub type Columns = Vec<(String, Vec<f64>)>;
+
+/// The columns copied for the core in one pass, by where they are and
+/// their length, so that series reading the same one share the copy.
+pub(crate) type Shared = HashMap<(usize, usize), Rc<[f64]>>;
 
 /// Columns of numbers held in Rust: what a large or fast series reads, so
 /// its values never cross into script. A series names it as `source`, and
@@ -325,6 +331,45 @@ impl<'a> Rows<'a> {
             _ if self.has("x_values") => json!([c("x_values"), c("values")]),
             _ => c("values"),
         }
+    }
+
+    /// Whether series `kind` is handed these rows as columns of numbers
+    /// rather than written in its option: a line, bar or scatter of numbers
+    /// from Rust's columns or the series' own arrays, its items unnamed.
+    pub fn by_columns(&self, kind: &str) -> bool {
+        matches!(kind, "line" | "bar" | "scatter" | "effectScatter")
+            && !self.has("names")
+            && self.numbers("values").is_some()
+            && (!self.has("x_values") || self.numbers("x_values").is_some())
+    }
+
+    fn numbers(&self, col: &str) -> Option<&[f64]> {
+        match self {
+            Rows::Arrays(p) => p.col(col),
+            Rows::Store { cols, at } => at.get(col).map(|i| cols[*i].1.as_slice()),
+            Rows::Model { .. } => None,
+        }
+    }
+
+    /// The columns [`Self::by_columns`] hands over: `[x, value]` rows with
+    /// `x_values`, else `value` rows, as [`Self::row`] writes them. A column
+    /// several series read (one `x` under many lines) is copied once,
+    /// through `shared`.
+    pub fn columns(&self, shared: &mut Shared) -> Option<SeriesColumns> {
+        let mut share = |c: &[f64]| -> Rc<[f64]> {
+            Rc::clone(
+                shared
+                    .entry((c.as_ptr() as usize, c.len()))
+                    .or_insert_with(|| c.into()),
+            )
+        };
+        let y = share(self.numbers("values")?);
+        let x = if self.has("x_values") {
+            Some(share(self.numbers("x_values")?))
+        } else {
+            None
+        };
+        Some(SeriesColumns { x, y })
     }
 
     pub fn rows(&self, kind: &str, from: usize, count: usize) -> Vec<Json> {

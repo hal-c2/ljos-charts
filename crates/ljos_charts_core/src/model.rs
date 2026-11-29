@@ -7,7 +7,7 @@
 //! `RadialGradient.ts`.
 
 use crate::color::Color;
-use crate::data::Dataset;
+use crate::data::{Dataset, Datum, SeriesColumns, Shape};
 use crate::option::{at, list};
 use crate::scale::Scale;
 use crate::scene::{Fill, Measure, Point, Rect, Stop};
@@ -40,8 +40,58 @@ impl Default for Anim {
 /// The values a chart showed, so a change can move from them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
-    pub values: HashMap<(usize, usize, usize), f64>,
+    pub values: Shown,
     pub extents: HashMap<String, [f64; 2]>,
+}
+
+/// Each item's shown values, by series and dimension. Items numbered from
+/// 0 up, as a grid's and a pie's are, are kept in a plain list: a map entry
+/// per value made a chart of a thousand lines of a thousand points hold
+/// three maps of a million entries, most of its memory on the web.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown(HashMap<(usize, usize), Values>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Values {
+    /// Item `i`'s value, or [`ABSENT`] for one not shown.
+    dense: Vec<f64>,
+    /// Items far past the end of `dense`: a tree's, keyed by their path.
+    sparse: HashMap<usize, f64>,
+}
+
+/// A NaN no arithmetic makes, so an item shown as NaN still counts as shown.
+const ABSENT: u64 = 0x7ff8_dead_beef_0001;
+
+/// How far past the end of the list an item may be and still go into it.
+const GAP: usize = 64;
+
+impl Shown {
+    pub fn insert(&mut self, (series, index, dim): (usize, usize, usize), v: f64) {
+        let vals = self.0.entry((series, dim)).or_default();
+        // A NaN is kept as the plain one, never as the absent mark.
+        let v = if v.is_nan() { f64::NAN } else { v };
+        if index < vals.dense.len() {
+            vals.dense[index] = v;
+        } else if index <= vals.dense.len() + GAP {
+            vals.dense.resize(index, f64::from_bits(ABSENT));
+            vals.dense.push(v);
+        } else {
+            vals.sparse.insert(index, v);
+        }
+    }
+
+    pub fn get(&self, &(series, index, dim): &(usize, usize, usize)) -> Option<&f64> {
+        let vals = self.0.get(&(series, dim))?;
+        match vals.dense.get(index) {
+            Some(v) if v.to_bits() == ABSENT => None,
+            Some(v) => Some(v),
+            None => vals.sparse.get(&index),
+        }
+    }
+
+    pub fn contains_key(&self, key: &(usize, usize, usize)) -> bool {
+        self.get(key).is_some()
+    }
 }
 
 /// An axis, as `"x0"` or `"y1"`.
@@ -57,6 +107,8 @@ pub struct Ctx<'a> {
     /// Zoom windows, per axis, as percentages.
     pub zoom: &'a BTreeMap<AxisKey, [f64; 2]>,
     pub datasets: Vec<Dataset>,
+    /// The series handed their values as columns, by index.
+    pub columns: &'a BTreeMap<usize, SeriesColumns>,
     pub anim: Anim,
     pub prev: Option<&'a Snapshot>,
     /// How far from `prev` the values have moved, 0 to 1.
@@ -277,6 +329,14 @@ impl RoamArea {
 }
 
 impl Ctx<'_> {
+    /// The items of series `s`: its columns, else what its option writes.
+    pub fn series_data(&self, s: &SeriesRef, shape: Shape, nth: usize) -> Vec<Datum> {
+        match self.columns.get(&s.index) {
+            Some(c) => c.data(shape),
+            None => crate::data::series_data(s.opt, &self.datasets, shape, nth),
+        }
+    }
+
     /// Whether a series of `count` items moves when its values change:
     /// ECharts' `animation` of the chart and of the series, and its
     /// `animationThreshold` (2000), over which a series changes at once.
@@ -850,4 +910,28 @@ pub struct Layout {
     pub visual: Vec<VisualArea>,
     /// What each visualMap shows selected, in order.
     pub visual_maps: Vec<VisualShown>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Shown;
+
+    #[test]
+    fn shown_values_keep_their_items_apart() {
+        let mut s = Shown::default();
+        s.insert((0, 0, 1), 1.0);
+        s.insert((0, 3, 1), 4.0);
+        // A tree's key, far past the rest.
+        s.insert((0, 1 << 30, 1), 7.0);
+        s.insert((0, 5, 1), f64::NAN);
+        assert_eq!(s.get(&(0, 0, 1)), Some(&1.0));
+        assert_eq!(s.get(&(0, 1, 1)), None);
+        assert_eq!(s.get(&(0, 3, 1)), Some(&4.0));
+        assert_eq!(s.get(&(0, 1 << 30, 1)), Some(&7.0));
+        assert!(s.get(&(0, 5, 1)).is_some_and(|v| v.is_nan()));
+        assert_eq!(s.get(&(0, 0, 0)), None);
+        assert_eq!(s.get(&(1, 0, 1)), None);
+        s.insert((0, 3, 1), 5.0);
+        assert_eq!(s.get(&(0, 3, 1)), Some(&5.0));
+    }
 }

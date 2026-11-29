@@ -16,7 +16,7 @@
 //! `src/chart/heatmap/HeatmapView.ts` and `HeatmapSeries.ts`.
 
 use crate::color::Color;
-use crate::data::{Cell, Shape, dataset_series_name, series_data};
+use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
     AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, PointRun, Raw, RunPoint, SeriesRef,
@@ -110,11 +110,49 @@ struct Laid<'a> {
     y_axis: usize,
     base_is_y: bool,
     items: Vec<Item>,
-    names: Vec<Option<String>>,
+    names: Sparse<String>,
     raw: Vec<Raw>,
-    styles: Vec<Option<Value>>,
+    styles: Sparse<Value>,
     /// A multi-value item's values, in the order the option writes them.
-    vals: Vec<Vec<f64>>,
+    vals: Sparse<Vec<f64>>,
+}
+
+/// What only some items have, one per item: nothing is held until an item
+/// has one, as most of a large series' items have no name or style of
+/// their own.
+struct Sparse<T> {
+    has: Vec<Option<T>>,
+    len: usize,
+}
+
+impl<T> Sparse<T> {
+    fn new() -> Self {
+        Sparse {
+            has: Vec::new(),
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, v: Option<T>) {
+        if v.is_some() && self.has.is_empty() {
+            self.has.resize_with(self.len, || None);
+        }
+        if !self.has.is_empty() || v.is_some() {
+            self.has.push(v);
+        }
+        self.len += 1;
+    }
+
+    fn get(&self, k: usize) -> Option<&T> {
+        self.has.get(k)?.as_ref()
+    }
+
+    fn retain_by(&mut self, keep: &[bool]) {
+        if !self.has.is_empty() {
+            retain_by(&mut self.has, keep);
+        }
+        self.len = keep.iter().filter(|k| **k).count();
+    }
 }
 
 fn axis_kind(opt: &Value, fallback: Kind) -> Kind {
@@ -257,7 +295,7 @@ fn grid<'a>(
         } else {
             0
         };
-        let data = series_data(s.opt, &ctx.datasets, shape, nth);
+        let data = ctx.series_data(s, shape, nth);
         let mut s = s.clone();
         if s.name.contains('\u{0}')
             && let Some(n) = dataset_series_name(s.opt, &ctx.datasets, shape, nth)
@@ -266,10 +304,10 @@ fn grid<'a>(
             s.name = n;
         }
         let mut items = Vec::new();
-        let mut names = Vec::new();
+        let mut names = Sparse::new();
         let mut raw = Vec::new();
-        let mut styles = Vec::new();
-        let mut vals = Vec::new();
+        let mut styles = Sparse::new();
+        let mut vals = Sparse::new();
         let multi = is_multi(s.kind);
         for (i, d) in data.iter().enumerate() {
             if multi {
@@ -305,7 +343,7 @@ fn grid<'a>(
                     d.dims.iter().skip(1).map(cell_json).collect(),
                 )));
                 styles.push(d.item.clone());
-                vals.push(v);
+                vals.push(Some(v));
                 continue;
             }
             let x = xs[xi].cell(d.get(0));
@@ -330,7 +368,7 @@ fn grid<'a>(
                 dims => Raw::Json(Value::Array(dims.iter().map(cell_json).collect())),
             });
             styles.push(d.item.clone());
-            vals.push(Vec::new());
+            vals.push(None);
         }
         laid.push(Laid {
             s,
@@ -404,10 +442,10 @@ fn grid<'a>(
                 .map(|it| it.base >= lo && it.base <= hi)
                 .collect();
             retain_by(&mut l.items, &keep);
-            retain_by(&mut l.names, &keep);
+            l.names.retain_by(&keep);
             retain_by(&mut l.raw, &keep);
-            retain_by(&mut l.styles, &keep);
-            retain_by(&mut l.vals, &keep);
+            l.styles.retain_by(&keep);
+            l.vals.retain_by(&keep);
         }
         if let Some(w) = windows.get(&axis_of(l, false)) {
             let (lo, hi) = (w[0], w[1]);
@@ -1455,7 +1493,7 @@ fn draw_bars(
         let from = it.from.unwrap_or(value_base);
         let p0 = point(it.base, from);
         let p1 = point(it.base, v);
-        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let (mut r, bg_rect) = if l.base_is_y {
             let mut x1 = p0.x + (p1.x - p0.x) * grow;
             if (x1 - p0.x).abs() < min_height {
@@ -1555,7 +1593,7 @@ fn display_value(l: &Laid, k: usize, it: &Item) -> Label {
         return Label::Text(
             multi_names(l.s.kind)
                 .iter()
-                .zip(&l.vals[k])
+                .zip(l.vals.get(k).into_iter().flatten())
                 .map(|(n, v)| format!("{n}: {}", number(*v)))
                 .collect::<Vec<_>>()
                 .join(", "),
@@ -1590,7 +1628,7 @@ fn display_value(l: &Laid, k: usize, it: &Item) -> Label {
 }
 
 fn item_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
-    l.names[k].clone().unwrap_or_else(|| base.label(value))
+    l.names.get(k).cloned().unwrap_or_else(|| base.label(value))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1611,7 +1649,7 @@ fn bar_label(
             f,
             &Fields {
                 series: l.s.display_name(),
-                name: l.names[k].as_deref().unwrap_or(""),
+                name: l.names.get(k).map_or("", String::as_str),
                 value,
                 percent: "",
             },
@@ -1938,7 +1976,7 @@ fn draw_line(
             });
         }
         // A plain point goes in the run while no other hit came after it.
-        if let (None, Label::Num(value), Raw::Num(raw)) = (&l.names[k], &value_text, &l.raw[k])
+        if let (None, Label::Num(value), Raw::Num(raw)) = (l.names.get(k), &value_text, &l.raw[k])
             && run.at == out.hits.len()
         {
             run.points.push(RunPoint {
@@ -1954,7 +1992,7 @@ fn draw_line(
             index: it.index,
             shape: HitShape::Circle(p, run.radius),
             series_name: series_name.clone(),
-            name: l.names[k].clone().unwrap_or_default(),
+            name: l.names.get(k).cloned().unwrap_or_default(),
             value: value_text,
             percent: None,
             color,
@@ -2066,7 +2104,7 @@ fn draw_scatter(
         if !rect.inset(-size / 2.0).contains(p) {
             continue;
         }
-        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let color = style_color(style, "color")
             .unwrap_or(l.s.color)
             .faded(opacity);
@@ -2088,7 +2126,7 @@ fn draw_scatter(
                 index: it.index,
                 shape: HitShape::Circle(p, (size / 2.0).max(4.0)),
                 series_name: series_name.clone(),
-                name: l.names[k].clone().unwrap_or_default(),
+                name: l.names.get(k).cloned().unwrap_or_default(),
                 value: value_text,
                 percent: None,
                 color: l.s.color,
@@ -2247,14 +2285,14 @@ fn draw_multi(
     let across_px = |p: Point| if l.base_is_y { p.x } else { p.y };
     let mut prev_close: Option<f64> = None;
     for (k, it) in l.items.iter().enumerate() {
-        let v = &l.vals[k];
+        let v = l.vals.get(k).map_or(&[][..], Vec::as_slice);
         if v.len() < if candle { 4 } else { 5 } || v.iter().any(|x| !x.is_finite()) {
             prev_close = None;
             continue;
         }
         let px = |value: f64| across_px(point(it.base, value));
         let c = along(point(it.base, v[0])) + offset;
-        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let hovered = ctx.hover == Some((l.s.index, it.index));
         let stroke_w = if hovered { border_w + 1.0 } else { border_w };
         let (shape, color) = if candle {
@@ -2400,7 +2438,7 @@ fn draw_heatmap(
             },
             None => l.s.color,
         };
-        let style = l.styles[k].as_ref().and_then(|s| s.get("itemStyle"));
+        let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let color = style_color(style, "color").unwrap_or(color);
         let hovered = ctx.hover == Some((l.s.index, it.index));
         let fill = if hovered {
@@ -2441,7 +2479,7 @@ fn draw_heatmap(
             axes[1].categories.get(it.to as usize),
         ) {
             (Some(x), Some(y)) => format!("{x}, {y}"),
-            _ => l.names[k].clone().unwrap_or_default(),
+            _ => l.names.get(k).cloned().unwrap_or_default(),
         };
         out.hits.push(Hit {
             series: l.s.index,

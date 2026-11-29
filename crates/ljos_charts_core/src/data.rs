@@ -8,6 +8,7 @@
 
 use crate::option::{at, list};
 use serde_json::Value;
+use std::rc::Rc;
 
 /// One cell of data: a number, a name, or nothing (`'-'`, `null`, missing).
 #[derive(Clone, Debug, PartialEq)]
@@ -241,6 +242,55 @@ pub enum Shape {
     Named,
     /// Each item a list of `width` numbers, as `[x, open, close, low, high]`.
     Tuple { width: usize },
+}
+
+/// A series' values as columns of numbers, handed to the chart beside the
+/// option rather than written in it: a series of a million points was a
+/// million small JSON arrays in the option, most of a large chart's memory.
+/// Item `i` is `[x[i], y[i]]`, or `y[i]` alone without `x`, as if `data`
+/// were written so; a value that is not finite is an empty cell (`'-'`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeriesColumns {
+    pub x: Option<Rc<[f64]>>,
+    pub y: Rc<[f64]>,
+}
+
+impl SeriesColumns {
+    pub fn len(&self) -> usize {
+        self.y.len().max(self.x.as_ref().map_or(0, |x| x.len()))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The items, as [`series_data`] reads them from the same values written inline.
+    pub fn data(&self, shape: Shape) -> Vec<Datum> {
+        let cell = |c: Option<&f64>| match c {
+            Some(v) if v.is_finite() => Cell::Num(*v),
+            _ => Cell::Empty,
+        };
+        (0..self.len())
+            .map(|i| {
+                let y = cell(self.y.get(i));
+                let index = Cell::Num(i as f64);
+                let dims = match (&self.x, shape) {
+                    (Some(x), Shape::Tuple { width: 3 }) => {
+                        Dims::Row(vec![index, cell(x.get(i)), y])
+                    }
+                    (Some(x), _) => Dims::Pair([cell(x.get(i)), y]),
+                    (None, Shape::Cartesian { base_is_y: true }) => Dims::Pair([y, index]),
+                    (None, Shape::Named) => Dims::Row(vec![y]),
+                    (None, _) => Dims::Pair([index, y]),
+                };
+                Datum {
+                    dims,
+                    name: None,
+                    item: None,
+                }
+            })
+            .collect()
+    }
 }
 
 /// The items of `series`, `nth` of the series that read `datasets`.

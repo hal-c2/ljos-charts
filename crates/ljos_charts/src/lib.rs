@@ -589,8 +589,31 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
         }
         return;
     }
-    let data = rows_of(engine, state, id, p, |rows| rows.rows(kind, 0, rows.len()));
+    // Handed over as columns after the option, by `columns_of`.
+    let data = rows_of(engine, state, id, p, |rows| {
+        if rows.by_columns(kind) {
+            Vec::new()
+        } else {
+            rows.rows(kind, 0, rows.len())
+        }
+    });
     f.insert("data".into(), Json::Array(data));
+}
+
+/// Series `id`'s values as columns, when it is handed them so.
+fn columns_of(
+    engine: &Engine,
+    state: &State,
+    id: ObjectId,
+    shared: &mut data::Shared,
+) -> Option<ljos_charts_core::data::SeriesColumns> {
+    let p = &state.parts[&id];
+    let kind = p.kind.unwrap_or("line");
+    rows_of(engine, state, id, p, |rows| {
+        rows.by_columns(kind)
+            .then(|| rows.columns(shared))
+            .flatten()
+    })
 }
 
 /// `read` over the rows of series `id`, from its model, store or arrays.
@@ -716,16 +739,30 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             list.push(fragment(engine, state, *e));
             elements::take_appends(*e);
         }
-        state.chart.set_option(&Json::Object(option), true);
+        state.chart.replace_option(Json::Object(option));
+        let mut shared = data::Shared::new();
+        for e in &order {
+            if let (&("series", index), Some(c)) = (
+                &state.placed[e],
+                columns_of(engine, state, *e, &mut shared),
+            ) {
+                state.chart.set_columns(index, Some(c));
+            }
+        }
         state.elements = order;
         return;
     }
+    let mut shared = data::Shared::new();
     for e in &order {
         let (slot, index) = state.placed[e];
         if dirty.contains(e) {
             elements::take_appends(*e);
             let part = fragment(engine, state, *e);
             state.chart.set_part(slot, index, part);
+            if slot == "series" {
+                let c = columns_of(engine, state, *e, &mut shared);
+                state.chart.set_columns(index, c);
+            }
             if slot == "legend" {
                 let hidden = state.parts[e].text("hidden").unwrap_or_default().to_vec();
                 state.chart.set_hidden(hidden);
@@ -734,6 +771,12 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
         }
         let appends = elements::take_appends(*e);
         if appends.is_empty() || slot != "series" {
+            continue;
+        }
+        if let Some(c) = columns_of(engine, state, *e, &mut shared) {
+            // Columns grow by being handed over again: a copy of numbers,
+            // not rows of JSON added to.
+            state.chart.set_columns(index, Some(c));
             continue;
         }
         let p = &state.parts[e];
