@@ -1623,6 +1623,57 @@ mod tests {
     }
 
     #[test]
+    fn a_held_axis_waits_for_a_morph_to_arrive_before_it_shrinks() {
+        let at = |c: &mut Chart, y: &[f64], morph: f64| {
+            c.set_columns(
+                0,
+                Some(SeriesColumns {
+                    x: Some((0..y.len()).map(|i| i as f64).collect::<Vec<_>>().into()),
+                    y: y.to_vec().into(),
+                    streams: true,
+                }),
+            );
+            let anim = Anim {
+                morph,
+                ..Anim::default()
+            };
+            c.build((600.0, 400.0), &Estimate, anim);
+            y_ticks(c)
+        };
+        let wide = json!([-100.0, -50.0, 0.0, 50.0, 100.0]);
+        // A series that morphs: halfway from -100..100 to 100..-100 its
+        // values are all 0, and the axis stays as it is.
+        let mut c = Chart::new();
+        c.replace_option(json!({
+            "xAxis": {"type": "value", "scale": true},
+            "yAxis": {"type": "value", "scale": true},
+            "series": [{"type": "scatter", "data": []}],
+        }));
+        assert_eq!(at(&mut c, &[-100.0, 100.0], 1.0), wide);
+        let first = c.describe()["axes"][1].clone();
+        c.set_columns(
+            0,
+            Some(SeriesColumns {
+                x: Some(vec![0.0, 1.0].into()),
+                y: vec![100.0, -100.0].into(),
+                streams: true,
+            }),
+        );
+        let half = Anim {
+            morph: 0.5,
+            ..Anim::default()
+        };
+        c.build((600.0, 400.0), &Estimate, half);
+        assert_eq!(c.describe()["axes"][1], first);
+        // A stream that does not animate is where it is each frame, so it
+        // shrinks the axis then and there, whatever the chart's tween: the
+        // axis's own extent is on its way to 10..40, no longer -100..100.
+        let mut c = streamed(json!({"type": "value", "scale": true}));
+        assert_eq!(at(&mut c, &[-100.0, 100.0], 1.0), wide);
+        assert_ne!(at(&mut c, &[10.0, 40.0], 0.5), wide);
+    }
+
+    #[test]
     fn a_held_axis_is_made_again_when_its_options_change() {
         let mut c = streamed(json!({"type": "value", "scale": true}));
         assert_eq!(

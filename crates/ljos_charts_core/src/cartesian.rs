@@ -582,7 +582,7 @@ fn grid<'a>(
                     {
                         // Values a morph has moved part way are not where
                         // the data is going: only the last frame may shrink.
-                        let settled = !ctx.animation || ctx.tween >= 1.0;
+                        let settled = ctx.tween >= 1.0 || !morphs(ctx, &laid, def);
                         last.scale.hold(data, include_zero, settled, renice)
                     }
                     _ => renice(data),
@@ -918,6 +918,16 @@ fn streams(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
     laid.iter().any(|l| {
         (if def.x { l.x_axis } else { l.y_axis }) == def.index
             && ctx.columns.get(&l.s.index).is_some_and(|c| c.streams)
+    })
+}
+
+/// Whether a series on the axis tweens its values: a stream that says
+/// `animation: false` is where it is each frame, though the chart's tween
+/// starts again with every change.
+fn morphs(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
+    laid.iter().any(|l| {
+        (if def.x { l.x_axis } else { l.y_axis }) == def.index
+            && ctx.series_animates(l.s.opt, l.items.len())
     })
 }
 
