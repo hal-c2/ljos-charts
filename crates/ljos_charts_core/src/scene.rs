@@ -64,6 +64,21 @@ impl Rect {
         let y1 = self.bottom().min(o.bottom());
         (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
     }
+    /// The smallest rectangle holding both.
+    pub fn union(&self, o: &Rect) -> Rect {
+        let (x0, y0) = (self.x.min(o.x), self.y.min(o.y));
+        let (x1, y1) = (self.right().max(o.right()), self.bottom().max(o.bottom()));
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
+    /// The part of this inside `o`, edges included: a rectangle of no width
+    /// or height on `o` is kept, where [`Rect::intersect`] drops it.
+    pub fn within(&self, o: &Rect) -> Option<Rect> {
+        let (x0, y0) = (self.x.max(o.x), self.y.max(o.y));
+        let (x1, y1) = (self.right().min(o.right()), self.bottom().min(o.bottom()));
+        (x0 <= x1 && y0 <= y1).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
+    }
+
     pub fn inset(&self, d: f64) -> Rect {
         Rect::new(
             self.x + d,

@@ -862,6 +862,17 @@ series! {
         show_background: Option<bool> => "showBackground",
         large: Option<bool> => "large",
         large_threshold: Option<f64> => "largeThreshold",
+        /// The low end of each bar's range, drawn as a whisker to `high`
+        /// through the bar's middle; a bar without one has no range.
+        low: Vec<f64> => "@",
+        /// The high end of each bar's range.
+        high: Vec<f64> => "@",
+        low_role: Option<String> => "@",
+        high_role: Option<String> => "@",
+        /// The whisker's colour; the theme's text colour by default.
+        range_color: Option<String> => "rangeStyle.color",
+        /// The whisker's width in pixels, 1 by default.
+        range_width: Option<f64> => "rangeStyle.width",
     }
 }
 

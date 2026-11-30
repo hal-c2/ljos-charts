@@ -220,6 +220,8 @@ class Web {
 
 const json = (t) => JSON.parse(t);
 const close = (a, b) => {
+  // describe() leaves out what a part has not, so null is "not there" too.
+  if (b === null) return a == null;
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => close(x, b[i]));
   if (a && b && typeof a === "object" && typeof b === "object") return Object.keys(b).every((k) => close(a[k], b[k]));

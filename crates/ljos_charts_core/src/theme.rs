@@ -39,6 +39,9 @@ pub struct Theme {
     pub pointer_line: Color,
     pub pointer_shadow: Color,
     pub font_size: f32,
+    /// The family every text is measured and drawn in, one name whatever it
+    /// holds (`fontFamily`); empty, the toolkit's own.
+    pub font_family: String,
     /// A shade over the background: the treemap's breadcrumb (`backgroundShade`).
     pub shade: Color,
     /// `shade` under the pointer (`background`).
@@ -113,6 +116,7 @@ impl Theme {
             pointer_line: neutral(40),
             pointer_shadow: Color::from_u8(129, 130, 136, 0.2),
             font_size: 12.0,
+            font_family: String::new(),
             shade: neutral(10),
             shade_emphasis: neutral(5),
         }
@@ -149,14 +153,15 @@ impl Theme {
             pointer_line: n(neutral(40)),
             pointer_shadow: n(l.pointer_shadow),
             font_size: 12.0,
+            font_family: String::new(),
             shade: n(neutral(10)),
             shade_emphasis: n(neutral(5)),
         }
     }
 
     /// `"light"`, `"dark"`, or a theme object: `{ "dark": bool, "color": [...],
-    /// "backgroundColor", "textColor", "axisColor", "splitLineColor" }`, each
-    /// laid over the light or dark base. An app passes its palette here.
+    /// "backgroundColor", "textColor", "axisColor", "splitLineColor",
+    /// "fontFamily" }`, each laid over the light or dark base. An app passes its palette here.
     pub fn from_value(value: &Value, system_dark: bool) -> Self {
         match value {
             Value::String(s) if s == "dark" => Self::dark(),
@@ -200,6 +205,9 @@ impl Theme {
         }
         if let Some(c) = color("backgroundColor") {
             self.background = c;
+        }
+        if let Some(f) = value.get("fontFamily").and_then(Value::as_str) {
+            self.font_family = f.to_owned();
         }
         if let Some(c) = color("textColor") {
             self.text_primary = c;

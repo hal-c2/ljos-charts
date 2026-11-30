@@ -77,6 +77,11 @@ pub struct Chart {
     /// The labels' colour, in place of the theme's.
     #[qml(notify)]
     pub text_color: String,
+    /// The family every label, title and tooltip is measured and drawn in:
+    /// one family name, as a `Text`'s `font.family` takes it. Empty, the
+    /// toolkit's own.
+    #[qml(notify)]
+    pub font_family: String,
     /// The entrance, 0 (nothing drawn) to 1 (all drawn).
     #[qml(notify)]
     pub reveal: f64,
@@ -112,6 +117,7 @@ impl Default for Chart {
             palette: Vec::new(),
             background_color: String::new(),
             text_color: String::new(),
+            font_family: String::new(),
             reveal: 1.0,
             morph: 1.0,
             reduced_motion: false,
@@ -417,6 +423,7 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
 struct Face {
     core: Core,
     anim: Anim,
+    family: Arc<str>,
 }
 
 /// The theme the core is given: the chart's own, else the app's design
@@ -427,6 +434,7 @@ fn theme_of(engine: &Engine, chart: ObjectId) -> Json {
     let palette: Vec<String> = item::prop(engine, chart, Chart::PALETTE);
     let background: String = item::prop(engine, chart, Chart::BACKGROUND_COLOR);
     let text: String = item::prop(engine, chart, Chart::TEXT_COLOR);
+    let family: String = item::prop(engine, chart, Chart::FONT_FAMILY);
     let mut t = match theme.as_str() {
         "dark" | "light" => Map::new(),
         _ => match host::design_theme(engine) {
@@ -448,6 +456,11 @@ fn theme_of(engine: &Engine, chart: ObjectId) -> Json {
     }
     if !text.is_empty() {
         t.insert("textColor".into(), Json::String(text));
+    }
+    // In the theme, so a new family lays the chart out again with the
+    // widths it measures.
+    if !family.is_empty() {
+        t.insert("fontFamily".into(), Json::String(family));
     }
     Json::Object(t)
 }
@@ -742,10 +755,9 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
         state.chart.replace_option(Json::Object(option));
         let mut shared = data::Shared::new();
         for e in &order {
-            if let (&("series", index), Some(c)) = (
-                &state.placed[e],
-                columns_of(engine, state, *e, &mut shared),
-            ) {
+            if let (&("series", index), Some(c)) =
+                (&state.placed[e], columns_of(engine, state, *e, &mut shared))
+            {
                 state.chart.set_columns(index, Some(c));
             }
         }
@@ -799,6 +811,12 @@ fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
         reduced: item::prop(engine, chart, Chart::REDUCED_MOTION),
     };
     let theme = theme_of(engine, chart);
+    let family = Arc::from(
+        theme
+            .get("fontFamily")
+            .and_then(Json::as_str)
+            .unwrap_or_default(),
+    );
     let core = core_of(engine, chart);
     {
         let mut state = core.0.borrow_mut();
@@ -809,14 +827,15 @@ fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
         }
         sync(engine, chart, &mut state);
     }
-    Rc::new(Face { core, anim })
+    Rc::new(Face { core, anim, family })
 }
 
 /// Text widths as the toolkit lays the text out.
-struct Measured<'a>(RefCell<&'a mut TextEngine>);
+struct Measured<'a>(RefCell<&'a mut TextEngine>, &'a Arc<str>);
 
-fn style(size: f32, bold: bool) -> item::TextStyle {
+fn style(size: f32, bold: bool, family: &Arc<str>) -> item::TextStyle {
     let mut s = item::TextStyle::sized(size);
+    s.family = family.clone();
     if bold {
         s.weight = 700.0;
     }
@@ -825,10 +844,11 @@ fn style(size: f32, bold: bool) -> item::TextStyle {
 
 impl Measure for Measured<'_> {
     fn width(&self, text: &str, size: f32, bold: bool) -> f64 {
-        let layout =
-            self.0
-                .borrow_mut()
-                .layout(text, &style(size, bold), &item::LayoutParams::default());
+        let layout = self.0.borrow_mut().layout(
+            text,
+            &style(size, bold, self.1),
+            &item::LayoutParams::default(),
+        );
         layout.lines.iter().map(|l| l.width).fold(0.0, f64::max)
     }
 }
@@ -836,7 +856,7 @@ impl Measure for Measured<'_> {
 impl ItemPaint for Face {
     fn paint(&self, size: kurbo::Size, text: &mut TextEngine, out: &mut DisplayListBuilder) {
         let scene = {
-            let measure = Measured(RefCell::new(&mut *text));
+            let measure = Measured(RefCell::new(&mut *text), &self.family);
             self.core
                 .0
                 .borrow_mut()
@@ -845,7 +865,7 @@ impl ItemPaint for Face {
         };
         out.reserve(scene.marks.len());
         for mark in &scene.marks {
-            paint_mark(mark, text, out);
+            paint_mark(mark, text, &self.family, out);
         }
     }
 }
@@ -938,7 +958,7 @@ fn rounded_path(rect: kurbo::Rect, radius: f64) -> kurbo::BezPath {
     kurbo::RoundedRect::from_rect(rect, radius).to_path(0.1)
 }
 
-fn paint_mark(mark: &Mark, text: &mut TextEngine, out: &mut DisplayListBuilder) {
+fn paint_mark(mark: &Mark, text: &mut TextEngine, family: &Arc<str>, out: &mut DisplayListBuilder) {
     match mark {
         Mark::Rect {
             rect,
@@ -1016,14 +1036,19 @@ fn paint_mark(mark: &Mark, text: &mut TextEngine, out: &mut DisplayListBuilder) 
                 rgba(*color),
             );
         }
-        Mark::Text(t) => paint_text(t, text, out),
+        Mark::Text(t) => paint_text(t, text, family, out),
     }
 }
 
-fn paint_text(t: &cs::Text, text: &mut TextEngine, out: &mut DisplayListBuilder) {
+fn paint_text(
+    t: &cs::Text,
+    text: &mut TextEngine,
+    family: &Arc<str>,
+    out: &mut DisplayListBuilder,
+) {
     let layout = text.layout(
         &t.text,
-        &style(t.size, t.bold),
+        &style(t.size, t.bold, family),
         &item::LayoutParams::default(),
     );
     let width = layout.lines.iter().map(|l| l.width).fold(0.0, f64::max);
