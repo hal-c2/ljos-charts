@@ -383,7 +383,10 @@ impl<'a> Rows<'a> {
         } else {
             None
         };
-        Some(SeriesColumns { x, y })
+        // Only a ChartData streams: a series' own arrays are handed over as
+        // columns too, but they are values it writes, whose axes fit each change.
+        let streams = matches!(self, Rows::Store { .. });
+        Some(SeriesColumns { x, y, streams })
     }
 
     pub fn rows(&self, kind: &str, from: usize, count: usize) -> Vec<Json> {

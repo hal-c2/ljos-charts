@@ -128,3 +128,23 @@ Feature: Axes span the data with round ticks
     When the demo's "moved" becomes 1
     And 1 second passes
     Then the chart describes "axes.1.ticks" as [-120, -90, -60, -30, 0, 30, 60, 90, 120]
+
+  Scenario: An axis over values a series writes fits every change
+    Given a chart of:
+      """qml
+      property int moved: 0
+      CategoryAxis {
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {
+          scale: true
+      }
+      LineSeries {
+          values: moved === 1 ? [-97, 5, 98] : [-88, 10, 115]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-100, -50, 0, 50, 100, 150]
+    When the demo's "moved" becomes 1
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [-120, -90, -60, -30, 0, 30, 60, 90, 120]

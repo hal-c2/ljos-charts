@@ -1510,6 +1510,7 @@ mod tests {
             Some(SeriesColumns {
                 x: None,
                 y: vec![3.0, f64::NAN, 9.0].into(),
+                streams: false,
             }),
         );
         cols.set_columns(
@@ -1517,6 +1518,7 @@ mod tests {
             Some(SeriesColumns {
                 x: Some(vec![1.0, 2.0, 6.0].into()),
                 y: vec![4.0, 5.0, 1.0].into(),
+                streams: false,
             }),
         );
         let a = inline.build((600.0, 400.0), &Estimate, Anim::default());
@@ -1537,11 +1539,17 @@ mod tests {
     }
 
     fn jittered(c: &mut Chart, y: &[f64]) -> Value {
+        columns(c, y, true)
+    }
+
+    // Series 0's values as columns, from a store (`streams`) or written inline.
+    fn columns(c: &mut Chart, y: &[f64], streams: bool) -> Value {
         c.set_columns(
             0,
             Some(SeriesColumns {
                 x: Some((0..y.len()).map(|i| i as f64).collect::<Vec<_>>().into()),
                 y: y.to_vec().into(),
+                streams,
             }),
         );
         c.build((600.0, 400.0), &Estimate, Anim::default());
@@ -1604,6 +1612,34 @@ mod tests {
             let next = set(&mut c, &axis, json!([-97, 5, 98]));
             assert_eq!(next == first, held, "{axis}: {first} then {next}");
         }
+        // Numbers a series writes inline, handed over as columns, are not a
+        // stream: their axis fits every change too.
+        let mut c = streamed(json!({"type": "value", "scale": true}));
+        columns(&mut c, &[-88.0, 10.0, 115.0], false);
+        assert_eq!(
+            columns(&mut c, &[-97.0, 5.0, 98.0], false),
+            json!([-120.0, -90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0])
+        );
+    }
+
+    #[test]
+    fn a_held_axis_is_made_again_when_its_options_change() {
+        let mut c = streamed(json!({"type": "value", "scale": true}));
+        assert_eq!(
+            jittered(&mut c, &[-88.0, 10.0, 115.0]),
+            json!([-100.0, -50.0, 0.0, 50.0, 100.0, 150.0])
+        );
+        // The data stays inside, but a wider `minInterval` no longer makes
+        // ticks 50 apart.
+        c.set_part(
+            "yAxis",
+            0,
+            json!({"type": "value", "scale": true, "minInterval": 100}),
+        );
+        assert_eq!(
+            jittered(&mut c, &[-88.0, 10.0, 115.0]),
+            json!([-100.0, 0.0, 100.0, 200.0])
+        );
     }
 
     #[test]

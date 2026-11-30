@@ -19,8 +19,8 @@ use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun, Raw,
-    RunPoint, SeriesRef, Track, fill_of,
+    AxisInfo, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun,
+    Raw, RunPoint, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -574,14 +574,26 @@ fn grid<'a>(
                     && fixed.max.is_none()
                     && flag(def.opt, "stable").unwrap_or_else(|| streams(ctx, &laid, def));
                 let s = match ctx.held.get(&def.key) {
-                    Some(last) if held => last.hold(data, include_zero, renice),
+                    Some(last)
+                        if held
+                            && last.include_zero == include_zero
+                            && last.split == split
+                            && last.min_interval == min_interval =>
+                    {
+                        last.scale.hold(data, include_zero, renice)
+                    }
                     _ => renice(data),
                 };
                 if held {
-                    ctx.record
-                        .borrow_mut()
-                        .held
-                        .insert(def.key.clone(), s.clone());
+                    ctx.record.borrow_mut().held.insert(
+                        def.key.clone(),
+                        Held {
+                            scale: s.clone(),
+                            include_zero,
+                            split,
+                            min_interval,
+                        },
+                    );
                 }
                 s
             };
@@ -896,13 +908,13 @@ fn max_count(laid: &[Laid], def: &AxisDef) -> usize {
         .unwrap_or(0)
 }
 
-/// Whether a series on the axis gets its values as columns (a `ChartData`):
-/// the store a chart streams through, whose axes are held unless the axis
-/// says `stable: false`.
+/// Whether a series on the axis streams its values as columns from a store
+/// (a `ChartData`), whose axes are held unless the axis says `stable: false`.
+/// Columns of numbers a series writes inline do not: their axes fit each change.
 fn streams(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
     laid.iter().any(|l| {
         (if def.x { l.x_axis } else { l.y_axis }) == def.index
-            && ctx.columns.contains_key(&l.s.index)
+            && ctx.columns.get(&l.s.index).is_some_and(|c| c.streams)
     })
 }
 
