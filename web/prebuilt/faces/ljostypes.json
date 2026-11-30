@@ -932,6 +932,78 @@
        "constant": false,
        "group": false,
        "notify": "largeThresholdChanged"
+      },
+      {
+       "name": "low",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lowChanged"
+      },
+      {
+       "name": "high",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "highChanged"
+      },
+      {
+       "name": "lowRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lowRoleChanged"
+      },
+      {
+       "name": "highRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "highRoleChanged"
+      },
+      {
+       "name": "rangeColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "rangeColorChanged"
+      },
+      {
+       "name": "rangeWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "rangeWidthChanged"
       }
      ],
      "signals": [],
@@ -2144,6 +2216,18 @@
        "constant": false,
        "group": false,
        "notify": "textColorChanged"
+      },
+      {
+       "name": "fontFamily",
+       "type": "QString",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "fontFamilyChanged"
       },
       {
        "name": "reveal",
