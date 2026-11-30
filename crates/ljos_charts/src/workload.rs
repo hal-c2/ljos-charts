@@ -49,6 +49,22 @@ fn data_of(v: &Value) -> Option<ObjectId> {
     v.as_object()
 }
 
+/// The box the scattered points stay in: [0, `SCATTER_X`] × [0, `SCATTER_Y`].
+const SCATTER_X: f64 = 100.0;
+const SCATTER_Y: f64 = 50.0;
+
+/// `v` brought back into [0, `top`] off the edge it passed, as a ball off
+/// a wall. A step is under a unit, far less than the box, so once is enough.
+fn within(v: f64, top: f64) -> f64 {
+    if v < 0.0 {
+        -v
+    } else if v > top {
+        2.0 * top - v
+    } else {
+        v
+    }
+}
+
 fn walk(r: &mut Lcg, count: usize, from: f64) -> Vec<f64> {
     let mut prev = from;
     (0..count)
@@ -85,22 +101,30 @@ impl Workload {
         let mut x = Vec::with_capacity(count.max(0) as usize);
         let mut y = Vec::with_capacity(count.max(0) as usize);
         for _ in 0..count {
-            x.push((r.next() * 100.0).round());
-            y.push((r.next() * 50.0).round());
+            x.push((r.next() * SCATTER_X).round());
+            y.push((r.next() * SCATTER_Y).round());
         }
         Self::keep(cx, &r);
         ChartData::set_columns(cx.engine, data, vec![("x".into(), x), ("y".into(), y)]);
     }
 
-    /// Moves every point of columns `x` and `y` by up to half a unit each way.
+    /// Moves every point of columns `x` and `y` by up to half a unit each
+    /// way, inside the box [`scatter`](Self::scatter) made them in: a point
+    /// that would leave it comes back off its edge. Left to wander, the
+    /// points would spread without end and the chart's axes with them.
     #[qml(invokable)]
     fn jitter(cx: &Cx, data: Value) {
         let Some(data) = data_of(&data) else { return };
         let mut r = Self::lcg(cx);
         ChartData::update(cx.engine, data, |cols| {
-            for (_, c) in cols.iter_mut().filter(|(n, _)| n == "x" || n == "y") {
+            for (name, c) in cols.iter_mut() {
+                let top = match name.as_str() {
+                    "x" => SCATTER_X,
+                    "y" => SCATTER_Y,
+                    _ => continue,
+                };
                 for v in c.iter_mut() {
-                    *v += r.next() - 0.5;
+                    *v = within(*v + r.next() - 0.5, top);
                 }
             }
         });
@@ -150,5 +174,37 @@ impl Workload {
         let _ = cx
             .engine
             .with(cx.this, |w: &Workload| w.state.set(Some(r.0)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_that_would_leave_the_box_comes_back_off_its_edge() {
+        assert_eq!(within(-0.25, 50.0), 0.25);
+        assert_eq!(within(50.5, 50.0), 49.5);
+        assert_eq!(within(12.0, 50.0), 12.0);
+        assert_eq!(within(0.0, 50.0), 0.0);
+        assert_eq!(within(50.0, 50.0), 50.0);
+    }
+
+    #[test]
+    fn points_moved_frame_after_frame_stay_in_the_box_they_started_in() {
+        let mut r = Lcg(7);
+        let mut points: Vec<f64> = (0..1000).map(|_| (r.next() * SCATTER_Y).round()).collect();
+        for _ in 0..10_000 {
+            for v in points.iter_mut() {
+                *v = within(*v + r.next() - 0.5, SCATTER_Y);
+            }
+        }
+        let (low, high) = points
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+        assert!(low >= 0.0 && high <= SCATTER_Y, "{low}..{high}");
+        // Still spread over the box, not gathered at its edges.
+        let middle = points.iter().filter(|v| (10.0..40.0).contains(*v)).count();
+        assert!(middle > 500, "{middle} of 1000 in the middle");
     }
 }
