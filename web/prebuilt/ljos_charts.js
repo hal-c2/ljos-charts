@@ -974,6 +974,26 @@ export class BarSeries {
     /**
      * @returns {any}
      */
+    get high() {
+        const ret = wasm.barseries___get_high(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get highRole() {
+        const ret = wasm.barseries___get_high_role(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get items() {
         const ret = wasm.barseries___get_items(this.__wbg_ptr);
         if (ret[2]) {
@@ -1064,6 +1084,26 @@ export class BarSeries {
     /**
      * @returns {any}
      */
+    get low() {
+        const ret = wasm.barseries___get_low(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lowRole() {
+        const ret = wasm.barseries___get_low_role(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get model() {
         const ret = wasm.barseries___get_model(this.__wbg_ptr);
         if (ret[2]) {
@@ -1106,6 +1146,26 @@ export class BarSeries {
      */
     get opacity() {
         const ret = wasm.barseries___get_opacity(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get rangeColor() {
+        const ret = wasm.barseries___get_range_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get rangeWidth() {
+        const ret = wasm.barseries___get_range_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -1406,6 +1466,24 @@ export class BarSeries {
     /**
      * @param {any} value
      */
+    set high(value) {
+        const ret = wasm.barseries___set_high(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set highRole(value) {
+        const ret = wasm.barseries___set_high_role(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set items(value) {
         const ret = wasm.barseries___set_items(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -1487,6 +1565,24 @@ export class BarSeries {
     /**
      * @param {any} value
      */
+    set low(value) {
+        const ret = wasm.barseries___set_low(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lowRole(value) {
+        const ret = wasm.barseries___set_low_role(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set model(value) {
         const ret = wasm.barseries___set_model(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -1525,6 +1621,24 @@ export class BarSeries {
      */
     set opacity(value) {
         const ret = wasm.barseries___set_opacity(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set rangeColor(value) {
+        const ret = wasm.barseries___set_range_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set rangeWidth(value) {
+        const ret = wasm.barseries___set_range_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -3758,6 +3872,27 @@ export class Chart {
         return ret[0] !== 0;
     }
     /**
+     * @returns {string}
+     */
+    get fontFamily() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.chart___get_font_family(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * @returns {number}
      */
     get morph() {
@@ -3949,6 +4084,17 @@ export class Chart {
      */
     set dark(value) {
         const ret = wasm.chart___set_dark(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {string} value
+     */
+    set fontFamily(value) {
+        const ptr0 = passStringToWasm0(value, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.chart___set_font_family(this.__wbg_ptr, ptr0, len0);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19674,12 +19820,12 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref, Externref, Externref], shim_idx: 33, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke___wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue______true_);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 229, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke_______true_);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 232, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0) {
@@ -19708,12 +19854,12 @@ function __wbg_get_imports() {
     };
 }
 
-function wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke_______true_(arg0, arg1) {
-    wasm.wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke_______true_(arg0, arg1);
+function wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_(arg0, arg1) {
+    wasm.wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_(arg0, arg1);
 }
 
-function wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke___wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
-    wasm.wasm_bindgen_b74ba770400bfe79___convert__closures_____invoke___wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue__wasm_bindgen_b74ba770400bfe79___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
+function wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
+    wasm.wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
 }
 
 const AreaSeriesFinalization = (typeof FinalizationRegistry === 'undefined')
