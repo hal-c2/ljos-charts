@@ -529,6 +529,11 @@ macro_rules! axis {
                 max: Option<f64> => "max",
                 /// Fit the values without taking in zero.
                 scale: Option<bool> => "scale",
+                /// Keep the extent and ticks while the data moves inside
+                /// them: grown at once when data leaves, fitted again when it
+                /// shrinks to under half. Unset, an axis over a `ChartData`
+                /// holds and one over values or a model fits every change.
+                stable: Option<bool> => "stable",
                 split_number: Option<i32> => "splitNumber",
                 inverse: Option<bool> => "inverse",
                 /// `bottom`/`top` for x, `left`/`right` for y.

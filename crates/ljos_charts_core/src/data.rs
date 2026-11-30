@@ -253,6 +253,9 @@ pub enum Shape {
 pub struct SeriesColumns {
     pub x: Option<Rc<[f64]>>,
     pub y: Rc<[f64]>,
+    /// The columns stream from a store (a `ChartData`) rather than being
+    /// numbers the series writes inline: an axis over them holds by default.
+    pub streams: bool,
 }
 
 impl SeriesColumns {

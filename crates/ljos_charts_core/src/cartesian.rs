@@ -19,8 +19,8 @@ use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun, Raw,
-    RunPoint, SeriesRef, Track, fill_of,
+    AxisInfo, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun,
+    Raw, RunPoint, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -563,13 +563,42 @@ fn grid<'a>(
                 ];
                 s
             } else {
-                IntervalScale::nice(
-                    data,
-                    fixed,
-                    include_zero,
-                    split,
-                    num(def.opt, "minInterval"),
-                )
+                let min_interval = num(def.opt, "minInterval");
+                let renice =
+                    |d: [f64; 2]| IntervalScale::nice(d, fixed, include_zero, split, min_interval);
+                // A held axis keeps its extent and ticks while its data moves
+                // inside it, so an axis over data that changes every frame
+                // does not jump between nice extents. Ends the option or a
+                // zoom window fixes are not held: they are where they are put.
+                let held = fixed.min.is_none()
+                    && fixed.max.is_none()
+                    && flag(def.opt, "stable").unwrap_or_else(|| streams(ctx, &laid, def));
+                let s = match ctx.held.get(&def.key) {
+                    Some(last)
+                        if held
+                            && last.include_zero == include_zero
+                            && last.split == split
+                            && last.min_interval == min_interval =>
+                    {
+                        // Values a morph has moved part way are not where
+                        // the data is going: only the last frame may shrink.
+                        let settled = ctx.tween >= 1.0 || !morphs(ctx, &laid, def);
+                        last.scale.hold(data, include_zero, settled, renice)
+                    }
+                    _ => renice(data),
+                };
+                if held {
+                    ctx.record.borrow_mut().held.insert(
+                        def.key.clone(),
+                        Held {
+                            scale: s.clone(),
+                            include_zero,
+                            split,
+                            min_interval,
+                        },
+                    );
+                }
+                s
             };
             let e = ctx.tween_extent(&def.key, s.extent);
             if e != s.extent {
@@ -880,6 +909,26 @@ fn max_count(laid: &[Laid], def: &AxisDef) -> usize {
         .flat_map(|l| l.items.iter().map(|i| i.base as usize + 1))
         .max()
         .unwrap_or(0)
+}
+
+/// Whether a series on the axis streams its values as columns from a store
+/// (a `ChartData`), whose axes are held unless the axis says `stable: false`.
+/// Columns of numbers a series writes inline do not: their axes fit each change.
+fn streams(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
+    laid.iter().any(|l| {
+        (if def.x { l.x_axis } else { l.y_axis }) == def.index
+            && ctx.columns.get(&l.s.index).is_some_and(|c| c.streams)
+    })
+}
+
+/// Whether a series on the axis tweens its values: a stream that says
+/// `animation: false` is where it is each frame, though the chart's tween
+/// starts again with every change.
+fn morphs(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
+    laid.iter().any(|l| {
+        (if def.x { l.x_axis } else { l.y_axis }) == def.index
+            && ctx.series_animates(l.s.opt, l.items.len())
+    })
 }
 
 /// The data's extent on a value axis: of every series on it, or only of the shown ones.

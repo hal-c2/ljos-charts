@@ -9,7 +9,7 @@
 use crate::color::Color;
 use crate::data::{Dataset, Datum, SeriesColumns, Shape};
 use crate::option::{at, list};
-use crate::scale::Scale;
+use crate::scale::{IntervalScale, Scale};
 use crate::scene::{Fill, Measure, Point, Rect, Stop};
 use crate::theme::Theme;
 use serde_json::Value;
@@ -42,6 +42,20 @@ impl Default for Anim {
 pub struct Snapshot {
     pub values: Shown,
     pub extents: HashMap<String, [f64; 2]>,
+    /// The scale each held value axis was shown with, which the next
+    /// layout keeps while its data stays inside it
+    /// ([`IntervalScale::hold`]).
+    pub held: HashMap<String, Held>,
+}
+
+/// A held axis's scale, and the options it was made nice with: a change to
+/// them makes the axis nice again rather than keep a scale they no longer make.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Held {
+    pub scale: IntervalScale,
+    pub include_zero: bool,
+    pub split: u32,
+    pub min_interval: Option<f64>,
 }
 
 /// Each item's shown values, by series and dimension. Items numbered from
@@ -111,6 +125,8 @@ pub struct Ctx<'a> {
     pub columns: &'a BTreeMap<usize, SeriesColumns>,
     pub anim: Anim,
     pub prev: Option<&'a Snapshot>,
+    /// The scales the held value axes were last shown with, by axis.
+    pub held: &'a HashMap<AxisKey, Held>,
     /// How far from `prev` the values have moved, 0 to 1.
     pub tween: f64,
     pub record: RefCell<Snapshot>,

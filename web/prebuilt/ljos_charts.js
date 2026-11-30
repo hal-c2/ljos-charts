@@ -3510,6 +3510,16 @@ export class CategoryAxis {
     /**
      * @returns {any}
      */
+    get stable() {
+        const ret = wasm.categoryaxis___get_stable(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get ticksVisible() {
         const ret = wasm.categoryaxis___get_ticks_visible(this.__wbg_ptr);
         if (ret[2]) {
@@ -3767,6 +3777,15 @@ export class CategoryAxis {
      */
     set splitNumber(value) {
         const ret = wasm.categoryaxis___set_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set stable(value) {
+        const ret = wasm.categoryaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10799,6 +10818,16 @@ export class LogAxis {
     /**
      * @returns {any}
      */
+    get stable() {
+        const ret = wasm.logaxis___get_stable(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get ticksVisible() {
         const ret = wasm.logaxis___get_ticks_visible(this.__wbg_ptr);
         if (ret[2]) {
@@ -11047,6 +11076,15 @@ export class LogAxis {
      */
     set splitNumber(value) {
         const ret = wasm.logaxis___set_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set stable(value) {
+        const ret = wasm.logaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -16501,6 +16539,16 @@ export class TimeAxis {
     /**
      * @returns {any}
      */
+    get stable() {
+        const ret = wasm.timeaxis___get_stable(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get ticksVisible() {
         const ret = wasm.timeaxis___get_ticks_visible(this.__wbg_ptr);
         if (ret[2]) {
@@ -16740,6 +16788,15 @@ export class TimeAxis {
      */
     set splitNumber(value) {
         const ret = wasm.timeaxis___set_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set stable(value) {
+        const ret = wasm.timeaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -18964,6 +19021,16 @@ export class ValueAxis {
     /**
      * @returns {any}
      */
+    get stable() {
+        const ret = wasm.valueaxis___get_stable(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get ticksVisible() {
         const ret = wasm.valueaxis___get_ticks_visible(this.__wbg_ptr);
         if (ret[2]) {
@@ -19212,6 +19279,15 @@ export class ValueAxis {
      */
     set splitNumber(value) {
         const ret = wasm.valueaxis___set_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set stable(value) {
+        const ret = wasm.valueaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19744,12 +19820,12 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref, Externref, Externref], shim_idx: 33, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke___wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue______true_);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 230, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke_______true_);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 232, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0) {
@@ -19778,12 +19854,12 @@ function __wbg_get_imports() {
     };
 }
 
-function wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke_______true_(arg0, arg1) {
-    wasm.wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke_______true_(arg0, arg1);
+function wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_(arg0, arg1) {
+    wasm.wasm_bindgen_483ead9812832f02___convert__closures_____invoke_______true_(arg0, arg1);
 }
 
-function wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke___wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
-    wasm.wasm_bindgen_82c04ddc19dc6f16___convert__closures_____invoke___wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue__wasm_bindgen_82c04ddc19dc6f16___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
+function wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
+    wasm.wasm_bindgen_483ead9812832f02___convert__closures_____invoke___wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue__wasm_bindgen_483ead9812832f02___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
 }
 
 const AreaSeriesFinalization = (typeof FinalizationRegistry === 'undefined')

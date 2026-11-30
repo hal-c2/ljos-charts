@@ -102,6 +102,41 @@ impl IntervalScale {
         }
     }
 
+    /// The scale an axis keeps while its data moves: `self` as it was last
+    /// shown, given the data's extent now. While the data stays inside it
+    /// and spans at least half of it, the axis stays as it is, its ticks and
+    /// labels where they were. Data that leaves it widens it at once to a
+    /// nice extent over both; data that shrinks to under half of it is
+    /// fitted again, as a fresh axis would be. `renice` makes a nice scale
+    /// of an extent, as the axis's own options make one. Without `settled`
+    /// the data is on its way between two states (a morph), so it may widen
+    /// the axis but not fit it again: whether it shrank is for the data it
+    /// arrives at to say.
+    pub fn hold(
+        &self,
+        data: [f64; 2],
+        include_zero: bool,
+        settled: bool,
+        renice: impl Fn([f64; 2]) -> IntervalScale,
+    ) -> IntervalScale {
+        let mut d = data;
+        if !d[0].is_finite() || !d[1].is_finite() {
+            return renice(data);
+        }
+        if include_zero {
+            d = [d[0].min(0.0), d[1].max(0.0)];
+        }
+        let [lo, hi] = self.extent;
+        let span = hi - lo;
+        if settled && 2.0 * (d[1] - d[0]) < span {
+            return renice(data);
+        }
+        if d[0] >= lo && d[1] <= hi {
+            return self.clone();
+        }
+        renice([d[0].min(lo), d[1].max(hi)])
+    }
+
     /// The tick values, from the start of the extent to its end.
     pub fn ticks(&self) -> Vec<f64> {
         let mut out = Vec::new();
@@ -278,5 +313,60 @@ mod tests {
             boundary_gap: false,
         };
         assert_eq!(s.normalize(4.0), 1.0);
+    }
+
+    // The many-points chart's y axis: data jittering about -95..115 read
+    // -90..120 by 30 one frame and -100..100 by 50 the next.
+    fn free(data: [f64; 2]) -> IntervalScale {
+        IntervalScale::nice(data, Fixed::default(), false, 5, None)
+    }
+
+    #[test]
+    fn a_held_axis_stays_while_its_data_moves_inside() {
+        let first = free([-88.0, 115.0]);
+        assert_eq!(first.extent, [-100.0, 150.0]);
+        assert_eq!(first.interval, 50.0);
+        // Fitted afresh, this data would be -120..120 by 30.
+        assert_eq!(free([-97.0, 98.0]).interval, 30.0);
+        let held = first.hold([-97.0, 98.0], false, true, free);
+        assert_eq!(held, first);
+        assert_eq!(held.ticks(), first.ticks());
+    }
+
+    #[test]
+    fn a_held_axis_grows_at_once_when_data_leaves_it() {
+        let first = free([-88.0, 115.0]);
+        let grown = first.hold([-90.0, 180.0], false, true, free);
+        assert!(grown.extent[0] <= -100.0 && grown.extent[1] >= 180.0);
+        assert_eq!(grown.hold([-80.0, 170.0], false, true, free), grown);
+    }
+
+    #[test]
+    fn a_held_axis_fits_again_when_its_data_shrinks_to_under_half() {
+        let first = free([-88.0, 115.0]);
+        assert_eq!(
+            first.hold([10.0, 40.0], false, true, free),
+            free([10.0, 40.0])
+        );
+    }
+
+    #[test]
+    fn a_held_axis_is_not_fitted_again_while_its_data_morphs() {
+        let first = free([-100.0, 100.0]);
+        // Halfway from -100..100 to 100..-100 the values are all 0: the
+        // axis stays until they arrive.
+        assert_eq!(first.hold([0.0, 0.0], false, false, free), first);
+        // Leaving it, they widen it at once still.
+        let grown = first.hold([-90.0, 180.0], false, false, free);
+        assert!(grown.extent[1] >= 180.0);
+    }
+
+    #[test]
+    fn a_held_axis_from_zero_counts_zero_in_its_data() {
+        let nice = |d| IntervalScale::nice(d, Fixed::default(), true, 5, None);
+        let first = nice([820.0, 1330.0]);
+        assert_eq!(first.extent, [0.0, 1500.0]);
+        // 0..1250 is most of 0..1500: the axis stays.
+        assert_eq!(first.hold([700.0, 1250.0], true, true, nice), first);
     }
 }
