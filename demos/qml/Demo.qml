@@ -18,6 +18,7 @@ Rectangle {
     property alias palette: chart.palette
     property alias backgroundColor: chart.backgroundColor
     property alias textColor: chart.textColor
+    property alias fontFamily: chart.fontFamily
     property alias chart: chart
     /// Everything the chart told, in order: `type` is the signal's name.
     property alias events: told

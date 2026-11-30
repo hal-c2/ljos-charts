@@ -89,7 +89,7 @@ declared in, which is the legend's order and the palette's.
 
 | Type | What it is |
 |---|---|
-| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `cursor` (written by the chart) |
+| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `cursor` (written by the chart) |
 | `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign` |
 | `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected) |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template) |

@@ -47,3 +47,18 @@ Feature: A chart follows the app's palette, light or dark
       """
     And 1 second passes
     Then the chart describes "items.0.color" as "rgba(18,52,86,1)"
+
+  Scenario: Every text is in the chart's font family
+    Given a chart of:
+      """qml
+      fontFamily: "DejaVu Serif"
+      CategoryAxis {
+          categories: ["A"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "fontFamily" as "DejaVu Serif"

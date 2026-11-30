@@ -812,6 +812,7 @@ impl Chart {
             "dark": theme.dark,
             "background": theme.background.css(),
             "text": theme.text_primary.css(),
+            "fontFamily": theme.font_family,
             "palette": theme.palette.iter().map(|c| c.css()).collect::<Vec<_>>(),
             "grids": self.layout.grids.iter().map(|g| rect(&g.rect)).collect::<Vec<_>>(),
             "axes": axes,
