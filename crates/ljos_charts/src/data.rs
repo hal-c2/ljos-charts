@@ -327,6 +327,18 @@ impl<'a> Rows<'a> {
             "candlestick" => json!([c("open"), c("close"), c("low"), c("high")]),
             "boxplot" => json!([c("min"), c("q1"), c("median"), c("q3"), c("max")]),
             "heatmap" => json!([c("x_values"), c("y_values"), c("values")]),
+            "bar" if self.has("low") || self.has("high") => {
+                let value = if self.has("x_values") {
+                    json!([c("x_values"), c("values")])
+                } else {
+                    c("values")
+                };
+                let mut item = json!({ "value": value, "low": c("low"), "high": c("high") });
+                if self.has("names") {
+                    item["name"] = c("names");
+                }
+                item
+            }
             _ if self.has("names") => json!({ "name": c("names"), "value": c("values") }),
             _ if self.has("x_values") => json!([c("x_values"), c("values")]),
             _ => c("values"),
@@ -335,10 +347,12 @@ impl<'a> Rows<'a> {
 
     /// Whether series `kind` is handed these rows as columns of numbers
     /// rather than written in its option: a line, bar or scatter of numbers
-    /// from Rust's columns or the series' own arrays, its items unnamed.
+    /// from Rust's columns or the series' own arrays, its items unnamed and
+    /// without a range.
     pub fn by_columns(&self, kind: &str) -> bool {
         matches!(kind, "line" | "bar" | "scatter" | "effectScatter")
             && !self.has("names")
+            && !(kind == "bar" && (self.has("low") || self.has("high")))
             && self.numbers("values").is_some()
             && (!self.has("x_values") || self.numbers("x_values").is_some())
     }

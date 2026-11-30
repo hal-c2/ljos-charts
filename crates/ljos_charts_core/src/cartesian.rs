@@ -19,8 +19,8 @@ use crate::color::Color;
 use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Hit, HitShape, Label, Layout, PointRun, Raw, RunPoint, SeriesRef,
-    Track, fill_of,
+    AxisInfo, Ctx, GridInfo, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun, Raw,
+    RunPoint, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -102,6 +102,9 @@ struct Item {
     to: f64,
     /// A scatter item's other values (`[x, y, size, …]` keeps `size` here).
     extra: Option<f64>,
+    /// A bar's range around its value, `[low, high]`, on the value axis:
+    /// moved with the stack it stands on, as `from` and `to` are.
+    range: Option<[f64; 2]>,
 }
 
 struct Laid<'a> {
@@ -337,6 +340,7 @@ fn grid<'a>(
                     from: lo.is_finite().then_some(lo),
                     to: if hi.is_finite() { hi } else { f64::NAN },
                     extra: None,
+                    range: None,
                 });
                 names.push(d.name.clone());
                 raw.push(Raw::Json(Value::Array(
@@ -351,12 +355,18 @@ fn grid<'a>(
             let (base, value) = if base_is_y { (y, x) } else { (x, y) };
             let Some(base) = base else { continue };
             let extra = d.get(2).num();
+            let to = value.unwrap_or(f64::NAN);
             items.push(Item {
                 index: i,
                 base,
                 from: None,
-                to: value.unwrap_or(f64::NAN),
+                to,
                 extra,
+                range: if s.kind == "bar" {
+                    range_of(d.item.as_ref(), to)
+                } else {
+                    None
+                },
             });
             names.push(d.name.clone());
             raw.push(match &d.dims[..] {
@@ -452,6 +462,7 @@ fn grid<'a>(
             for it in &mut l.items {
                 if !(it.to >= lo && it.to <= hi) {
                     it.to = f64::NAN;
+                    it.range = None;
                 }
             }
         }
@@ -471,6 +482,12 @@ fn grid<'a>(
             if moves && it.to.is_finite() {
                 it.to = ctx.tween_value(si, it.index, 1, it.to);
             }
+            if moves && let Some([lo, hi]) = it.range {
+                it.range = Some([
+                    ctx.tween_value(si, it.index, 2, lo),
+                    ctx.tween_value(si, it.index, 3, hi),
+                ]);
+            }
             if moves && (l.s.kind == "scatter" || l.s.kind == "effectScatter") {
                 it.base = ctx.tween_value(si, it.index, 0, it.base);
             }
@@ -479,6 +496,7 @@ fn grid<'a>(
                     .entry((st.clone(), base_key.clone(), it.base.to_bits()))
                     .or_insert((0.0, 0.0));
                 let v = it.to;
+                let below = if v >= 0.0 { e.0 } else { e.1 };
                 if v >= 0.0 {
                     it.from = Some(e.0);
                     e.0 += v;
@@ -488,6 +506,7 @@ fn grid<'a>(
                     e.1 += v;
                     it.to = e.1;
                 }
+                it.range = it.range.map(|[lo, hi]| [below + lo, below + hi]);
             }
         }
     }
@@ -878,9 +897,10 @@ fn data_extent(laid: &[Laid], def: &AxisDef, all: bool) -> [f64; 2] {
         let is_base = if def.x { !l.base_is_y } else { l.base_is_y };
         for it in &l.items {
             let vals = if is_base {
-                [it.base, it.base]
+                [it.base, it.base, it.base, it.base]
             } else {
-                [it.from.unwrap_or(it.to), it.to]
+                let [lo, hi] = it.range.unwrap_or([it.to, it.to]);
+                [it.from.unwrap_or(it.to), it.to, lo, hi]
             };
             for v in vals {
                 if v.is_finite() {
@@ -891,6 +911,23 @@ fn data_extent(laid: &[Laid], def: &AxisDef, all: bool) -> [f64; 2] {
         }
     }
     if e[0] > e[1] { [0.0, 1.0] } else { e }
+}
+
+/// A bar item's range, `{ value, low, high }`: either end left out is the
+/// value itself; neither written, or no value, is no range.
+fn range_of(item: Option<&Value>, value: f64) -> Option<[f64; 2]> {
+    let item = item?;
+    let end = |k| {
+        item.get(k)
+            .and_then(|v| Cell::from_json(v).num())
+            .filter(|v| v.is_finite())
+    };
+    let (low, high) = (end("low"), end("high"));
+    if !value.is_finite() || (low.is_none() && high.is_none()) {
+        return None;
+    }
+    let (a, b) = (low.unwrap_or(value), high.unwrap_or(value));
+    Some([a.min(b), a.max(b)])
 }
 
 fn bound(v: Option<&Value>, data: f64) -> Option<f64> {
@@ -1545,18 +1582,86 @@ fn draw_bars(
             Some(fill.faded(opacity)),
             border,
         );
+        // The range: a line along the value axis through the bar's middle,
+        // from low to high, with a cap across each end half the bar wide.
+        // It grows from the axis with the bar.
+        let whisker = it.range.map(|[lo, hi]| {
+            let grown = |value: f64| {
+                let p = point(it.base, value);
+                if l.base_is_y {
+                    p0.x + (p.x - p0.x) * grow
+                } else {
+                    p0.y + (p.y - p0.y) * grow
+                }
+            };
+            let (a, b) = (grown(lo), grown(hi));
+            let middle = lo_b + sign * width / 2.0;
+            across(l.base_is_y, middle, width / 2.0, a, b)
+        });
+        // Kept to the grid, as the bar is; a range of no length stays a cap.
+        let whisker = whisker.and_then(|w| w.within(&rect.inset(-0.5)));
+        if let Some(w) = whisker {
+            let stroke = Stroke {
+                color: crate::option::color(l.s.opt, "rangeStyle.color")
+                    .unwrap_or(ctx.theme.text_primary),
+                width: num(l.s.opt, "rangeStyle.width").unwrap_or(1.0),
+            };
+            let (a, b, caps) = if l.base_is_y {
+                let y = w.y + w.h / 2.0;
+                (
+                    Point::new(w.x, y),
+                    Point::new(w.right(), y),
+                    [
+                        (Point::new(w.x, w.y), Point::new(w.x, w.bottom())),
+                        (
+                            Point::new(w.right(), w.y),
+                            Point::new(w.right(), w.bottom()),
+                        ),
+                    ],
+                )
+            } else {
+                let x = w.x + w.w / 2.0;
+                (
+                    Point::new(x, w.y),
+                    Point::new(x, w.bottom()),
+                    [
+                        (Point::new(w.x, w.y), Point::new(w.right(), w.y)),
+                        (
+                            Point::new(w.x, w.bottom()),
+                            Point::new(w.right(), w.bottom()),
+                        ),
+                    ],
+                )
+            };
+            scene.line(a, b, stroke);
+            for (a, b) in caps {
+                scene.line(a, b, stroke);
+            }
+        }
         let value_text = display_value(l, k, it);
-        if label_on {
+        let label = label_on.then(|| {
+            // Outside the bar, the label stands past the range too, so the
+            // two never overlap.
+            let outer = whisker.map_or(clipped, |w| clipped.union(&w));
             bar_label(
                 ctx,
                 scene,
                 l,
                 clipped,
-                &value_text.text(),
+                outer,
+                &value_text.value_text(),
                 k,
                 l.base_is_y,
                 v < from,
-            );
+            )
+        });
+        if whisker.is_some() || label.is_some() {
+            out.extras.push(ItemExtras {
+                series: l.s.index,
+                index: it.index,
+                whisker,
+                label,
+            });
         }
         let name = item_name(l, k, base_info, it.base);
         track.items.push((
@@ -1621,27 +1726,44 @@ fn display_value(l: &Laid, k: usize, it: &Item) -> Label {
                 .join(", "),
         );
     }
-    Label::Num(match it.from {
+    let value = match it.from {
         Some(f) if text(l.s.opt, "stack").is_some() => it.to - f,
         _ => it.to,
-    })
+    };
+    // The range as written, not where the stack moved it to.
+    match (it.range, it.from) {
+        (Some([low, high]), from) => {
+            let below = from
+                .filter(|_| text(l.s.opt, "stack").is_some())
+                .unwrap_or(0.0);
+            Label::Range {
+                value,
+                low: low - below,
+                high: high - below,
+            }
+        }
+        (None, _) => Label::Num(value),
+    }
 }
 
 fn item_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
     l.names.get(k).cloned().unwrap_or_else(|| base.label(value))
 }
 
+/// A bar's value label, placed by `label.position`: inside `bar`, or
+/// outside `outer` (the bar and whatever it draws beside it).
 #[allow(clippy::too_many_arguments)]
 fn bar_label(
     ctx: &Ctx,
     scene: &mut Scene,
     l: &Laid,
-    r: Rect,
+    bar: Rect,
+    outer: Rect,
     value: &str,
     k: usize,
     horizontal: bool,
     negative: bool,
-) {
+) -> LabelShown {
     let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
     let fmt = text(l.s.opt, "label.formatter");
     let label = match fmt {
@@ -1658,6 +1780,11 @@ fn bar_label(
     };
     let pos = text(l.s.opt, "label.position").unwrap_or(if horizontal { "right" } else { "top" });
     let inside = pos.starts_with("inside");
+    let r = if matches!(pos, "top" | "bottom" | "left" | "right") {
+        outer
+    } else {
+        bar
+    };
     let color = crate::option::color(l.s.opt, "label.color").unwrap_or(if inside {
         ctx.theme.text_on(l.s.color)
     } else {
@@ -1711,6 +1838,20 @@ fn bar_label(
             Baseline::Middle,
         ),
     };
+    let shown = LabelShown {
+        text: label.clone(),
+        at: at_pt,
+        align: match align {
+            Align::Left => "left",
+            Align::Center => "center",
+            Align::Right => "right",
+        },
+        baseline: match baseline {
+            Baseline::Top => "top",
+            Baseline::Middle => "middle",
+            Baseline::Bottom => "bottom",
+        },
+    };
     scene.text(Text {
         at: at_pt,
         text: label,
@@ -1721,6 +1862,7 @@ fn bar_label(
         bold: false,
         rotate: 0.0,
     });
+    shown
 }
 
 /// `smooth`, as `poly.ts` draws it: control points along the neighbours' direction.

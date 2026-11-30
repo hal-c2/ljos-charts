@@ -6,11 +6,11 @@
 //! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
+use crate::data::SeriesColumns;
 use crate::model::{
     Action, Anim, AxisKey, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView, Snapshot,
     VisualArea, VisualPart, VisualShown, VisualView,
 };
-use crate::data::SeriesColumns;
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
@@ -110,7 +110,10 @@ impl Said {
             selected: legends
                 .iter()
                 .filter_map(|lg| lg.get("selected").and_then(Value::as_object))
-                .flat_map(|sel| sel.iter().map(|(k, v)| (k.clone(), v.as_bool() != Some(false))))
+                .flat_map(|sel| {
+                    sel.iter()
+                        .map(|(k, v)| (k.clone(), v.as_bool() != Some(false)))
+                })
                 .collect(),
         }
     }
@@ -783,6 +786,12 @@ impl Chart {
             }),
         };
         let theme = self.theme();
+        let extras: std::collections::HashMap<(usize, usize), &crate::model::ItemExtras> = self
+            .layout
+            .extras
+            .iter()
+            .map(|x| ((x.series, x.index), x))
+            .collect();
         let axes: Vec<Value> = self
             .layout
             .grids
@@ -809,11 +818,29 @@ impl Chart {
             "legend": self.legend_entries().into_iter().map(|(n, shown)| json!({"name": n, "selected": !self.hidden.contains(&n), "shown": shown})).collect::<Vec<_>>(),
             "legendPages": self.layout.legend_pages.as_ref().map(|p| json!({"current": p.current + 1, "total": p.starts.len(), "text": p.text})),
             "sliders": self.layout.sliders.iter().map(|s| json!({"dataZoomIndex": s.index, "start": s.window[0], "end": s.window[1]})).collect::<Vec<_>>(),
-            "items": self.layout.all_hits().map(|h| json!({
-                "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
-                "name": h.name, "value": h.raw.json(), "color": h.color.css(),
-                "shape": shape(&h.shape),
-            })).collect::<Vec<_>>(),
+            "items": self.layout.all_hits().map(|h| {
+                let mut item = json!({
+                    "seriesIndex": h.series, "seriesName": &*h.series_name, "dataIndex": h.index,
+                    "name": h.name, "value": h.raw.json(), "color": h.color.css(),
+                    "shape": shape(&h.shape),
+                });
+                if let Some([low, high]) = h.value.range() {
+                    item["low"] = json!(low);
+                    item["high"] = json!(high);
+                }
+                if let Some(x) = extras.get(&(h.series, h.index)) {
+                    if let Some(w) = &x.whisker {
+                        item["whisker"] = shape(&HitShape::Rect(*w));
+                    }
+                    if let Some(l) = &x.label {
+                        item["label"] = json!({
+                            "text": l.text, "x": tenth(l.at.x), "y": tenth(l.at.y),
+                            "align": l.align, "baseline": l.baseline,
+                        });
+                    }
+                }
+                item
+            }).collect::<Vec<_>>(),
             // The breadcrumbs' items, in order, by series.
             "breadcrumbs": self.layout.actions.iter().filter_map(|x| {
                 let name = x.label.as_deref()?.strip_prefix("breadcrumb:")?;
@@ -2118,6 +2145,262 @@ mod tests {
             let r = (p.x - root.x).hypot(p.y - root.y);
             let expect = if leaf == "B" { ring / 2.0 } else { ring };
             assert!((r - expect).abs() < 1e-6, "{leaf} at {r}, not {expect}");
+        }
+    }
+
+    /// A bar chart whose bars carry a range, on a category axis `base`
+    /// ("x" stands the bars up, "y" lays them along).
+    fn ranged(base: &str, series: Value) -> Chart {
+        let cats = json!({"type": "category", "data": ["A", "B", "C"]});
+        let value = json!({"type": "value"});
+        let (x, y) = if base == "x" {
+            (cats, value)
+        } else {
+            (value, cats)
+        };
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({"tooltip": {"trigger": "item"}, "xAxis": x, "yAxis": y, "series": series}),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        c
+    }
+
+    fn ranged_items() -> Value {
+        json!([{"value": 40, "low": 30, "high": 55}, {"value": 60, "low": 50, "high": 90}, 20])
+    }
+
+    #[test]
+    fn a_bars_range_is_its_whisker_from_low_to_high_through_its_middle() {
+        for base in ["x", "y"] {
+            let c = ranged(base, json!([{"type": "bar", "data": ranged_items()}]));
+            let d = c.describe();
+            let item = &d["items"][1];
+            assert_eq!(
+                (
+                    item["value"].clone(),
+                    item["low"].clone(),
+                    item["high"].clone()
+                ),
+                (json!(60.0), json!(50.0), json!(90.0)),
+                "{base}"
+            );
+            let (bar, w) = (&item["shape"], &item["whisker"]);
+            let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+            // The value axis's pixels, from the bar, which stands from 0 to 60.
+            if base == "x" {
+                let px = |v: f64| n(bar, "y") + n(bar, "height") * (1.0 - v / 60.0);
+                assert!((n(w, "y") - px(90.0)).abs() < 0.11, "{w} {bar}");
+                assert!(
+                    (n(w, "y") + n(w, "height") - px(50.0)).abs() < 0.11,
+                    "{w} {bar}"
+                );
+                assert!(
+                    (n(w, "width") - n(bar, "width") / 2.0).abs() < 0.11,
+                    "{w} {bar}"
+                );
+                assert!(
+                    (n(w, "x") + n(w, "width") / 2.0 - (n(bar, "x") + n(bar, "width") / 2.0)).abs()
+                        < 0.11
+                );
+            } else {
+                let px = |v: f64| n(bar, "x") + n(bar, "width") * v / 60.0;
+                assert!((n(w, "x") - px(50.0)).abs() < 0.11, "{w} {bar}");
+                assert!(
+                    (n(w, "x") + n(w, "width") - px(90.0)).abs() < 0.11,
+                    "{w} {bar}"
+                );
+                assert!(
+                    (n(w, "height") - n(bar, "height") / 2.0).abs() < 0.11,
+                    "{w} {bar}"
+                );
+            }
+            // A bar written without a range has none.
+            assert!(d["items"][2].get("whisker").is_none() && d["items"][2].get("low").is_none());
+        }
+    }
+
+    #[test]
+    fn a_range_is_a_line_and_two_caps_in_its_own_style() {
+        let mut c = ranged(
+            "x",
+            json!([{"type": "bar", "rangeStyle": {"color": "#ff0000", "width": 2}, "data": ranged_items()}]),
+        );
+        let s = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let red = crate::color::Color::parse("#ff0000").unwrap();
+        let strokes = s
+            .marks
+            .iter()
+            .filter(|m| matches!(m, Mark::Path { stroke: Some(st), .. } if st.color == red && st.width == 2.0))
+            .count();
+        // Two bars with a range, three lines each.
+        assert_eq!(strokes, 6);
+    }
+
+    #[test]
+    fn the_value_axis_reaches_every_bars_high() {
+        let c = ranged(
+            "x",
+            json!([{"type": "bar", "data": [{"value": 40, "high": 130}, 60]}]),
+        );
+        let ticks = c.describe()["axes"][1]["ticks"].clone();
+        let top = ticks.as_array().unwrap().last().unwrap().as_f64().unwrap();
+        assert!(top >= 130.0, "{ticks}");
+    }
+
+    #[test]
+    fn a_bars_label_stands_past_its_range() {
+        for (base, pos) in [("x", "top"), ("y", "right")] {
+            let c = ranged(
+                base,
+                json!([{"type": "bar", "label": {"show": true}, "data": ranged_items()}]),
+            );
+            let d = c.describe();
+            let (w, l) = (&d["items"][1]["whisker"], &d["items"][1]["label"]);
+            let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+            assert_eq!(
+                l["text"],
+                json!("60"),
+                "{base}: the label is the value alone"
+            );
+            if pos == "top" {
+                assert!((n(l, "y") - (n(w, "y") - 5.0)).abs() < 0.11, "{l} {w}");
+                assert_eq!(l["baseline"], json!("bottom"));
+            } else {
+                assert!(
+                    (n(l, "x") - (n(w, "x") + n(w, "width") + 5.0)).abs() < 0.11,
+                    "{l} {w}"
+                );
+                assert_eq!(l["align"], json!("left"));
+            }
+            // A bar without a range keeps its label at its own end.
+            let (b, l) = (&d["items"][2]["shape"], &d["items"][2]["label"]);
+            if pos == "top" {
+                assert!((n(l, "y") - (n(b, "y") - 5.0)).abs() < 0.11, "{l} {b}");
+            } else {
+                assert!(
+                    (n(l, "x") - (n(b, "x") + n(b, "width") + 5.0)).abs() < 0.11,
+                    "{l} {b}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_inside_label_stays_in_the_bar_whatever_its_range() {
+        let c = ranged(
+            "y",
+            json!([{"type": "bar", "label": {"show": true, "position": "insideRight"}, "data": ranged_items()}]),
+        );
+        let d = c.describe();
+        let (b, l) = (&d["items"][1]["shape"], &d["items"][1]["label"]);
+        let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+        assert!(
+            (n(l, "x") - (n(b, "x") + n(b, "width") - 5.0)).abs() < 0.11,
+            "{l} {b}"
+        );
+    }
+
+    #[test]
+    fn the_tooltip_tells_a_bars_range_and_c_is_its_value_alone() {
+        let mut c = ranged(
+            "x",
+            json!([{"name": "Runs", "type": "bar", "data": ranged_items()}]),
+        );
+        let p = c.point_of("item:0:1").unwrap();
+        c.pointer_move(p);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.tooltip_text(), "Runs\nB 60 (50–90)");
+        let mut opt = c.option().clone();
+        opt["tooltip"]["formatter"] = json!("{b}: {c}");
+        c.set_option(&opt, true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        c.pointer_move(p);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        assert_eq!(c.tooltip_text(), "B: 60");
+    }
+
+    #[test]
+    fn a_stacked_bars_range_stands_on_the_stack() {
+        let c = ranged(
+            "x",
+            json!([
+                {"type": "bar", "stack": "s", "data": [10, 10, 10]},
+                {"type": "bar", "stack": "s", "data": [{"value": 20, "low": 15, "high": 30}, 5, 5]},
+            ]),
+        );
+        let d = c.describe();
+        let item = d["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["seriesIndex"] == 1 && i["dataIndex"] == 0)
+            .unwrap()
+            .clone();
+        // As written, not where the stack moved it to.
+        assert_eq!(
+            (item["low"].clone(), item["high"].clone()),
+            (json!(15.0), json!(30.0))
+        );
+        let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+        let (bar, w) = (&item["shape"], &item["whisker"]);
+        // The bar stands from 10 to 30; its range from 25 to 40.
+        let px = |v: f64| n(bar, "y") + n(bar, "height") * (30.0 - v) / 20.0;
+        assert!((n(w, "y") - px(40.0)).abs() < 0.11, "{w} {bar}");
+        assert!(
+            (n(w, "y") + n(w, "height") - px(25.0)).abs() < 0.11,
+            "{w} {bar}"
+        );
+    }
+
+    #[test]
+    fn long_names_stay_whole_beside_a_narrow_chart() {
+        let names = [
+            "dioxus-desktop",
+            "Qt Quick (JIT)",
+            "Iced on the web",
+            "Ljós web (compile)",
+        ];
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "right": 8, "containLabel": true},
+                "xAxis": {"type": "value"},
+                "yAxis": {"type": "category", "data": names},
+                "series": [{"type": "bar", "label": {"show": true, "position": "right"},
+                            "data": [{"value": 120, "low": 90, "high": 160}, 60, 45, 80]}],
+            }),
+            true,
+        );
+        let width = 390.0;
+        let scene = c.build((width, 300.0), &Estimate, Anim::default());
+        let shown: Vec<&crate::scene::Text> = scene
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Text(t) if names.contains(&t.text.as_str()) => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shown.len(),
+            names.len(),
+            "every name is drawn, none dropped"
+        );
+        for t in shown {
+            let w = Estimate.width(&t.text, t.size, t.bold);
+            let left = match t.align {
+                Align::Right => t.at.x - w,
+                Align::Center => t.at.x - w / 2.0,
+                Align::Left => t.at.x,
+            };
+            assert!(
+                left >= 0.0 && left + w <= width,
+                "{} runs from {left} to {}",
+                t.text,
+                left + w
+            );
         }
     }
 }

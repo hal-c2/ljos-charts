@@ -766,6 +766,13 @@ pub enum Label {
     Num(f64),
     /// A scatter point's two values, as JavaScript writes numbers.
     Pair(f64, f64),
+    /// A value with the range around it (a bar's `low` and `high`), each
+    /// as [`Label::Num`] writes it: `value (low–high)`.
+    Range {
+        value: f64,
+        low: f64,
+        high: f64,
+    },
 }
 
 impl Label {
@@ -775,6 +782,30 @@ impl Label {
             Label::Text(t) => t.as_str().into(),
             Label::Num(v) => add_commas(round(*v, 10)).into(),
             Label::Pair(a, b) => format!("{}, {}", js_number(*a), js_number(*b)).into(),
+            Label::Range { value, low, high } => format!(
+                "{} ({}–{})",
+                add_commas(round(*value, 10)),
+                add_commas(round(*low, 10)),
+                add_commas(round(*high, 10))
+            )
+            .into(),
+        }
+    }
+
+    /// The value alone, without its range: what `{c}` fills in and a bar's
+    /// label shows.
+    pub fn value_text(&self) -> std::borrow::Cow<'_, str> {
+        match self {
+            Label::Range { value, .. } => Label::Num(*value).text().into_owned().into(),
+            l => l.text(),
+        }
+    }
+
+    /// The range around the value, `[low, high]`, where it has one.
+    pub fn range(&self) -> Option<[f64; 2]> {
+        match self {
+            Label::Range { low, high, .. } => Some([*low, *high]),
+            _ => None,
         }
     }
 }
@@ -910,6 +941,30 @@ pub struct Layout {
     pub visual: Vec<VisualArea>,
     /// What each visualMap shows selected, in order.
     pub visual_maps: Vec<VisualShown>,
+    /// What items draw beside their shapes, for whoever observes the chart:
+    /// a bar's range and its value label. Only the items that draw any.
+    pub extras: Vec<ItemExtras>,
+}
+
+/// What an item draws beside its shape, as last drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemExtras {
+    pub series: usize,
+    pub index: usize,
+    /// The box a bar's range takes: its whisker and the caps at its ends.
+    pub whisker: Option<Rect>,
+    /// The item's label: its text, where it is anchored and how it is
+    /// aligned there (`left`, `center`, `right`; `top`, `middle`, `bottom`).
+    pub label: Option<LabelShown>,
+}
+
+/// A label as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelShown {
+    pub text: String,
+    pub at: Point,
+    pub align: &'static str,
+    pub baseline: &'static str,
 }
 
 #[cfg(test)]

@@ -89,7 +89,7 @@ declared in, which is the legend's order and the palette's.
 
 | Type | What it is |
 |---|---|
-| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `cursor` (written by the chart) |
+| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `cursor` (written by the chart) |
 | `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign` |
 | `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected) |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template) |
@@ -113,7 +113,7 @@ element; the first of each dimension by default).
 |---|---|
 | `LineSeries` | `smooth`, `step` (`start`, `middle`, `end`), `stack`, `symbol`, `symbolSize`, `showSymbol`, `lineWidth`, `lineType` (`solid`, `dashed`, `dotted`), `connectNulls`, `sampling`, `area` (fill under the line), `areaColor`, `areaOpacity` |
 | `AreaSeries` | a `LineSeries` with `area` true |
-| `BarSeries` | `stack`, `barWidth`, `barGap`, `barCategoryGap`, `borderRadius`, `borderColor`, `borderWidth`, `showBackground` |
+| `BarSeries` | `stack`, `barWidth`, `barGap`, `barCategoryGap`, `borderRadius`, `borderColor`, `borderWidth`, `showBackground`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
 | `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large` |
 | `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `clockwise`, `padAngle`, `borderRadius`, `borderColor`, `borderWidth` |
 | `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth` |
@@ -128,6 +128,17 @@ element; the first of each dimension by default).
 | `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick` |
 | `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `curveness` |
 | `ParallelSeries` | `rows` or `model`, `lineWidth`, `lineOpacity`, `smooth`, `activeOpacity`, `inactiveOpacity` |
+
+A bar's range is Ljós' own. Its `low` and `high` are a whisker across the
+bar's end: a line from low to high through the bar's middle, with a cap at
+either end half the bar's width, in `rangeColor` (the theme's text colour)
+and `rangeWidth` (1). It grows with the bar, stands on a stack where the bar
+does, and the value axis reaches every end of it. A label outside the bar
+(`top`, `bottom`, `left`, `right`) stands past the whisker; one inside stays
+in the bar. A bar's label and `{c}` are its value; the tooltip writes
+`value (low–high)`; `describe()` gives each item its `low`, `high`,
+`whisker` and `label`. In the option a ranged bar's item is
+`{ value, low, high }`; a bar with neither is a plain bar.
 
 ### 2.2 Data
 

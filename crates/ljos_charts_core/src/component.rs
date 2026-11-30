@@ -533,10 +533,10 @@ pub fn tooltip(
                 if let Some((_, v, _, _)) =
                     t.items.iter().find(|(b, ..)| (b - snap.value).abs() < 1e-9)
                 {
-                    let v = v.text().into_owned();
                     if first_value.is_empty() {
-                        first_value = v.clone();
+                        first_value = v.value_text().into_owned();
                     }
+                    let v = v.text().into_owned();
                     rows.push((t.color, t.name.clone(), v));
                 }
             }
@@ -572,7 +572,7 @@ pub fn tooltip(
                     &Fields {
                         series: &h.series_name,
                         name: &h.name,
-                        value: &value,
+                        value: &h.value.value_text(),
                         percent: h.percent.as_deref().unwrap_or(""),
                     },
                 )
