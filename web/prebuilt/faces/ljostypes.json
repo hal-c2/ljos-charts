@@ -1975,6 +1975,18 @@
        "notify": "scaleChanged"
       },
       {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
+      },
+      {
        "name": "splitNumber",
        "type": "QVariant",
        "kind": "value",
@@ -6057,6 +6069,18 @@
        "notify": "scaleChanged"
       },
       {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
+      },
+      {
        "name": "splitNumber",
        "type": "QVariant",
        "kind": "value",
@@ -9114,6 +9138,18 @@
        "notify": "scaleChanged"
       },
       {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
+      },
+      {
        "name": "splitNumber",
        "type": "QVariant",
        "kind": "value",
@@ -10411,6 +10447,18 @@
        "constant": false,
        "group": false,
        "notify": "scaleChanged"
+      },
+      {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
       },
       {
        "name": "splitNumber",
