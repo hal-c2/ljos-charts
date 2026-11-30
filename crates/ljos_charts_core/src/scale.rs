@@ -108,11 +108,15 @@ impl IntervalScale {
     /// labels where they were. Data that leaves it widens it at once to a
     /// nice extent over both; data that shrinks to under half of it is
     /// fitted again, as a fresh axis would be. `renice` makes a nice scale
-    /// of an extent, as the axis's own options make one.
+    /// of an extent, as the axis's own options make one. Without `settled`
+    /// the data is on its way between two states (a morph), so it may widen
+    /// the axis but not fit it again: whether it shrank is for the data it
+    /// arrives at to say.
     pub fn hold(
         &self,
         data: [f64; 2],
         include_zero: bool,
+        settled: bool,
         renice: impl Fn([f64; 2]) -> IntervalScale,
     ) -> IntervalScale {
         let mut d = data;
@@ -124,7 +128,7 @@ impl IntervalScale {
         }
         let [lo, hi] = self.extent;
         let span = hi - lo;
-        if 2.0 * (d[1] - d[0]) < span {
+        if settled && 2.0 * (d[1] - d[0]) < span {
             return renice(data);
         }
         if d[0] >= lo && d[1] <= hi {
@@ -324,7 +328,7 @@ mod tests {
         assert_eq!(first.interval, 50.0);
         // Fitted afresh, this data would be -120..120 by 30.
         assert_eq!(free([-97.0, 98.0]).interval, 30.0);
-        let held = first.hold([-97.0, 98.0], false, free);
+        let held = first.hold([-97.0, 98.0], false, true, free);
         assert_eq!(held, first);
         assert_eq!(held.ticks(), first.ticks());
     }
@@ -332,15 +336,29 @@ mod tests {
     #[test]
     fn a_held_axis_grows_at_once_when_data_leaves_it() {
         let first = free([-88.0, 115.0]);
-        let grown = first.hold([-90.0, 180.0], false, free);
+        let grown = first.hold([-90.0, 180.0], false, true, free);
         assert!(grown.extent[0] <= -100.0 && grown.extent[1] >= 180.0);
-        assert_eq!(grown.hold([-80.0, 170.0], false, free), grown);
+        assert_eq!(grown.hold([-80.0, 170.0], false, true, free), grown);
     }
 
     #[test]
     fn a_held_axis_fits_again_when_its_data_shrinks_to_under_half() {
         let first = free([-88.0, 115.0]);
-        assert_eq!(first.hold([10.0, 40.0], false, free), free([10.0, 40.0]));
+        assert_eq!(
+            first.hold([10.0, 40.0], false, true, free),
+            free([10.0, 40.0])
+        );
+    }
+
+    #[test]
+    fn a_held_axis_is_not_fitted_again_while_its_data_morphs() {
+        let first = free([-100.0, 100.0]);
+        // Halfway from -100..100 to 100..-100 the values are all 0: the
+        // axis stays until they arrive.
+        assert_eq!(first.hold([0.0, 0.0], false, false, free), first);
+        // Leaving it, they widen it at once still.
+        let grown = first.hold([-90.0, 180.0], false, false, free);
+        assert!(grown.extent[1] >= 180.0);
     }
 
     #[test]
@@ -349,6 +367,6 @@ mod tests {
         let first = nice([820.0, 1330.0]);
         assert_eq!(first.extent, [0.0, 1500.0]);
         // 0..1250 is most of 0..1500: the axis stays.
-        assert_eq!(first.hold([700.0, 1250.0], true, nice), first);
+        assert_eq!(first.hold([700.0, 1250.0], true, true, nice), first);
     }
 }

@@ -580,7 +580,10 @@ fn grid<'a>(
                             && last.split == split
                             && last.min_interval == min_interval =>
                     {
-                        last.scale.hold(data, include_zero, renice)
+                        // Values a morph has moved part way are not where
+                        // the data is going: only the last frame may shrink.
+                        let settled = !ctx.animation || ctx.tween >= 1.0;
+                        last.scale.hold(data, include_zero, settled, renice)
                     }
                     _ => renice(data),
                 };
