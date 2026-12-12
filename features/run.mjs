@@ -365,6 +365,17 @@ const steps = [
     const v = pick(json(await d.step({ call: "describe" })), m[1]);
     expect(close(v, json(m[2])), `${m[1]} is ${JSON.stringify(v)}`);
   }],
+  [/^every label of axis "(\w+)" lies between ([xy]) (-?[\d.]+) and (-?[\d.]+)$/, async (m, st, d) => {
+    const axis = json(await d.step({ call: "describe" })).axes.find((a) => a.axis === m[1]);
+    expect(axis?.labels?.length > 0, `axis ${m[1]} draws no labels`);
+    const [lo, hi] = [Number(m[3]), Number(m[4])];
+    // Boxes are rounded to a tenth of a pixel.
+    const out = axis.labels.filter((l) => {
+      const [a, b] = m[2] === "x" ? [l.x, l.x + l.width] : [l.y, l.y + l.height];
+      return a < lo - 0.1 || b > hi + 0.1;
+    });
+    expect(out.length === 0, `outside: ${JSON.stringify(out)}`);
+  }],
   [/^the chart shows (\d+) items?(?: of series (\d+))?$/, async (m, st, d) => {
     const items = json(await d.step({ call: "describe" })).items.filter((i) => m[2] == null || i.seriesIndex === Number(m[2]));
     expect(items.length === Number(m[1]), `it shows ${items.length}`);

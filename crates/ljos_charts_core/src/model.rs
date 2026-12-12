@@ -856,6 +856,8 @@ pub struct AxisInfo {
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
     pub shadow: Vec<(f64, f64)>,
     pub precision: i32,
+    /// Each label it draws and the box it covers.
+    pub labels: Vec<(String, Rect)>,
 }
 
 impl AxisInfo {

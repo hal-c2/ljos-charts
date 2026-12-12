@@ -626,9 +626,49 @@ fn grid<'a>(
             d.insert(k.clone(), v.clone());
         }
     }
+    // Each axis laid along a rectangle's sides.
+    let infos_at = |rect: Rect| -> HashMap<String, AxisInfo> {
+        xs.iter()
+            .chain(ys.iter())
+            .filter(|a| axis_grid(a.opt) == g)
+            .map(|def| {
+                let (scale, offset) = scales[&def.key].clone();
+                let inverse = flag(def.opt, "inverse").unwrap_or(false);
+                let (mut start, mut end) = if def.x {
+                    (rect.x, rect.right())
+                } else {
+                    (rect.bottom(), rect.y)
+                };
+                if inverse {
+                    std::mem::swap(&mut start, &mut end);
+                }
+                let precision = match &scale {
+                    Scale::Value(s) => s.precision,
+                    _ => 0,
+                };
+                let info = AxisInfo {
+                    key: def.key.clone(),
+                    horizontal: def.x,
+                    scale,
+                    offset,
+                    start,
+                    end,
+                    categories: def.categories.clone(),
+                    time: def.kind == Kind::Time,
+                    full: fulls[&def.key],
+                    shadow: Vec::new(),
+                    precision: if def.kind == Kind::Time { 0 } else { precision },
+                    labels: Vec::new(),
+                };
+                (def.key.clone(), info)
+            })
+            .collect()
+    };
+
     let mut rect = place(&gopt, area, (area.w, area.h));
     let label_size = ctx.font(at(&gopt, "axisLabel"), theme.font_size);
     if flag(grid_opt, "containLabel").unwrap_or(false) {
+        let outer = rect;
         for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
             let (scale, offset) = &scales[&def.key];
             let size = ctx.font(at(def.opt, "axisLabel"), label_size);
@@ -649,43 +689,40 @@ fn grid<'a>(
                 Side::Bottom => rect.h -= room,
             }
         }
+        // Along its axis too: a label centred on the grid's first or last
+        // tick is half outside it, and ECharts 6 keeps every label's box
+        // inside the margins (`outerBounds`). Labels move as the grid
+        // shrinks and an interval may thin them, so this settles in a few
+        // rounds. Where the other axis crosses does not move a label along
+        // its own axis, so the crossing is left out here.
+        for _ in 0..3 {
+            let infos = infos_at(rect);
+            let (mut left, mut right, mut top, mut bottom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+                for label in axis_labels(ctx, def, &infos[&def.key], rect, None) {
+                    let b = label_box(ctx, &label);
+                    if def.x {
+                        left = left.max(outer.x - b.x);
+                        right = right.max(b.right() - outer.right());
+                    } else {
+                        top = top.max(outer.y - b.y);
+                        bottom = bottom.max(b.bottom() - outer.bottom());
+                    }
+                }
+            }
+            if left + right + top + bottom < 0.01 {
+                break;
+            }
+            rect = Rect::new(
+                rect.x + left,
+                rect.y + top,
+                (rect.w - left - right).max(0.0),
+                (rect.h - top - bottom).max(0.0),
+            );
+        }
     }
 
-    let infos: HashMap<String, AxisInfo> = xs
-        .iter()
-        .chain(ys.iter())
-        .filter(|a| axis_grid(a.opt) == g)
-        .map(|def| {
-            let (scale, offset) = scales[&def.key].clone();
-            let inverse = flag(def.opt, "inverse").unwrap_or(false);
-            let (mut start, mut end) = if def.x {
-                (rect.x, rect.right())
-            } else {
-                (rect.bottom(), rect.y)
-            };
-            if inverse {
-                std::mem::swap(&mut start, &mut end);
-            }
-            let precision = match &scale {
-                Scale::Value(s) => s.precision,
-                _ => 0,
-            };
-            let info = AxisInfo {
-                key: def.key.clone(),
-                horizontal: def.x,
-                scale,
-                offset,
-                start,
-                end,
-                categories: def.categories.clone(),
-                time: def.kind == Kind::Time,
-                full: fulls[&def.key],
-                shadow: Vec::new(),
-                precision: if def.kind == Kind::Time { 0 } else { precision },
-            };
-            (def.key.clone(), info)
-        })
-        .collect();
+    let mut infos = infos_at(rect);
 
     let log_of = |key: &str| {
         xs.iter()
@@ -718,15 +755,25 @@ fn grid<'a>(
             .all(|a| a.kind != Kind::Category)
     };
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        let zero = zero_cross.get(&def.key).copied();
+        let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero);
+        let boxes = labels
+            .iter()
+            .map(|t| (t.text.clone(), label_box(ctx, t)))
+            .collect();
         draw_axis(
             ctx,
             scene,
             def,
             &infos[&def.key],
             rect,
-            zero_cross.get(&def.key).copied(),
+            zero,
             other_is_value(def),
+            labels,
         );
+        if let Some(info) = infos.get_mut(&def.key) {
+            info.labels = boxes;
+        }
     }
 
     // Bars share each band of their base axis.
@@ -1161,6 +1208,106 @@ fn crisp(v: f64, width: f64) -> f64 {
     }
 }
 
+/// The labels an axis draws, placed: every `label_step`th tick's, beside
+/// the line where it crosses the other axis.
+fn axis_labels(
+    ctx: &Ctx,
+    def: &AxisDef,
+    info: &AxisInfo,
+    rect: Rect,
+    zero: Option<f64>,
+) -> Vec<Text> {
+    if !flag(def.opt, "show").unwrap_or(true) || !flag(def.opt, "axisLabel.show").unwrap_or(true) {
+        return Vec::new();
+    }
+    let theme = ctx.theme;
+    let side = position(def);
+    let offset = num(def.opt, "offset").unwrap_or(0.0);
+    let cross = zero.unwrap_or(match side {
+        Side::Bottom => rect.bottom() + offset,
+        Side::Top => rect.y - offset,
+        Side::Left => rect.x - offset,
+        Side::Right => rect.right() + offset,
+    });
+    let line_width = num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0);
+    let c = crisp(cross, line_width);
+    let out_dir = match side {
+        Side::Bottom | Side::Right => 1.0,
+        Side::Top | Side::Left => -1.0,
+    };
+    let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
+    let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
+    let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
+    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
+    let step = label_step(ctx, def, info, size);
+    let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
+    let ldir = if label_inside { -out_dir } else { out_dir };
+    tick_labels(def, &info.scale, info.offset, step)
+        .into_iter()
+        .map(|(v, label)| {
+            let p = info.to_px(v);
+            let (at_pt, align, baseline) = if def.x {
+                let y = c + ldir * margin;
+                let align = if rotate == 0.0 {
+                    Align::Center
+                } else if (rotate > 0.0) == (ldir > 0.0) {
+                    Align::Right
+                } else {
+                    Align::Left
+                };
+                let baseline = if rotate != 0.0 {
+                    Baseline::Middle
+                } else if ldir > 0.0 {
+                    Baseline::Top
+                } else {
+                    Baseline::Bottom
+                };
+                (Point::new(p, y), align, baseline)
+            } else {
+                let x = c + ldir * margin;
+                (
+                    Point::new(x, p),
+                    if ldir < 0.0 {
+                        Align::Right
+                    } else {
+                        Align::Left
+                    },
+                    Baseline::Middle,
+                )
+            };
+            Text {
+                at: at_pt,
+                text: label,
+                size,
+                color: label_color,
+                align,
+                baseline,
+                bold: false,
+                rotate: -rotate,
+            }
+        })
+        .collect()
+}
+
+/// The box a label covers, drawn upright as the display list draws it
+/// (DESIGN.md §8.1), a line as tall as its size.
+fn label_box(ctx: &Ctx, t: &Text) -> Rect {
+    let w = ctx.measure.width(&t.text, t.size, t.bold);
+    let h = f64::from(t.size);
+    let x = match t.align {
+        Align::Left => t.at.x,
+        Align::Center => t.at.x - w / 2.0,
+        Align::Right => t.at.x - w,
+    };
+    let y = match t.baseline {
+        Baseline::Top => t.at.y,
+        Baseline::Middle => t.at.y - h / 2.0,
+        Baseline::Bottom => t.at.y - h,
+    };
+    Rect::new(x, y, w, h)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_axis(
     ctx: &Ctx,
     scene: &mut Scene,
@@ -1169,6 +1316,7 @@ fn draw_axis(
     rect: Rect,
     zero: Option<f64>,
     both_value: bool,
+    labels: Vec<Text>,
 ) {
     if !flag(def.opt, "show").unwrap_or(true) {
         return;
@@ -1248,61 +1396,16 @@ fn draw_axis(
     }
     let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
     let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
-    let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
     let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
     let mut extent = 0.0f64;
-    if flag(def.opt, "axisLabel.show").unwrap_or(true) {
-        let step = label_step(ctx, def, info, size);
-        let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
-        let ldir = if label_inside { -out_dir } else { out_dir };
-        for (v, label) in tick_labels(def, &info.scale, info.offset, step) {
-            let p = info.to_px(v);
-            let w = ctx.measure.width(&label, size, false);
-            extent = extent.max(if def.x {
-                f64::from(size) + w * rotate.sin().abs()
-            } else {
-                w
-            });
-            let (at_pt, align, baseline) = if def.x {
-                let y = c + ldir * margin;
-                let align = if rotate == 0.0 {
-                    Align::Center
-                } else if (rotate > 0.0) == (ldir > 0.0) {
-                    Align::Right
-                } else {
-                    Align::Left
-                };
-                let baseline = if rotate != 0.0 {
-                    Baseline::Middle
-                } else if ldir > 0.0 {
-                    Baseline::Top
-                } else {
-                    Baseline::Bottom
-                };
-                (Point::new(p, y), align, baseline)
-            } else {
-                let x = c + ldir * margin;
-                (
-                    Point::new(x, p),
-                    if ldir < 0.0 {
-                        Align::Right
-                    } else {
-                        Align::Left
-                    },
-                    Baseline::Middle,
-                )
-            };
-            scene.text(Text {
-                at: at_pt,
-                text: label,
-                size,
-                color: label_color,
-                align,
-                baseline,
-                bold: false,
-                rotate: -rotate,
-            });
-        }
+    for label in labels {
+        let w = ctx.measure.width(&label.text, size, false);
+        extent = extent.max(if def.x {
+            f64::from(size) + w * rotate.sin().abs()
+        } else {
+            w
+        });
+        scene.text(label);
     }
     if let Some(name) = text(def.opt, "name").filter(|n| !n.is_empty()) {
         let gap = num(def.opt, "nameGap").unwrap_or(15.0);

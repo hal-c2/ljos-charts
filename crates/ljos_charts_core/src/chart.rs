@@ -808,7 +808,11 @@ impl Chart {
                         a.categories.iter().skip(a.offset.max(0.0) as usize).take(*count).map(|c| json!(c)).collect()
                     }
                 };
-                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks})
+                // Where each label is drawn, so a check can see it stays inside.
+                let labels: Vec<Value> = a.labels.iter().map(|(t, r)| json!({
+                    "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                })).collect();
+                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks, "labels": labels})
             })
             .collect();
         json!({
@@ -2533,6 +2537,48 @@ mod tests {
             (n(w, "y") + n(w, "height") - px(25.0)).abs() < 0.11,
             "{w} {bar}"
         );
+    }
+
+    #[test]
+    fn contained_labels_stay_inside_the_grid_along_their_axis() {
+        // A line's days start and end on the grid's edges, so the first and
+        // the last label are half outside it unless the grid makes room.
+        let days: Vec<String> = (1..=7).map(|d| format!("2026-12-0{d}")).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 32, "right": 24, "bottom": 40, "containLabel": true},
+                "xAxis": {"type": "category", "boundaryGap": false, "data": days},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "line", "data": [3, 9, 4, 12, 7, 5, 10]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = c.build((width, height), &Estimate, Anim::default());
+        let labels: Vec<(String, Rect)> = text_boxes(&scene)
+            .into_iter()
+            .filter(|(t, _)| t.starts_with("2026-"))
+            .collect();
+        assert!(labels.len() > 1, "the days are labelled: {labels:?}");
+        let last = labels
+            .iter()
+            .map(|(_, r)| r.right())
+            .fold(f64::MIN, f64::max);
+        assert!(
+            last <= width - 24.0 + 0.01,
+            "the last day ends at {last}, past the grid's right margin"
+        );
+        let first = labels.iter().map(|(_, r)| r.x).fold(f64::MAX, f64::min);
+        assert!(first >= 8.0 - 0.01, "the first day starts at {first}");
+        // And the chart says where they are, for whoever checks it.
+        let described = c.describe();
+        let boxes = described["axes"][0]["labels"].as_array().unwrap();
+        assert_eq!(boxes.len(), labels.len(), "{described}");
+        for b in boxes {
+            let right = b["x"].as_f64().unwrap() + b["width"].as_f64().unwrap();
+            assert!(right <= width - 24.0 + 0.1, "{b}");
+        }
     }
 
     #[test]
