@@ -94,7 +94,7 @@ declared in, which is the legend's order and the palette's.
 | `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected) |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template) |
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `containLabel` |
-| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter`, `plotArea`; `categories` on `CategoryAxis`; `logBase` on `LogAxis` |
+| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter`, `plotArea`; `categories` on `CategoryAxis`; `logBase` on `LogAxis` |
 | `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first x axis by default), `start`, `end`, `startValue`, `endValue`, `filterMode` |
 | `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension`, `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `text`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight` |
 | `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `itemGap`, the rest as `ColorScale` but `range` and `realtime` |
@@ -251,7 +251,7 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `xAxis`, `yAxis` with `type: "value"` / `"category"` / `"time"` / `"log"` | `ValueAxis` / `CategoryAxis` / `TimeAxis` / `LogAxis` with `dimension: "x"` / `"y"` |
 | `xAxis.data` | `CategoryAxis.categories` |
 | `xAxis.boundaryGap`, `.scale`, `.min`, `.max`, `.name`, `.position`, `.inverse`, `.splitNumber` | the same names on the axis |
-| `xAxis.splitLine.show`, `.splitArea.show`, `.axisLabel.rotate`, `.axisLabel.formatter` | `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter` |
+| `xAxis.splitLine.show`, `.splitArea.show`, `.axisLabel.rotate`, `.axisLabel.interval`, `.axisLabel.formatter` | `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter` |
 | `series[i].xAxisIndex`, `.yAxisIndex`, `xAxis.gridIndex` | `xAxis`, `yAxis` (the element), `plotArea` (the element) |
 | `dataZoom.type`, `.start`, `.end`, `.startValue`, `.endValue`, `.filterMode`, `.xAxisIndex` | `DataZoom` `kind`, `start`, `end`, `startValue`, `endValue`, `filterMode`, `axis` |
 | `visualMap` `type: "continuous"` / `"piecewise"` | `ColorScale` / `ColorSteps` |

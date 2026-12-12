@@ -376,6 +376,11 @@ const steps = [
     });
     expect(out.length === 0, `outside: ${JSON.stringify(out)}`);
   }],
+  [/^the labels of axis "(\w+)" read (\[.*\])$/, async (m, st, d) => {
+    const axis = json(await d.step({ call: "describe" })).axes.find((a) => a.axis === m[1]);
+    const texts = (axis?.labels ?? []).map((l) => l.text);
+    expect(JSON.stringify(texts) === JSON.stringify(json(m[2])), `they read ${JSON.stringify(texts)}`);
+  }],
   [/^the chart shows (\d+) items?(?: of series (\d+))?$/, async (m, st, d) => {
     const items = json(await d.step({ call: "describe" })).items.filter((i) => m[2] == null || i.seriesIndex === Number(m[2]));
     expect(items.length === Number(m[1]), `it shows ${items.length}`);
