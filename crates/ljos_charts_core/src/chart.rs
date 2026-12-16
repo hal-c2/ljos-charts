@@ -2640,6 +2640,85 @@ mod tests {
         }
     }
 
+    /// The grid a contained chart is left with, its x axis as `x_axis`.
+    fn contained_grid(x_axis: Value) -> Value {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": x_axis,
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [3, 9, 4, 12]}],
+            }),
+            true,
+        );
+        c.build((640.0, 400.0), &Estimate, Anim::default());
+        c.describe()["grids"][0].clone()
+    }
+
+    #[test]
+    fn contained_room_is_only_for_the_labels_drawn() {
+        let names = json!(["a", "A name long enough to need room when turned", "b", "c"]);
+        let height = |x_axis: Value| contained_grid(x_axis)["height"].as_f64().unwrap();
+        let every = height(json!({"type": "category", "data": names,
+                                  "axisLabel": {"rotate": 90, "interval": 0}}));
+        // Every other name: the long one is not drawn and takes no room.
+        let thinned = height(json!({"type": "category", "data": names,
+                                    "axisLabel": {"rotate": 90, "interval": 1}}));
+        let hidden = height(json!({"type": "category", "data": names,
+                                   "axisLabel": {"show": false}}));
+        let no_axis = height(json!({"type": "category", "data": names, "show": false}));
+        assert!(thinned > every + 100.0, "{thinned} against {every}");
+        // Hidden, the names take no room: the grid gives up only the half
+        // line that the value axis's top and bottom labels each reach past it.
+        assert!(hidden > thinned, "{hidden} against {thinned}");
+        assert_eq!(hidden, no_axis, "a hidden axis takes no room either");
+        assert!(
+            (hidden - (400.0 - 16.0 - 8.0 - 12.0)).abs() < 0.01,
+            "{hidden}"
+        );
+    }
+
+    #[test]
+    fn contained_room_counts_every_line_of_a_label() {
+        let height = |name: &str| {
+            contained_grid(json!({"type": "category", "data": ["a", name, "c", "d"]}))["height"]
+                .as_f64()
+                .unwrap()
+        };
+        let (one, three) = (height("b"), height("b\nsecond\nthird"));
+        // Two lines more, each as tall as the 12 pixel font.
+        assert!((one - three - 24.0).abs() < 0.01, "{one} against {three}");
+    }
+
+    #[test]
+    fn inside_labels_take_no_room_outside_the_grid() {
+        let height = |name: String| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                    "xAxis": {"type": "category", "data": [name],
+                              "axisLabel": {"inside": true, "rotate": 90, "interval": 0}},
+                    "yAxis": {"type": "value", "show": false},
+                    "series": [{"type": "bar", "data": [1]}],
+                }),
+                true,
+            );
+            c.build((640.0, 400.0), &Estimate, Anim::default());
+            c.describe()["grids"][0]["height"].as_f64().unwrap()
+        };
+        let whole = 400.0 - 16.0 - 8.0;
+        // Turned up into the grid, the label fits in it and the plot keeps
+        // all its height.
+        let fits = height("X".repeat(30));
+        assert!((fits - whole).abs() < 0.01, "{fits}");
+        // One taller than the grid hangs out over the top margin, but
+        // shrinking the grid would not move it, so the plot stays whole.
+        let long = height("X".repeat(80));
+        assert!((long - whole).abs() < 0.01, "{long}");
+    }
+
     #[test]
     fn long_names_stay_whole_beside_a_narrow_chart() {
         let names = [

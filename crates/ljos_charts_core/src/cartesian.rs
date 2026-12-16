@@ -276,7 +276,6 @@ fn grid<'a>(
     xs: &mut [AxisDef<'a>],
     ys: &mut [AxisDef<'a>],
 ) {
-    let theme = ctx.theme;
     let in_grid = |defs: &[AxisDef], i: usize| defs.get(i).is_some_and(|a| axis_grid(a.opt) == g);
     let mut laid: Vec<Laid> = Vec::new();
     let mut nth_on_dataset = 0usize;
@@ -666,53 +665,72 @@ fn grid<'a>(
     };
 
     let mut rect = place(&gopt, area, (area.w, area.h));
-    let label_size = ctx.font(at(&gopt, "axisLabel"), theme.font_size);
     if flag(grid_opt, "containLabel").unwrap_or(false) {
         let outer = rect;
+        // Room across each axis for the labels it draws: an axis or labels
+        // hidden take none, and an interval counts only the labels it keeps.
+        // They are measured along the uninset grid; an automatic interval
+        // may keep others once the grid shrinks, and the rounds below take
+        // in any of those that reach further. Labels drawn inside the grid
+        // (`axisLabel.inside`) reach into it, so they take no room outside.
+        let infos = infos_at(rect);
         for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
-            let (scale, offset) = &scales[&def.key];
-            let size = ctx.font(at(def.opt, "axisLabel"), label_size);
-            let labels = tick_labels(def, scale, *offset, 1);
-            let widest = labels
+            if flag(def.opt, "axisLabel.inside").unwrap_or(false) {
+                continue;
+            }
+            let labels = axis_labels(ctx, def, &infos[&def.key], rect, None);
+            if labels.is_empty() {
+                continue;
+            }
+            // A turned label's box reaches out from the axis by its
+            // width's share as well as its height's.
+            let room = labels
                 .iter()
-                .map(|(_, t)| ctx.measure.width(t, size, false))
-                .fold(0.0, f64::max);
-            // A turned label reaches out from the axis by its width's
-            // share as well as its height's.
-            let (sin, cos) = num(def.opt, "axisLabel.rotate")
-                .unwrap_or(0.0)
-                .to_radians()
-                .sin_cos();
-            let (sin, cos) = (sin.abs(), cos.abs());
-            let h = f64::from(size);
-            let room = if def.x {
-                h * cos + widest * sin + 8.0
-            } else {
-                widest * cos + h * sin + 8.0
-            };
+                .map(|t| {
+                    let b = label_box(ctx, t);
+                    if def.x { b.h } else { b.w }
+                })
+                .fold(0.0, f64::max)
+                + 8.0;
             match position(def) {
-                Side::Left => rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h),
-                Side::Right => rect.w -= room,
-                Side::Top => rect = Rect::new(rect.x, rect.y + room, rect.w, rect.h - room),
-                Side::Bottom => rect.h -= room,
+                Side::Left => {
+                    let room = room.min(rect.w);
+                    rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h);
+                }
+                Side::Right => rect.w = (rect.w - room).max(0.0),
+                Side::Top => {
+                    let room = room.min(rect.h);
+                    rect = Rect::new(rect.x, rect.y + room, rect.w, rect.h - room);
+                }
+                Side::Bottom => rect.h = (rect.h - room).max(0.0),
             }
         }
         // Along its axis too: a label centred on the grid's first or last
         // tick is half outside it, and ECharts 6 keeps every label's box
-        // inside the margins (`outerBounds`). Labels move as the grid
-        // shrinks and an interval may thin them, so this settles in a few
-        // rounds. Where the other axis crosses does not move a label along
-        // its own axis, so the crossing is left out here.
-        for _ in 0..3 {
+        // inside the margins (`outerBounds`). Each box is held inside them
+        // on all four sides, which also takes in any room above that fell
+        // short. A label moves no further than the edge the grid shrinks by, so
+        // shrinking by what still sticks out settles in a few rounds; the
+        // bound only stops a grid whose labels cannot fit at all. Where the
+        // other axis crosses does not move a label along its own axis, so
+        // the crossing is left out here. A label drawn inside the grid
+        // hangs from the axis line into it, so shrinking the grid cannot
+        // pull it back across the far margin: only its reach along the axis
+        // is held in, and one longer than the grid is high stays as drawn
+        // rather than squeezing the plot to nothing.
+        for _ in 0..64 {
             let infos = infos_at(rect);
             let (mut left, mut right, mut top, mut bottom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
             for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+                let inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
+                let (across_x, across_y) = (!inside || def.x, !inside || !def.x);
                 for label in axis_labels(ctx, def, &infos[&def.key], rect, None) {
                     let b = label_box(ctx, &label);
-                    if def.x {
+                    if across_x {
                         left = left.max(outer.x - b.x);
                         right = right.max(b.right() - outer.right());
-                    } else {
+                    }
+                    if across_y {
                         top = top.max(outer.y - b.y);
                         bottom = bottom.max(b.bottom() - outer.bottom());
                     }
@@ -1300,8 +1318,13 @@ fn axis_labels(
 /// The box a label covers, a line as tall as its size, turned about its
 /// anchor as it is drawn.
 fn label_box(ctx: &Ctx, t: &Text) -> Rect {
-    let w = ctx.measure.width(&t.text, t.size, t.bold);
-    let h = f64::from(t.size);
+    // Each line counts as tall as the font size, as a single line does.
+    let w = t
+        .text
+        .split('\n')
+        .map(|line| ctx.measure.width(line, t.size, t.bold))
+        .fold(0.0, f64::max);
+    let h = f64::from(t.size) * t.text.split('\n').count() as f64;
     let x = match t.align {
         Align::Left => 0.0,
         Align::Center => -w / 2.0,

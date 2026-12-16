@@ -70,5 +70,6 @@ Feature: The grid is where a cartesian chart plots
       }
       """
     And 1 second passes
-    Then every label of axis "x0" lies between x 8 and 616
+    Then the labels of axis "x0" read ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"]
+    And every label of axis "x0" lies between x 8 and 616
     And every label of axis "y0" lies between y 32 and 360
