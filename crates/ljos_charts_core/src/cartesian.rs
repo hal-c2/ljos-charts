@@ -27,6 +27,7 @@ use crate::option::{at, flag, list, num, text};
 use crate::scale::{Fixed, IntervalScale, Scale};
 use crate::scene::{
     Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text, clip_polygon, clip_polyline,
+    line_feeds, lines,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -665,63 +666,90 @@ fn grid<'a>(
     };
 
     let mut rect = place(&gopt, area, (area.w, area.h));
+    let on_grid = || {
+        xs.iter()
+            .chain(ys.iter())
+            .filter(move |a| axis_grid(a.opt) == g)
+    };
+    // How each axis shows its labels on the grid it ends with.
+    let mut plans: HashMap<String, Plan> = HashMap::new();
     if flag(grid_opt, "containLabel").unwrap_or(false) && rect.w >= 1.0 && rect.h >= 1.0 {
         // The grid shrinks so that every label its axes draw stays inside
         // the margins, as ECharts 6's `outerBounds` keeps them: beside an
         // axis for the room its labels take, and along it for the half of
         // an end label centred on the grid's first or last tick. A label
         // sits at a fixed share of the grid's width or height (a category's
-        // band, or the side its axis is on) and reaches a fixed distance
-        // either side of that, so the widest grid that holds every label is
-        // solved for directly, one direction at a time. The labels are
-        // measured again on the grid found, as an automatic interval may
-        // keep others on a narrower one, until the grid stops moving. Where
-        // the other axis crosses does not move a label along its own axis,
-        // so the crossing is left out here.
+        // band, the side its axis is on, or the other axis's zero it
+        // crosses at) and reaches a fixed distance either side of that, so
+        // the widest grid that holds every label is solved for directly,
+        // one direction at a time.
+        //
+        // Only which labels are drawn, and whether they are turned, depends
+        // on the grid's size: an automatic interval keeps fewer labels on a
+        // shorter axis. Each pass plans the labels on the grid the last one
+        // found, holding on to the longest interval and an upright plan
+        // once seen, so the plans only move one way and the passes end; the
+        // grid drawn is the one solved for the labels it draws.
         let outer = rect;
-        for _ in 0..16 {
-            let infos = infos_at(rect);
+        let mut infos = infos_at(rect);
+        for def in on_grid() {
+            plans.insert(def.key.clone(), plan(ctx, def, &infos[&def.key], Plan::ANY));
+        }
+        for pass in 0..64 {
             let (mut across, mut down) = (Vec::new(), Vec::new());
-            for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+            for def in on_grid() {
+                let info = &infos[&def.key];
+                let others: &[AxisDef] = if def.x { ys } else { xs };
+                let zero = on_zero(def, others, &infos, g);
                 let inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
                 let far = matches!(position(def), Side::Right | Side::Bottom);
-                for label in axis_labels(ctx, def, &infos[&def.key], rect, None) {
+                let cross = zero.unwrap_or_else(|| edge(def, rect));
+                // The axis line, and its labels with it, is moved onto
+                // the pixel grid by up to half a pixel, and which way
+                // changes as the grid does: each label is held in
+                // wherever that puts it, so the grid found holds it too.
+                let snap = crisp(cross, line_width(def)) - cross;
+                let (along, beside) = if def.x {
+                    (&mut across, &mut down)
+                } else {
+                    (&mut down, &mut across)
+                };
+                let (a_start, a_len, s_start, s_len) = if def.x {
+                    (rect.x, rect.w, rect.y, rect.h)
+                } else {
+                    (rect.y, rect.h, rect.x, rect.w)
+                };
+                // An axis on its side of the grid stays there as the grid
+                // moves, its offset out from it; one on the other's zero
+                // stays at that value's share of the grid.
+                let share = match zero {
+                    Some(z) => (z - s_start) / s_len,
+                    None if far => 1.0,
+                    None => 0.0,
+                };
+                for label in axis_labels(ctx, def, info, rect, zero, plans[&def.key]) {
                     let b = label_box(ctx, &label);
-                    let (along, beside) = if def.x {
-                        (&mut across, &mut down)
+                    let (a_at, a_lo, a_hi, s_lo, s_hi) = if def.x {
+                        (label.at.x, b.x, b.right(), b.y, b.bottom())
                     } else {
-                        (&mut down, &mut across)
+                        (label.at.y, b.y, b.bottom(), b.x, b.right())
                     };
-                    let (a_start, a_len, a_at, a_lo, a_hi) = if def.x {
-                        (rect.x, rect.w, label.at.x, b.x, b.right())
-                    } else {
-                        (rect.y, rect.h, label.at.y, b.y, b.bottom())
-                    };
-                    along.push(Reach::at(a_at, a_start, a_len, a_lo, a_hi));
-                    let (s_start, s_len, s_lo, s_hi) = if def.x {
-                        (rect.y, rect.h, b.y, b.bottom())
-                    } else {
-                        (rect.x, rect.w, b.x, b.right())
-                    };
-                    let mut reach = Reach::at(
-                        if far { s_start + s_len } else { s_start },
-                        s_start,
-                        s_len,
-                        s_lo,
-                        s_hi,
-                    );
-                    // The axis line, and its labels with it, is moved onto
-                    // the pixel grid by up to half a pixel, and which way
-                    // changes as the grid does: each label is held in
-                    // wherever that puts it, so the grid found holds it too.
-                    let cross = edge(def, rect);
-                    let snap = crisp(cross, line_width(def)) - cross;
+                    along.push(Reach::at(
+                        (a_at - a_start) / a_len,
+                        a_start,
+                        a_len,
+                        a_lo,
+                        a_hi,
+                    ));
+                    let mut reach = Reach::at(share, s_start, s_len, s_lo, s_hi);
                     reach.before = reach.before.map(|by| by + snap + 0.5);
                     reach.after = reach.after.map(|by| by - snap + 0.5);
-                    // A label drawn inside the grid hangs from the axis
-                    // line into it: shrinking the grid cannot pull it back
-                    // across the far margin, so only its outer edge is held.
-                    if inside {
+                    // A label drawn inside the grid from its edge hangs
+                    // into it: shrinking the grid cannot pull it back
+                    // across the far margin, so only its outer edge is
+                    // held. One on the other axis's zero moves with the
+                    // grid on both sides, and is held on both.
+                    if inside && zero.is_none() {
                         if far {
                             reach.before = None;
                         } else {
@@ -733,15 +761,20 @@ fn grid<'a>(
             }
             let (x, w) = fit(&across, outer.x, outer.w);
             let (y, h) = fit(&down, outer.y, outer.h);
-            let next = Rect::new(x, y, w, h);
-            let moved = (next.x - rect.x).abs()
-                + (next.y - rect.y).abs()
-                + (next.w - rect.w).abs()
-                + (next.h - rect.h).abs();
-            rect = next;
-            if moved < 0.01 {
+            rect = Rect::new(x, y, w, h);
+            infos = infos_at(rect);
+            let next: HashMap<String, Plan> = on_grid()
+                .map(|def| {
+                    let p = plan(ctx, def, &infos[&def.key], plans[&def.key]);
+                    (def.key.clone(), p)
+                })
+                .collect();
+            // The last pass keeps the plans it was solved for, so the
+            // grid still holds every label it draws.
+            if next == plans || pass == 63 {
                 break;
             }
+            plans = next;
         }
     }
 
@@ -779,7 +812,11 @@ fn grid<'a>(
     };
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
         let zero = zero_cross.get(&def.key).copied();
-        let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero);
+        let plan = plans
+            .get(&def.key)
+            .copied()
+            .unwrap_or_else(|| plan(ctx, def, &infos[&def.key], Plan::ANY));
+        let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero, plan);
         let boxes = labels
             .iter()
             .map(|t| (t.text.clone(), label_box(ctx, t), t.rotate))
@@ -1147,8 +1184,50 @@ fn tick_labels(def: &AxisDef, scale: &Scale, offset: f64, step: usize) -> Vec<(f
     }
 }
 
-/// `axisTickLabelBuilder`'s automatic interval: every how many categories a label fits.
-fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32) -> usize {
+/// How an axis shows its labels: every `step`th, turned as `axisLabel.rotate`
+/// asks or upright.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Plan {
+    step: usize,
+    turned: bool,
+}
+
+impl Plan {
+    /// No plan yet: every label, turned if asked.
+    const ANY: Plan = Plan {
+        step: 1,
+        turned: true,
+    };
+}
+
+/// The labels of an axis on the grid it has, with an interval no shorter
+/// than `least`'s, and turned only if `least`'s are and the backend can turn
+/// every one of them. An axis whose labels cannot all turn shows them all
+/// upright, laid out, spaced and given room as upright labels, so the room
+/// a grid makes is the room they are drawn in on every backend.
+fn plan(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, least: Plan) -> Plan {
+    let size = ctx.font(at(def.opt, "axisLabel"), ctx.theme.font_size);
+    let upright = || Plan {
+        step: label_step(ctx, def, info, size, false).max(least.step),
+        turned: false,
+    };
+    if num(def.opt, "axisLabel.rotate").unwrap_or(0.0) == 0.0 || !least.turned {
+        return upright();
+    }
+    let step = label_step(ctx, def, info, size, true).max(least.step);
+    let turns = tick_labels(def, &info.scale, info.offset, step)
+        .iter()
+        .all(|(_, label)| ctx.measure.turns(&line_feeds(label), size, false));
+    if turns {
+        Plan { step, turned: true }
+    } else {
+        upright()
+    }
+}
+
+/// `axisTickLabelBuilder`'s automatic interval: every how many categories a
+/// label fits, upright or turned.
+fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32, turned: bool) -> usize {
     let Scale::Category { count, .. } = info.scale else {
         return 1;
     };
@@ -1159,8 +1238,7 @@ fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32) -> usize {
     if band <= 0.0 || count == 0 {
         return 1;
     }
-    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
-    let need = if def.x && rotate == 0.0 {
+    let need = if def.x && !turned {
         def.categories
             .iter()
             .map(|c| ctx.measure.width(c, size, false))
@@ -1247,14 +1325,16 @@ fn line_width(def: &AxisDef) -> f64 {
     num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0)
 }
 
-/// The labels an axis draws, placed: every `label_step`th tick's, beside
-/// the line where it crosses the other axis.
+/// The labels an axis draws, placed as `plan` says, beside the line where
+/// it crosses the other axis. A label the scene would not draw (empty, or
+/// wholly transparent) is left out, so it takes no room and is not listed.
 fn axis_labels(
     ctx: &Ctx,
     def: &AxisDef,
     info: &AxisInfo,
     rect: Rect,
     zero: Option<f64>,
+    plan: Plan,
 ) -> Vec<Text> {
     if !flag(def.opt, "show").unwrap_or(true) || !flag(def.opt, "axisLabel.show").unwrap_or(true) {
         return Vec::new();
@@ -1270,8 +1350,12 @@ fn axis_labels(
     let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
     let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
     let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
-    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
-    let step = label_step(ctx, def, info, size);
+    let rotate = if plan.turned {
+        num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians()
+    } else {
+        0.0
+    };
+    let step = plan.step;
     let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
     let ldir = if label_inside { -out_dir } else { out_dir };
     tick_labels(def, &info.scale, info.offset, step)
@@ -1309,7 +1393,7 @@ fn axis_labels(
             };
             Text {
                 at: at_pt,
-                text: label,
+                text: line_feeds(&label).into_owned(),
                 size,
                 color: label_color,
                 align,
@@ -1318,6 +1402,7 @@ fn axis_labels(
                 rotate: -rotate,
             }
         })
+        .filter(Text::drawn)
         .collect()
 }
 
@@ -1334,13 +1419,16 @@ struct Reach {
 }
 
 impl Reach {
-    /// The reach of a box from `lo` to `hi` about the base `at` on a grid
-    /// running `len` from `start`.
-    fn at(at: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+    /// The reach of a box from `lo` to `hi` that moves with the base at
+    /// `share` of a grid running `len` from `start`. A box set off from its
+    /// base by a fixed distance (an axis's offset, a label's margin) reaches
+    /// that much further on one side and less on the other.
+    fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+        let base = start + share * len;
         Reach {
-            share: (at - start) / len,
-            before: Some(at - lo),
-            after: Some(hi - at),
+            share,
+            before: Some(base - lo),
+            after: Some(hi - base),
         }
     }
 }
@@ -1416,12 +1504,12 @@ fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
 
 fn label_box(ctx: &Ctx, t: &Text) -> Rect {
     // Each line counts as tall as the backend sets its lines apart.
-    let w = t
-        .text
-        .split('\n')
+    let lines = lines(&t.text);
+    let w = lines
+        .iter()
         .map(|line| ctx.measure.width(line, t.size, t.bold))
         .fold(0.0, f64::max);
-    let h = ctx.measure.line_height(t.size, t.bold) * t.text.split('\n').count() as f64;
+    let h = ctx.measure.line_height(t.size, t.bold) * lines.len() as f64;
     let x = match t.align {
         Align::Left => 0.0,
         Align::Center => -w / 2.0,

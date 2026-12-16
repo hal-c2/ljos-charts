@@ -860,6 +860,18 @@ impl Measure for Measured<'_> {
         );
         text_height(&layout)
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn turns(&self, text: &str, size: f32, bold: bool) -> bool {
+        ink_is_outlined(&mut self.0.borrow_mut(), text, &style(size, bold, self.1))
+    }
+
+    // On the web a glyph run is the page's own text, with no outlines to
+    // turn (docs/DESIGN.md §8).
+    #[cfg(target_arch = "wasm32")]
+    fn turns(&self, _text: &str, _size: f32, _bold: bool) -> bool {
+        false
+    }
 }
 
 /// How tall a layout paints: its lines are its font's own height apart, the
@@ -1103,7 +1115,9 @@ fn paint_text(
     }
     // On the web a glyph run is the page's own text, with no outlines to
     // turn, so a turned label stands upright there (docs/DESIGN.md §8), as
-    // one with a glyph that has no outline does on the desktop.
+    // one with a glyph that has no outline does on the desktop. An axis's
+    // labels never come here turned: the core asked `Measure::turns` and
+    // laid them out upright, in the room it made for them.
     let (x, y) = (t.at.x + dx, t.at.y + dy);
     for line in &layout.lines {
         for run in &line.runs {
@@ -1139,25 +1153,17 @@ fn paint_turned(
     color: Rgba,
     out: &mut DisplayListBuilder,
 ) -> bool {
-    // A glyph without an outline is either blank, as a space or a line
-    // break is, or a picture, and a layout's glyphs do not say which
-    // characters they draw. Laid out with its blanks taken away, the
-    // label's every glyph is ink, so an empty one there is a picture.
-    let ink: String = t.text.chars().filter(|c| !c.is_whitespace()).collect();
-    let probe = text.layout(
-        &ink,
-        &style(t.size, t.bold, family),
-        &item::LayoutParams::default(),
-    );
+    if !ink_is_outlined(text, &t.text, &style(t.size, t.bold, family)) {
+        return false;
+    }
     let mut path = kurbo::BezPath::new();
-    let whole = OUTLINES.with_borrow_mut(|outlines| {
-        outlined(&probe, outlines, corner, |glyph| !glyph.is_empty())
-            && outlined(layout, outlines, corner, |glyph| {
-                path.extend(glyph);
-                true
-            })
+    OUTLINES.with_borrow_mut(|outlines| {
+        outlined(layout, outlines, corner, |glyph| {
+            path.extend(glyph);
+            true
+        })
     });
-    if !whole || path.is_empty() {
+    if path.is_empty() {
         return false;
     }
     path.apply_affine(kurbo::Affine::translate((t.at.x, t.at.y)) * kurbo::Affine::rotate(t.rotate));
@@ -1167,6 +1173,25 @@ fn paint_turned(
         item::Brush::Solid(color),
     );
     true
+}
+
+/// Whether every glyph that draws ink in `text` has an outline to turn.
+///
+/// A glyph without an outline is either blank, as a space or a line break
+/// is, or a picture (a bitmap emoji), and a layout's glyphs do not say which
+/// characters they draw. Laid out with its blanks taken away, the text's
+/// every glyph is ink, so an empty one there is a picture. The core asks
+/// this through `Measure::turns` to lay such a label out upright, and the
+/// painter asks it again for the turned text the core lays out elsewhere.
+#[cfg(not(target_arch = "wasm32"))]
+fn ink_is_outlined(text: &mut TextEngine, label: &str, style: &item::TextStyle) -> bool {
+    let ink: String = label.chars().filter(|c| !c.is_whitespace()).collect();
+    let probe = text.layout(&ink, style, &item::LayoutParams::default());
+    OUTLINES.with_borrow_mut(|outlines| {
+        outlined(&probe, outlines, kurbo::Point::ZERO, |glyph| {
+            !glyph.is_empty()
+        })
+    })
 }
 
 /// Each glyph's outline in `layout`, from `corner`, until `each` says stop;

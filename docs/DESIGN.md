@@ -432,18 +432,22 @@ Each is a gap the port works around today, and each belongs in Ljós rather
 than in this repository:
 
 1. **A transform op in the display list** (rotate/scale a run of ops). On the
-   desktop every turned label (`axisLabel.rotate`, the labels of a tree, a
-   sunburst and a circular graph, and those along a graph's edges) is drawn
-   as its glyphs' outlines (`item::GlyphOutlines`), turned about its anchor
-   and filled; a label with a glyph that has no outline (a bitmap emoji)
-   stands upright whole instead. On the web a glyph run is the page's own
-   text, with no outlines to turn, so turned labels stand upright there, and
-   vertical axis names stand upright on both. The layout is the core's and
-   the same on both: `describe()` gives a turned label's box as drawn on the
-   desktop and its `rotate` in ECharts' degrees, and a grid that contains
-   its labels makes that box's room, on the web too, where the upright
-   label fits inside it. The scenarios that check a turned label are
-   `@native-only`.
+   desktop every turned label (`axisLabel.rotate`, an axis name turned a
+   quarter beside a vertical axis, the labels of a tree, a sunburst and a
+   circular graph, and those along a graph's edges) is drawn as its glyphs'
+   outlines (`item::GlyphOutlines`), turned about its anchor and filled; a
+   label with a glyph that has no outline (a bitmap emoji) stands upright
+   whole instead. On the web a glyph run is the page's own text, with no
+   outlines to turn, so all of these stand upright there.
+   An axis's labels are laid out by the core as they will be drawn: the
+   backend says through `Measure::turns` whether it can turn a label, and
+   an axis whose labels it cannot all turn has them all laid out upright,
+   spaced, placed and given room as unturned labels. So on the web, and on
+   the desktop for labels with a bitmap emoji, `describe()` gives those
+   labels upright with no `rotate`, and a grid that contains its labels
+   makes room for the upright text. Elsewhere `describe()` gives a turned
+   label's box as drawn and its `rotate` in ECharts' degrees. The scenarios
+   that check a turned label are `@native-only`.
 2. **A clip op.** The series are clipped to the grid (`clip: true`) by
    geometry in the core: lines are cut, bars are clamped. Text and symbols
    half outside are left whole or dropped.

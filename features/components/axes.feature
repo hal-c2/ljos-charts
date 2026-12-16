@@ -122,6 +122,32 @@ Feature: Axes span the data with round ticks
     And every label of axis "x0" lies between y 16 and 392
     And every label of axis "x0" lies between x 8 and 616
 
+  Scenario: A grid that contains turned labels holds them as the backend draws them
+    The desktop draws them turned. The web cannot turn a page's text, so the chart lays them out upright there and makes room for them upright (docs/DESIGN.md §8.1).
+    Given a chart of:
+      """qml
+      PlotArea {
+          left: "8"
+          top: "16"
+          right: "24"
+          bottom: "8"
+          containLabel: true
+      }
+      CategoryAxis {
+          categories: ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+          labelRotate: 45
+          labelInterval: 0
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 9, 4, 12, 7, 5]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "x0" read ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+    And every label of axis "x0" lies between y 16 and 392
+    And every label of axis "x0" lies between x 8 and 616
+
   Scenario: Two value axes each span their own series
     Given the demo "Axes"
     And 1 second passes

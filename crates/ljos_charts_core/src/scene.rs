@@ -272,6 +272,53 @@ pub struct Text {
     pub rotate: f64,
 }
 
+impl Text {
+    /// Whether the scene draws it: text that is empty or wholly transparent
+    /// paints nothing, so it takes no room either.
+    pub fn drawn(&self) -> bool {
+        !self.text.is_empty() && self.color.a > 0.0
+    }
+}
+
+/// A mandatory line break (UAX #14's BK, CR, LF and NL): each ends a line,
+/// and a carriage return with a line feed after it ends one.
+fn is_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// The lines of a text, split where a backend breaks them.
+pub fn lines(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if !is_break(c) {
+            continue;
+        }
+        out.push(&text[start..i]);
+        start = i + c.len_utf8();
+        if c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n') {
+            chars.next();
+            start += 1;
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
+/// The text with every line break a line feed, so every backend, and
+/// every measure in the core, ends its lines in the same places.
+pub fn line_feeds(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains(|c| c != '\n' && is_break(c)) {
+        std::borrow::Cow::Owned(lines(text).join("\n"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Rect {
@@ -387,8 +434,11 @@ impl Scene {
         }
         self.stroke_path(path, stroke);
     }
-    pub fn text(&mut self, text: Text) {
-        if !text.text.is_empty() && text.color.a > 0.0 {
+    pub fn text(&mut self, mut text: Text) {
+        if text.drawn() {
+            if let std::borrow::Cow::Owned(feeds) = line_feeds(&text.text) {
+                text.text = feeds;
+            }
             self.marks.push(Mark::Text(text));
         }
     }
@@ -403,6 +453,14 @@ pub trait Measure {
     fn line_height(&self, size: f32, bold: bool) -> f64 {
         let _ = bold;
         f64::from(size)
+    }
+
+    /// Whether the backend draws this text turned. One that cannot (a page's
+    /// own text on the web, or a glyph with no outline to turn) draws it
+    /// upright, so the core lays such a label out upright from the start.
+    fn turns(&self, text: &str, size: f32, bold: bool) -> bool {
+        let _ = (text, size, bold);
+        true
     }
 }
 
@@ -586,5 +644,25 @@ mod tests {
     fn a_reveal_cuts_the_line_where_it_has_got_to() {
         let p = clip_polyline_x(&[Point::new(0.0, 0.0), Point::new(10.0, 10.0)], 5.0);
         assert_eq!(p, vec![Point::new(0.0, 0.0), Point::new(5.0, 5.0)]);
+    }
+
+    #[test]
+    fn a_line_ends_at_every_mandatory_break() {
+        assert_eq!(
+            lines("a\r\nb\rc\nd\u{2028}e\u{85}f"),
+            ["a", "b", "c", "d", "e", "f"]
+        );
+        assert_eq!(lines("a\r\n"), ["a", ""]);
+        assert_eq!(lines("\r\r\n"), ["", "", ""]);
+        assert_eq!(lines("one"), ["one"]);
+    }
+
+    #[test]
+    fn line_feeds_end_the_same_lines() {
+        assert_eq!(line_feeds("a\r\nb\rc"), "a\nb\nc");
+        assert!(matches!(
+            line_feeds("a\nb"),
+            std::borrow::Cow::Borrowed("a\nb")
+        ));
     }
 }
