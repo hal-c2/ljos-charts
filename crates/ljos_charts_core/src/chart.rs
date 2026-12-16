@@ -2720,6 +2720,107 @@ mod tests {
     }
 
     #[test]
+    fn contained_room_counts_lines_as_the_backend_sets_them_apart() {
+        struct Tall;
+        impl Measure for Tall {
+            fn width(&self, text: &str, size: f32, bold: bool) -> f64 {
+                Estimate.width(text, size, bold)
+            }
+            fn line_height(&self, size: f32, _bold: bool) -> f64 {
+                f64::from(size) * 1.25
+            }
+        }
+        let height = |name: &str| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                    "xAxis": {"type": "category", "data": ["a", name, "c", "d"]},
+                    "yAxis": {"type": "value"},
+                    "series": [{"type": "bar", "data": [3, 9, 4, 12]}],
+                }),
+                true,
+            );
+            c.build((640.0, 400.0), &Tall, Anim::default());
+            c.describe()["grids"][0]["height"].as_f64().unwrap()
+        };
+        let (one, three) = (height("b"), height("b\nsecond\nthird"));
+        // Two lines more, each 15 pixels apart.
+        assert!((one - three - 30.0).abs() < 0.01, "{one} against {three}");
+    }
+
+    /// The grid a contained 160 by 400 chart with one category is left with.
+    fn narrow_grid(x_axis: Value) -> Value {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": x_axis,
+                "yAxis": {"type": "value", "show": false, "min": 0, "max": 10},
+                "series": [{"type": "bar", "data": [1]}],
+            }),
+            true,
+        );
+        c.build((160.0, 400.0), &Estimate, Anim::default());
+        c.describe()
+    }
+
+    #[test]
+    fn a_label_that_cannot_fit_leaves_the_grid_whole() {
+        // 80 characters are 537.6 pixels, and the margins leave 128: no grid
+        // holds the label, so it is left as drawn and the grid keeps its
+        // width instead of shrinking to nothing past the chart's edge.
+        let d = narrow_grid(json!({"type": "category", "data": ["X".repeat(80)],
+                                   "axisLabel": {"interval": 0}}));
+        let grid = &d["grids"][0];
+        assert_eq!(grid["x"].as_f64(), Some(8.0), "{grid}");
+        assert_eq!(grid["width"].as_f64(), Some(128.0), "{grid}");
+        assert!(grid["height"].as_f64().unwrap() > 300.0, "{grid}");
+    }
+
+    #[test]
+    fn a_label_that_fits_is_held_inside_exactly() {
+        // A 45 degree name on one centred category reaches far to the left
+        // of its tick: the grid is solved for, not shrunk by halves, so the
+        // label ends on the margin rather than short of it.
+        let d = narrow_grid(
+            json!({"type": "category", "data": ["ABCDEFGHIJKLMNOPQRSTUVWXY"],
+                                   "axisLabel": {"rotate": 45, "interval": 0}}),
+        );
+        let b = &d["axes"][0]["labels"][0];
+        let x = b["x"].as_f64().unwrap();
+        assert!(
+            (x - 8.0).abs() < 0.11,
+            "the label starts on the margin: {b}"
+        );
+        assert!(d["grids"][0]["width"].as_f64().unwrap() > 1.0, "{d}");
+    }
+
+    #[test]
+    fn an_inside_label_keeps_inside_the_margin_it_hangs_over() {
+        // Turned, an inside label's corner reaches past the axis line it
+        // hangs from: that edge is still held inside the margins.
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": ["ABC"],
+                          "axisLine": {"onZero": false, "lineStyle": {"width": 2}},
+                          "axisLabel": {"inside": true, "margin": 0, "rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value", "show": false},
+                "series": [{"type": "bar", "data": [1]}],
+            }),
+            true,
+        );
+        c.build((640.0, 400.0), &Estimate, Anim::default());
+        let d = c.describe();
+        let b = &d["axes"][0]["labels"][0];
+        let bottom = b["y"].as_f64().unwrap() + b["height"].as_f64().unwrap();
+        assert!(bottom <= 392.0 + 0.11, "{b}");
+        assert!(d["grids"][0]["height"].as_f64().unwrap() > 360.0, "{d}");
+    }
+
+    #[test]
     fn long_names_stay_whole_beside_a_narrow_chart() {
         let names = [
             "dioxus-desktop",

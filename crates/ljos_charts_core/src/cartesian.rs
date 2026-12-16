@@ -665,86 +665,83 @@ fn grid<'a>(
     };
 
     let mut rect = place(&gopt, area, (area.w, area.h));
-    if flag(grid_opt, "containLabel").unwrap_or(false) {
+    if flag(grid_opt, "containLabel").unwrap_or(false) && rect.w >= 1.0 && rect.h >= 1.0 {
+        // The grid shrinks so that every label its axes draw stays inside
+        // the margins, as ECharts 6's `outerBounds` keeps them: beside an
+        // axis for the room its labels take, and along it for the half of
+        // an end label centred on the grid's first or last tick. A label
+        // sits at a fixed share of the grid's width or height (a category's
+        // band, or the side its axis is on) and reaches a fixed distance
+        // either side of that, so the widest grid that holds every label is
+        // solved for directly, one direction at a time. The labels are
+        // measured again on the grid found, as an automatic interval may
+        // keep others on a narrower one, until the grid stops moving. Where
+        // the other axis crosses does not move a label along its own axis,
+        // so the crossing is left out here.
         let outer = rect;
-        // Room across each axis for the labels it draws: an axis or labels
-        // hidden take none, and an interval counts only the labels it keeps.
-        // They are measured along the uninset grid; an automatic interval
-        // may keep others once the grid shrinks, and the rounds below take
-        // in any of those that reach further. Labels drawn inside the grid
-        // (`axisLabel.inside`) reach into it, so they take no room outside.
-        let infos = infos_at(rect);
-        for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
-            if flag(def.opt, "axisLabel.inside").unwrap_or(false) {
-                continue;
-            }
-            let labels = axis_labels(ctx, def, &infos[&def.key], rect, None);
-            if labels.is_empty() {
-                continue;
-            }
-            // A turned label's box reaches out from the axis by its
-            // width's share as well as its height's.
-            let room = labels
-                .iter()
-                .map(|t| {
-                    let b = label_box(ctx, t);
-                    if def.x { b.h } else { b.w }
-                })
-                .fold(0.0, f64::max)
-                + 8.0;
-            match position(def) {
-                Side::Left => {
-                    let room = room.min(rect.w);
-                    rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h);
-                }
-                Side::Right => rect.w = (rect.w - room).max(0.0),
-                Side::Top => {
-                    let room = room.min(rect.h);
-                    rect = Rect::new(rect.x, rect.y + room, rect.w, rect.h - room);
-                }
-                Side::Bottom => rect.h = (rect.h - room).max(0.0),
-            }
-        }
-        // Along its axis too: a label centred on the grid's first or last
-        // tick is half outside it, and ECharts 6 keeps every label's box
-        // inside the margins (`outerBounds`). Each box is held inside them
-        // on all four sides, which also takes in any room above that fell
-        // short. A label moves no further than the edge the grid shrinks by, so
-        // shrinking by what still sticks out settles in a few rounds; the
-        // bound only stops a grid whose labels cannot fit at all. Where the
-        // other axis crosses does not move a label along its own axis, so
-        // the crossing is left out here. A label drawn inside the grid
-        // hangs from the axis line into it, so shrinking the grid cannot
-        // pull it back across the far margin: only its reach along the axis
-        // is held in, and one longer than the grid is high stays as drawn
-        // rather than squeezing the plot to nothing.
-        for _ in 0..64 {
+        for _ in 0..16 {
             let infos = infos_at(rect);
-            let (mut left, mut right, mut top, mut bottom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            let (mut across, mut down) = (Vec::new(), Vec::new());
             for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
                 let inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
-                let (across_x, across_y) = (!inside || def.x, !inside || !def.x);
+                let far = matches!(position(def), Side::Right | Side::Bottom);
                 for label in axis_labels(ctx, def, &infos[&def.key], rect, None) {
                     let b = label_box(ctx, &label);
-                    if across_x {
-                        left = left.max(outer.x - b.x);
-                        right = right.max(b.right() - outer.right());
+                    let (along, beside) = if def.x {
+                        (&mut across, &mut down)
+                    } else {
+                        (&mut down, &mut across)
+                    };
+                    let (a_start, a_len, a_at, a_lo, a_hi) = if def.x {
+                        (rect.x, rect.w, label.at.x, b.x, b.right())
+                    } else {
+                        (rect.y, rect.h, label.at.y, b.y, b.bottom())
+                    };
+                    along.push(Reach::at(a_at, a_start, a_len, a_lo, a_hi));
+                    let (s_start, s_len, s_lo, s_hi) = if def.x {
+                        (rect.y, rect.h, b.y, b.bottom())
+                    } else {
+                        (rect.x, rect.w, b.x, b.right())
+                    };
+                    let mut reach = Reach::at(
+                        if far { s_start + s_len } else { s_start },
+                        s_start,
+                        s_len,
+                        s_lo,
+                        s_hi,
+                    );
+                    // The axis line, and its labels with it, is moved onto
+                    // the pixel grid by up to half a pixel, and which way
+                    // changes as the grid does: each label is held in
+                    // wherever that puts it, so the grid found holds it too.
+                    let cross = edge(def, rect);
+                    let snap = crisp(cross, line_width(def)) - cross;
+                    reach.before = reach.before.map(|by| by + snap + 0.5);
+                    reach.after = reach.after.map(|by| by - snap + 0.5);
+                    // A label drawn inside the grid hangs from the axis
+                    // line into it: shrinking the grid cannot pull it back
+                    // across the far margin, so only its outer edge is held.
+                    if inside {
+                        if far {
+                            reach.before = None;
+                        } else {
+                            reach.after = None;
+                        }
                     }
-                    if across_y {
-                        top = top.max(outer.y - b.y);
-                        bottom = bottom.max(b.bottom() - outer.bottom());
-                    }
+                    beside.push(reach);
                 }
             }
-            if left + right + top + bottom < 0.01 {
+            let (x, w) = fit(&across, outer.x, outer.w);
+            let (y, h) = fit(&down, outer.y, outer.h);
+            let next = Rect::new(x, y, w, h);
+            let moved = (next.x - rect.x).abs()
+                + (next.y - rect.y).abs()
+                + (next.w - rect.w).abs()
+                + (next.h - rect.h).abs();
+            rect = next;
+            if moved < 0.01 {
                 break;
             }
-            rect = Rect::new(
-                rect.x + left,
-                rect.y + top,
-                (rect.w - left - right).max(0.0),
-                (rect.h - top - bottom).max(0.0),
-            );
         }
     }
 
@@ -1234,6 +1231,22 @@ fn crisp(v: f64, width: f64) -> f64 {
     }
 }
 
+/// Where an axis's line runs across the grid when nothing crosses it: on
+/// its side of the grid, moved out by its offset.
+fn edge(def: &AxisDef, rect: Rect) -> f64 {
+    let offset = num(def.opt, "offset").unwrap_or(0.0);
+    match position(def) {
+        Side::Bottom => rect.bottom() + offset,
+        Side::Top => rect.y - offset,
+        Side::Left => rect.x - offset,
+        Side::Right => rect.right() + offset,
+    }
+}
+
+fn line_width(def: &AxisDef) -> f64 {
+    num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0)
+}
+
 /// The labels an axis draws, placed: every `label_step`th tick's, beside
 /// the line where it crosses the other axis.
 fn axis_labels(
@@ -1248,15 +1261,8 @@ fn axis_labels(
     }
     let theme = ctx.theme;
     let side = position(def);
-    let offset = num(def.opt, "offset").unwrap_or(0.0);
-    let cross = zero.unwrap_or(match side {
-        Side::Bottom => rect.bottom() + offset,
-        Side::Top => rect.y - offset,
-        Side::Left => rect.x - offset,
-        Side::Right => rect.right() + offset,
-    });
-    let line_width = num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0);
-    let c = crisp(cross, line_width);
+    let cross = zero.unwrap_or_else(|| edge(def, rect));
+    let c = crisp(cross, line_width(def));
     let out_dir = match side {
         Side::Bottom | Side::Right => 1.0,
         Side::Top | Side::Left => -1.0,
@@ -1317,8 +1323,99 @@ fn axis_labels(
 
 /// The box a label covers, a line as tall as its size, turned about its
 /// anchor as it is drawn.
+/// How a label reaches past the margins of one direction of a grid: from
+/// its base, at a fixed `share` of the grid's length, by `before` towards
+/// the start and `after` towards the end. `None` holds that edge free.
+#[derive(Clone, Copy, Debug)]
+struct Reach {
+    share: f64,
+    before: Option<f64>,
+    after: Option<f64>,
+}
+
+impl Reach {
+    /// The reach of a box from `lo` to `hi` about the base `at` on a grid
+    /// running `len` from `start`.
+    fn at(at: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+        Reach {
+            share: (at - start) / len,
+            before: Some(at - lo),
+            after: Some(hi - at),
+        }
+    }
+}
+
+/// The longest grid within `len` from `start` that keeps every reach inside
+/// it, as its start and length. A grid `w` long from `l` holds a reach when
+/// `l + share * w - before >= start` and `l + share * w + after <= start +
+/// len`; every pair of those bounds on `l` caps or floors `w`, and the
+/// widest grid is the least cap. Labels that cannot fit even on their own
+/// are left out, as no grid would hold them, and if the rest still cannot
+/// leave a grid a pixel long the grid keeps the whole length rather than
+/// collapse.
+fn fit(reaches: &[Reach], start: f64, len: f64) -> (f64, f64) {
+    let alone = |r: &Reach| r.before.unwrap_or(0.0) + r.after.unwrap_or(0.0) <= len;
+    let kept: Vec<Reach> = reaches.iter().copied().filter(alone).collect();
+    solve(&kept, start, len).unwrap_or((start, len))
+}
+
+fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
+    // The grid's own ends: it starts no earlier than `start` and ends no
+    // later than `start + len`.
+    let mut lows: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+    let mut highs: Vec<(f64, f64)> = vec![(1.0, 0.0)];
+    for r in reaches {
+        if let Some(before) = r.before {
+            lows.push((r.share, before));
+        }
+        if let Some(after) = r.after {
+            highs.push((r.share, after));
+        }
+    }
+    // Keep only the bounds that bind for some length: a floor nearer the
+    // start that reaches no further is never the one that holds.
+    let front = |mut v: Vec<(f64, f64)>, rising: bool| {
+        v.sort_by(|a, b| {
+            let o = a.0.total_cmp(&b.0);
+            if rising { o } else { o.reverse() }
+        });
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        for (share, by) in v {
+            if out.last().is_none_or(|&(_, top)| by > top) {
+                out.push((share, by));
+            }
+        }
+        out
+    };
+    let lows = front(lows, true);
+    let highs = front(highs, false);
+    let (mut most, mut least) = (len, 0.0f64);
+    for &(fl, a) in &lows {
+        for &(fh, b) in &highs {
+            let room = len - a - b;
+            let d = fh - fl;
+            if d > 1e-12 {
+                most = most.min(room / d);
+            } else if d < -1e-12 {
+                // `w * d <= room` with `d` below zero floors `w`.
+                least = least.max(room / d);
+            } else if room < 0.0 {
+                return None;
+            }
+        }
+    }
+    if most < least || most < 1.0 {
+        return None;
+    }
+    let from = lows
+        .iter()
+        .map(|&(share, by)| start + by - share * most)
+        .fold(start, f64::max);
+    Some((from, most))
+}
+
 fn label_box(ctx: &Ctx, t: &Text) -> Rect {
-    // Each line counts as tall as the font size, as a single line does.
+    // Each line counts as tall as the backend sets its lines apart.
     let w = t
         .text
         .split('\n')
@@ -2830,5 +2927,69 @@ fn draw_heatmap(
             color,
             raw: l.raw[k].clone(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reach, fit};
+
+    fn reach(share: f64, before: Option<f64>, after: Option<f64>) -> Reach {
+        Reach {
+            share,
+            before,
+            after,
+        }
+    }
+
+    #[test]
+    fn a_label_near_the_far_end_is_held_in_by_the_widest_grid() {
+        // The last of 100 categories reaches 389 back from its tick, in 390.
+        // Moving the grid's start moves the tick by a 200th of that, so
+        // shrinking by what sticks out would take thousands of rounds; the
+        // grid is solved for: its tick at 389 on a grid 200 long.
+        let (from, len) = fit(&[reach(0.995, Some(389.0), None)], 0.0, 390.0);
+        assert!(
+            (len - 200.0).abs() < 1e-9 && (from - 190.0).abs() < 1e-9,
+            "{from} {len}"
+        );
+        assert!((from + 0.995 * len - 389.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_label_that_cannot_fit_takes_no_room() {
+        // 537.6 wide, centred, in 128: it is left as drawn, and the end
+        // labels that can fit are still held in.
+        let reaches = [
+            reach(0.5, Some(268.8), Some(268.8)),
+            reach(1.0, Some(-8.0), Some(30.0)),
+        ];
+        assert_eq!(fit(&reaches, 8.0, 128.0), (8.0, 98.0));
+    }
+
+    #[test]
+    fn labels_that_together_cannot_fit_leave_the_grid_whole() {
+        // Each fits on its own, but both ends of the grid would have to
+        // pass each other.
+        let reaches = [
+            reach(0.0, None, Some(100.0)),
+            reach(1.0, Some(100.0), None),
+            reach(0.0, Some(60.0), None),
+            reach(1.0, None, Some(60.0)),
+        ];
+        assert_eq!(fit(&reaches, 0.0, 100.0), (0.0, 100.0));
+    }
+
+    #[test]
+    fn an_edge_held_free_takes_no_room() {
+        assert_eq!(
+            fit(&[reach(1.0, None, Some(-50.0))], 0.0, 100.0),
+            (0.0, 100.0)
+        );
+        assert_eq!(
+            fit(&[reach(1.0, Some(500.0), Some(4.0))], 0.0, 100.0),
+            (0.0, 100.0)
+        );
+        assert_eq!(fit(&[reach(1.0, None, Some(4.0))], 0.0, 100.0), (0.0, 96.0));
     }
 }
