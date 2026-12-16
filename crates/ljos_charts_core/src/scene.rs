@@ -394,9 +394,16 @@ impl Scene {
     }
 }
 
-/// The width of text, as the backend lays it out.
+/// The size of text, as the backend lays it out.
 pub trait Measure {
     fn width(&self, text: &str, size: f32, bold: bool) -> f64;
+
+    /// How far apart the lines of a label are, and so how tall each line of
+    /// one counts. The font size unless the backend knows its fonts' own.
+    fn line_height(&self, size: f32, bold: bool) -> f64 {
+        let _ = bold;
+        f64::from(size)
+    }
 }
 
 /// An estimate for tests and for laying out before a font is known.

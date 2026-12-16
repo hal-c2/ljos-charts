@@ -851,6 +851,27 @@ impl Measure for Measured<'_> {
         );
         layout.lines.iter().map(|l| l.width).fold(0.0, f64::max)
     }
+
+    fn line_height(&self, size: f32, bold: bool) -> f64 {
+        let layout = self.0.borrow_mut().layout(
+            "M",
+            &style(size, bold, self.1),
+            &item::LayoutParams::default(),
+        );
+        text_height(&layout)
+    }
+}
+
+/// How tall a layout paints: its lines are its font's own height apart, the
+/// height `Measured::line_height` gives the core for each line of a label.
+fn text_height(layout: &item::TextLayout) -> f64 {
+    layout.content_height.max(
+        layout
+            .lines
+            .iter()
+            .map(|l| l.top + l.height)
+            .fold(0.0, f64::max),
+    )
 }
 
 impl ItemPaint for Face {
@@ -1051,15 +1072,8 @@ fn paint_text(
         &style(t.size, t.bold, family),
         &item::LayoutParams::default(),
     );
-    let width = layout.lines.iter().map(|l| l.width).fold(0.0, f64::max);
-    let height = layout.content_height.max(
-        layout
-            .lines
-            .iter()
-            .map(|l| l.top + l.height)
-            .fold(0.0, f64::max),
-    );
-    let (w, h) = (width, height);
+    let w = layout.lines.iter().map(|l| l.width).fold(0.0, f64::max);
+    let h = text_height(&layout);
     // The box's corner from the anchor, before any turn: ECharts aligns a
     // turned label in its own frame, about the point it turns on.
     let dx = match t.align {
@@ -1074,7 +1088,17 @@ fn paint_text(
     };
     let color = rgba(t.color);
     #[cfg(not(target_arch = "wasm32"))]
-    if t.rotate != 0.0 && paint_turned(t, &layout, kurbo::Point::new(dx, dy), color, out) {
+    if t.rotate != 0.0
+        && paint_turned(
+            t,
+            &layout,
+            text,
+            family,
+            kurbo::Point::new(dx, dy),
+            color,
+            out,
+        )
+    {
         return;
     }
     // On the web a glyph run is the page's own text, with no outlines to
@@ -1109,40 +1133,29 @@ thread_local! {
 fn paint_turned(
     t: &cs::Text,
     layout: &item::TextLayout,
+    text: &mut TextEngine,
+    family: &Arc<str>,
     corner: kurbo::Point,
     color: Rgba,
     out: &mut DisplayListBuilder,
 ) -> bool {
+    // A glyph without an outline is either blank, as a space or a line
+    // break is, or a picture, and a layout's glyphs do not say which
+    // characters they draw. Laid out with its blanks taken away, the
+    // label's every glyph is ink, so an empty one there is a picture.
+    let ink: String = t.text.chars().filter(|c| !c.is_whitespace()).collect();
+    let probe = text.layout(
+        &ink,
+        &style(t.size, t.bold, family),
+        &item::LayoutParams::default(),
+    );
     let mut path = kurbo::BezPath::new();
     let whole = OUTLINES.with_borrow_mut(|outlines| {
-        layout.lines.iter().all(|line| {
-            // A glyph without an outline is either blank, as a space or a
-            // line break is, or a picture. The layout tells glyphs from
-            // characters only through the text, so a line with more empty
-            // glyphs than blank characters has a picture in it.
-            let mut empty = 0;
-            for run in &line.runs {
-                let mut one = item::GlyphRun {
-                    glyphs: Vec::with_capacity(1),
-                    ..(*run.glyphs).clone()
-                };
-                for g in &run.glyphs.glyphs {
-                    one.glyphs.clear();
-                    one.glyphs.push(*g);
-                    let glyph = outlines.path(&one, corner);
-                    if glyph.is_empty() {
-                        empty += 1;
-                    } else {
-                        path.extend(glyph);
-                    }
-                }
-            }
-            let blank = t
-                .text
-                .get(line.range.clone())
-                .map_or(0, |s| s.chars().filter(|c| c.is_whitespace()).count());
-            empty <= blank
-        })
+        outlined(&probe, outlines, corner, |glyph| !glyph.is_empty())
+            && outlined(layout, outlines, corner, |glyph| {
+                path.extend(glyph);
+                true
+            })
     });
     if !whole || path.is_empty() {
         return false;
@@ -1154,6 +1167,28 @@ fn paint_turned(
         item::Brush::Solid(color),
     );
     true
+}
+
+/// Each glyph's outline in `layout`, from `corner`, until `each` says stop;
+/// false if it did.
+#[cfg(not(target_arch = "wasm32"))]
+fn outlined(
+    layout: &item::TextLayout,
+    outlines: &mut item::GlyphOutlines,
+    corner: kurbo::Point,
+    mut each: impl FnMut(kurbo::BezPath) -> bool,
+) -> bool {
+    layout.lines.iter().flat_map(|line| &line.runs).all(|run| {
+        let mut one = item::GlyphRun {
+            glyphs: Vec::with_capacity(1),
+            ..(*run.glyphs).clone()
+        };
+        run.glyphs.glyphs.iter().all(|g| {
+            one.glyphs.clear();
+            one.glyphs.push(*g);
+            each(outlines.path(&one, corner))
+        })
+    })
 }
 
 fn point(at: kurbo::Point) -> cs::Point {
@@ -1265,6 +1300,124 @@ mod tests {
         assert!((ink.width() - ink.height()).abs() < 12.0, "{ink:?}");
         assert!(ink.x1 <= 300.0 + 12.0 && ink.x0 < 300.0 - 40.0, "{ink:?}");
         assert!(ink.y1 > 200.0 + 40.0 && ink.y0 > 200.0 - 12.0, "{ink:?}");
+    }
+
+    /// The ink of what `ops` fill: one turned label.
+    fn ink(ops: &[DrawOp]) -> kurbo::Rect {
+        let [DrawOp::Shape { path, .. }] = ops else {
+            panic!("a turned label is one filled shape, not an upright run: {ops:?}");
+        };
+        path.bounding_box()
+    }
+
+    /// Whether this machine's font for `c` gives it an outline to turn.
+    fn has_outline(c: &str) -> bool {
+        let layout = TextEngine::new().layout(
+            c,
+            &style(12.0, false, &Arc::from("")),
+            &item::LayoutParams::default(),
+        );
+        let mut found = false;
+        OUTLINES.with_borrow_mut(|outlines| {
+            outlined(&layout, outlines, kurbo::Point::ZERO, |glyph| {
+                found |= !glyph.is_empty();
+                true
+            })
+        });
+        found
+    }
+
+    #[test]
+    fn a_turned_label_of_lines_is_drawn_turned() {
+        // A line break draws nothing, and is no picture lost.
+        let one = ink(&painted(&labelled("Sales", 90.0)));
+        let two = ink(&painted(&labelled("Sales\r\nNorth", 90.0)));
+        // Turned a quarter, the lines stand side by side.
+        assert!(two.width() > one.width() + 6.0, "{one:?} against {two:?}");
+    }
+
+    #[test]
+    fn a_turned_label_keeps_a_picture_before_a_line_break() {
+        let t = labelled("\u{1F4C8}\r\nSales", 45.0);
+        let ops = painted(&t);
+        if has_outline("\u{1F4C8}") {
+            ink(&ops);
+        } else {
+            // The break's blanks do not hide the picture: the label stands
+            // upright whole.
+            assert!(
+                matches!(ops.first(), Some(DrawOp::Glyphs { .. })),
+                "{ops:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_turned_label_of_lines_paints_inside_the_box_it_is_described_by() {
+        // The core counts each line of a label as tall as the toolkit sets
+        // its lines apart, so the box it makes room for is the one painted.
+        let mut text = TextEngine::new();
+        let family: Arc<str> = Arc::from("");
+        let mut chart = ljos_charts_core::Chart::new();
+        chart.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": ["a", "First line\nsecond line\nthird line", "b"],
+                          "axisLabel": {"rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [1, 2, 3]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = {
+            let measure = Measured(RefCell::new(&mut text), &family);
+            chart.build((width, height), &measure, Anim::default())
+        };
+        let t = scene
+            .marks
+            .iter()
+            .find_map(|m| match m {
+                Mark::Text(t) if t.text.starts_with("First") => Some(t.clone()),
+                _ => None,
+            })
+            .expect("the long name is labelled");
+        let mut out = DisplayListBuilder::new();
+        paint_text(&t, &mut text, &family, &mut out);
+        let ink = ink(out.finish().ops());
+        let described = chart.describe();
+        let b = &described["axes"][0]["labels"][1];
+        let at = |k: &str| b[k].as_f64().unwrap();
+        let slack = 1.0;
+        assert!(
+            ink.x0 >= at("x") - slack
+                && ink.y0 >= at("y") - slack
+                && ink.x1 <= at("x") + at("width") + slack
+                && ink.y1 <= at("y") + at("height") + slack,
+            "{ink:?} painted outside {b}"
+        );
+        assert!(
+            ink.x0 >= 8.0 - slack
+                && ink.x1 <= width - 24.0 + slack
+                && ink.y1 <= height - 8.0 + slack,
+            "{ink:?} past the margins"
+        );
+    }
+
+    #[test]
+    fn a_line_of_a_label_counts_as_tall_as_it_is_painted() {
+        let mut text = TextEngine::new();
+        let family: Arc<str> = Arc::from("");
+        let line = Measured(RefCell::new(&mut text), &family).line_height(12.0, false);
+        let three = text.layout(
+            "First\nsecond\nthird",
+            &style(12.0, false, &family),
+            &item::LayoutParams::default(),
+        );
+        assert!(
+            (text_height(&three) - 3.0 * line).abs() < 0.5,
+            "{line} a line"
+        );
     }
 
     #[test]

@@ -1324,7 +1324,7 @@ fn label_box(ctx: &Ctx, t: &Text) -> Rect {
         .split('\n')
         .map(|line| ctx.measure.width(line, t.size, t.bold))
         .fold(0.0, f64::max);
-    let h = f64::from(t.size) * t.text.split('\n').count() as f64;
+    let h = ctx.measure.line_height(t.size, t.bold) * t.text.split('\n').count() as f64;
     let x = match t.align {
         Align::Left => 0.0,
         Align::Center => -w / 2.0,
