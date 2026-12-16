@@ -809,9 +809,17 @@ impl Chart {
                     }
                 };
                 // Where each label is drawn, so a check can see it stays inside.
-                let labels: Vec<Value> = a.labels.iter().map(|(t, r)| json!({
-                    "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
-                })).collect();
+                // A turned one's box is the turned label's bounds, and its
+                // turn is in ECharts' degrees, anticlockwise.
+                let labels: Vec<Value> = a.labels.iter().map(|(t, r, turn)| {
+                    let mut l = json!({
+                        "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                    });
+                    if *turn != 0.0 {
+                        l["rotate"] = json!(tenth(-turn.to_degrees()));
+                    }
+                    l
+                }).collect();
                 json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks, "labels": labels})
             })
             .collect();
@@ -1409,7 +1417,7 @@ fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::{Align, Baseline, Estimate, Mark, Measure};
+    use crate::scene::{Align, Baseline, Estimate, Mark, Measure, Text};
 
     fn bars() -> Value {
         json!({
@@ -2578,6 +2586,57 @@ mod tests {
         for b in boxes {
             let right = b["x"].as_f64().unwrap() + b["width"].as_f64().unwrap();
             assert!(right <= width - 24.0 + 0.1, "{b}");
+        }
+    }
+
+    #[test]
+    fn turned_labels_are_described_turned_and_stay_inside_the_grid() {
+        // Long names turned 45 degrees hang below the axis by their length,
+        // not by one line, and the grid makes that room.
+        let names: Vec<String> = (1..=6).map(|d| format!("Category number {d}")).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": names, "axisLabel": {"rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [3, 9, 4, 12, 7, 5]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = c.build((width, height), &Estimate, Anim::default());
+        let turned: Vec<&Text> = scene
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Text(t) if t.text.starts_with("Category") => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(turned.len(), 6, "every name is labelled");
+        assert!(
+            turned
+                .iter()
+                .all(|t| (t.rotate + 45f64.to_radians()).abs() < 1e-9),
+            "each label turns 45 degrees anticlockwise: {turned:?}"
+        );
+        let described = c.describe();
+        let boxes = described["axes"][0]["labels"].as_array().unwrap();
+        assert_eq!(boxes.len(), 6, "{described}");
+        let line = f64::from(turned[0].size);
+        for b in boxes {
+            let (x, y) = (b["x"].as_f64().unwrap(), b["y"].as_f64().unwrap());
+            let (w, h) = (b["width"].as_f64().unwrap(), b["height"].as_f64().unwrap());
+            // A name 17 characters long turned 45 degrees is as tall as it is wide.
+            assert!(h > 3.0 * line, "the box is turned with its label: {b}");
+            assert!((w - h).abs() < 0.2, "{b}");
+            assert!(
+                y + h <= height - 8.0 + 0.1,
+                "the label ends inside the chart: {b}"
+            );
+            assert!(x >= 8.0 - 0.1 && x + w <= width - 24.0 + 0.1, "{b}");
+            assert_eq!(b["rotate"], json!(45.0), "{b}");
         }
     }
 

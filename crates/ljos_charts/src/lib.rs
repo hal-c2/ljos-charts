@@ -1059,21 +1059,28 @@ fn paint_text(
             .map(|l| l.top + l.height)
             .fold(0.0, f64::max),
     );
-    // A rotated label (an axis name, a rotated tick label) is laid out
-    // about its anchor as ECharts does, but drawn upright: the display list
-    // has no transform to turn glyphs with (docs/DESIGN.md, "Missing").
     let (w, h) = (width, height);
-    let x = match t.align {
-        Align::Left => t.at.x,
-        Align::Center => t.at.x - w / 2.0,
-        Align::Right => t.at.x - w,
+    // The box's corner from the anchor, before any turn: ECharts aligns a
+    // turned label in its own frame, about the point it turns on.
+    let dx = match t.align {
+        Align::Left => 0.0,
+        Align::Center => -w / 2.0,
+        Align::Right => -w,
     };
-    let y = match t.baseline {
-        Baseline::Top => t.at.y,
-        Baseline::Middle => t.at.y - h / 2.0,
-        Baseline::Bottom => t.at.y - h,
+    let dy = match t.baseline {
+        Baseline::Top => 0.0,
+        Baseline::Middle => -h / 2.0,
+        Baseline::Bottom => -h,
     };
     let color = rgba(t.color);
+    #[cfg(not(target_arch = "wasm32"))]
+    if t.rotate != 0.0 && paint_turned(t, &layout, kurbo::Point::new(dx, dy), color, out) {
+        return;
+    }
+    // On the web a glyph run is the page's own text, with no outlines to
+    // turn, so a turned label stands upright there (docs/DESIGN.md §8), as
+    // one with a glyph that has no outline does on the desktop.
+    let (x, y) = (t.at.x + dx, t.at.y + dy);
     for line in &layout.lines {
         for run in &line.runs {
             out.glyphs(
@@ -1084,6 +1091,69 @@ fn paint_text(
             );
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// Glyph outlines by font and glyph, kept across frames and charts so a
+    /// turned label reads each glyph from its font once.
+    static OUTLINES: RefCell<item::GlyphOutlines> = RefCell::new(item::GlyphOutlines::new());
+}
+
+/// A turned label: the display list draws a glyph run only upright, so
+/// its glyphs' outlines are turned about the anchor and filled instead.
+///
+/// False, with nothing drawn, when a glyph has no outline (a bitmap emoji):
+/// turned, the label would lose it, so the caller draws it upright whole.
+#[cfg(not(target_arch = "wasm32"))]
+fn paint_turned(
+    t: &cs::Text,
+    layout: &item::TextLayout,
+    corner: kurbo::Point,
+    color: Rgba,
+    out: &mut DisplayListBuilder,
+) -> bool {
+    let mut path = kurbo::BezPath::new();
+    let whole = OUTLINES.with_borrow_mut(|outlines| {
+        layout.lines.iter().all(|line| {
+            // A glyph without an outline is either blank, as a space or a
+            // line break is, or a picture. The layout tells glyphs from
+            // characters only through the text, so a line with more empty
+            // glyphs than blank characters has a picture in it.
+            let mut empty = 0;
+            for run in &line.runs {
+                let mut one = item::GlyphRun {
+                    glyphs: Vec::with_capacity(1),
+                    ..(*run.glyphs).clone()
+                };
+                for g in &run.glyphs.glyphs {
+                    one.glyphs.clear();
+                    one.glyphs.push(*g);
+                    let glyph = outlines.path(&one, corner);
+                    if glyph.is_empty() {
+                        empty += 1;
+                    } else {
+                        path.extend(glyph);
+                    }
+                }
+            }
+            let blank = t
+                .text
+                .get(line.range.clone())
+                .map_or(0, |s| s.chars().filter(|c| c.is_whitespace()).count());
+            empty <= blank
+        })
+    });
+    if !whole || path.is_empty() {
+        return false;
+    }
+    path.apply_affine(kurbo::Affine::translate((t.at.x, t.at.y)) * kurbo::Affine::rotate(t.rotate));
+    out.shape(
+        Arc::new(path),
+        item::ShapeStyle::Fill(item::FillRule::NonZero),
+        item::Brush::Solid(color),
+    );
+    true
 }
 
 fn point(at: kurbo::Point) -> cs::Point {
@@ -1142,4 +1212,86 @@ pub fn register(engine: &Engine) {
             },
         },
     );
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use ljos::item::{DrawOp, kurbo::Shape};
+    use ljos_charts_core::color::Color;
+
+    fn label(rotate_degrees: f64) -> cs::Text {
+        labelled("Category number 1", rotate_degrees)
+    }
+
+    fn labelled(text: &str, rotate_degrees: f64) -> cs::Text {
+        cs::Text {
+            at: cs::Point::new(300.0, 200.0),
+            text: text.into(),
+            size: 12.0,
+            color: Color::BLACK,
+            align: Align::Right,
+            baseline: Baseline::Middle,
+            bold: false,
+            // The core keeps ECharts' anticlockwise degrees as clockwise radians.
+            rotate: -rotate_degrees.to_radians(),
+        }
+    }
+
+    fn painted(t: &cs::Text) -> Vec<DrawOp> {
+        let mut text = TextEngine::new();
+        let mut out = DisplayListBuilder::new();
+        paint_text(t, &mut text, &Arc::from(""), &mut out);
+        out.finish().ops().to_vec()
+    }
+
+    #[test]
+    fn an_upright_label_is_drawn_as_its_glyphs() {
+        let ops = painted(&label(0.0));
+        assert!(matches!(ops.as_slice(), [DrawOp::Glyphs { .. }]), "{ops:?}");
+    }
+
+    #[test]
+    fn a_turned_label_is_drawn_turned_about_its_anchor() {
+        let ops = painted(&label(45.0));
+        let [DrawOp::Shape { path, .. }] = ops.as_slice() else {
+            panic!("a turned label is one filled shape, not an upright run: {ops:?}");
+        };
+        let ink = path.bounding_box();
+        // Upright, the name is one line high and ends at the anchor. Turned
+        // 45 degrees anticlockwise about its right end, it hangs down and to
+        // the left of it, about as tall as it is wide.
+        assert!(ink.height() > 3.0 * 12.0, "turned: {ink:?}");
+        assert!((ink.width() - ink.height()).abs() < 12.0, "{ink:?}");
+        assert!(ink.x1 <= 300.0 + 12.0 && ink.x0 < 300.0 - 40.0, "{ink:?}");
+        assert!(ink.y1 > 200.0 + 40.0 && ink.y0 > 200.0 - 12.0, "{ink:?}");
+    }
+
+    #[test]
+    fn a_turned_label_keeps_a_glyph_that_has_no_outline() {
+        // A colour emoji font draws its glyphs as pictures, with no outline
+        // to turn: the label stands upright whole rather than turned
+        // without them. Where the emoji has an outline, it is turned with
+        // the rest, so the label is as long turned as upright.
+        let t = labelled("\u{1F4C8} Sales", 45.0);
+        let width = TextEngine::new()
+            .layout(
+                &t.text,
+                &style(t.size, t.bold, &Arc::from("")),
+                &item::LayoutParams::default(),
+            )
+            .lines
+            .iter()
+            .map(|l| l.width)
+            .fold(0.0, f64::max);
+        match painted(&t).as_slice() {
+            [DrawOp::Glyphs { .. }, ..] => {}
+            [DrawOp::Shape { path, .. }] => {
+                let ink = path.bounding_box();
+                let along = (ink.width() + ink.height()) / std::f64::consts::SQRT_2;
+                assert!(along > width - 2.0, "{ink:?} for a label {width} wide");
+            }
+            ops => panic!("{ops:?}"),
+        }
+    }
 }

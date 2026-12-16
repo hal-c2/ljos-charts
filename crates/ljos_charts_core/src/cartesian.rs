@@ -677,10 +677,18 @@ fn grid<'a>(
                 .iter()
                 .map(|(_, t)| ctx.measure.width(t, size, false))
                 .fold(0.0, f64::max);
+            // A turned label reaches out from the axis by its width's
+            // share as well as its height's.
+            let (sin, cos) = num(def.opt, "axisLabel.rotate")
+                .unwrap_or(0.0)
+                .to_radians()
+                .sin_cos();
+            let (sin, cos) = (sin.abs(), cos.abs());
+            let h = f64::from(size);
             let room = if def.x {
-                f64::from(size) + 8.0
+                h * cos + widest * sin + 8.0
             } else {
-                widest + 8.0
+                widest * cos + h * sin + 8.0
             };
             match position(def) {
                 Side::Left => rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h),
@@ -759,7 +767,7 @@ fn grid<'a>(
         let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero);
         let boxes = labels
             .iter()
-            .map(|t| (t.text.clone(), label_box(ctx, t)))
+            .map(|t| (t.text.clone(), label_box(ctx, t), t.rotate))
             .collect();
         draw_axis(
             ctx,
@@ -1289,22 +1297,35 @@ fn axis_labels(
         .collect()
 }
 
-/// The box a label covers, drawn upright as the display list draws it
-/// (DESIGN.md §8.1), a line as tall as its size.
+/// The box a label covers, a line as tall as its size, turned about its
+/// anchor as it is drawn.
 fn label_box(ctx: &Ctx, t: &Text) -> Rect {
     let w = ctx.measure.width(&t.text, t.size, t.bold);
     let h = f64::from(t.size);
     let x = match t.align {
-        Align::Left => t.at.x,
-        Align::Center => t.at.x - w / 2.0,
-        Align::Right => t.at.x - w,
+        Align::Left => 0.0,
+        Align::Center => -w / 2.0,
+        Align::Right => -w,
     };
     let y = match t.baseline {
-        Baseline::Top => t.at.y,
-        Baseline::Middle => t.at.y - h / 2.0,
-        Baseline::Bottom => t.at.y - h,
+        Baseline::Top => 0.0,
+        Baseline::Middle => -h / 2.0,
+        Baseline::Bottom => -h,
     };
-    Rect::new(x, y, w, h)
+    if t.rotate == 0.0 {
+        return Rect::new(t.at.x + x, t.at.y + y, w, h);
+    }
+    let (sin, cos) = t.rotate.sin_cos();
+    let corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+        .map(|(cx, cy)| (t.at.x + cx * cos - cy * sin, t.at.y + cx * sin + cy * cos));
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (cx, cy) in corners {
+        x0 = x0.min(cx);
+        y0 = y0.min(cy);
+        x1 = x1.max(cx);
+        y1 = y1.max(cy);
+    }
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 #[allow(clippy::too_many_arguments)]

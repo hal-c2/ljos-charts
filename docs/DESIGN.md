@@ -431,9 +431,19 @@ Durations stay as they are: change is still shown, only the travel goes.
 Each is a gap the port works around today, and each belongs in Ljós rather
 than in this repository:
 
-1. **A transform op in the display list** (rotate/scale a run of ops). Rotated
-   axis labels (`axisLabel.rotate`) and vertical axis names are drawn upright
-   for now. ECharts rotates them.
+1. **A transform op in the display list** (rotate/scale a run of ops). On the
+   desktop every turned label (`axisLabel.rotate`, the labels of a tree, a
+   sunburst and a circular graph, and those along a graph's edges) is drawn
+   as its glyphs' outlines (`item::GlyphOutlines`), turned about its anchor
+   and filled; a label with a glyph that has no outline (a bitmap emoji)
+   stands upright whole instead. On the web a glyph run is the page's own
+   text, with no outlines to turn, so turned labels stand upright there, and
+   vertical axis names stand upright on both. The layout is the core's and
+   the same on both: `describe()` gives a turned label's box as drawn on the
+   desktop and its `rotate` in ECharts' degrees, and a grid that contains
+   its labels makes that box's room, on the web too, where the upright
+   label fits inside it. The scenarios that check a turned label are
+   `@native-only`.
 2. **A clip op.** The series are clipped to the grid (`clip: true`) by
    geometry in the core: lines are cut, bars are clamped. Text and symbols
    half outside are left whole or dropped.
@@ -498,7 +508,8 @@ and `expandAndCollapse: false` shows every level and ignores clicks. Nodes
 that appear grow out of where their parent was. Nodes that fold away go at
 once, not into their parent. `layout: "radial"` puts the root in the middle
 and each level on a ring further out. Each label sits along its ray, but it
-is drawn upright, as every rotated label is (see "Missing").
+is turned along it on the desktop and drawn upright on the web (see
+"Missing").
 
 A graph's edges end in symbols and carry labels as ECharts' do
 (`edgeVisual.ts`, `adjustEdge.ts`, `helper/Line.ts`): an end with a symbol
