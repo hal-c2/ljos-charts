@@ -2548,6 +2548,39 @@ mod tests {
     }
 
     #[test]
+    fn containing_ten_thousand_labels_takes_near_linear_work_a_pass() {
+        // Every one of 10,000 categories labelled (`interval: 0`), the
+        // names of differing widths, turned so that they all fit beside
+        // the axis. Each fit of the grid holds every label, and its steps
+        // are counted, not timed: comparing every floor with every cap
+        // would take on the order of n * n.
+        let names: Vec<String> = (0..10_000)
+            .map(|i| format!("{}{i}", "w".repeat(i * 7 % 23)))
+            .collect();
+        let values: Vec<f64> = (0..10_000).map(|i| (i % 17) as f64).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": names, "axisLabel": {"interval": 0, "rotate": 90}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": values}],
+            }),
+            true,
+        );
+        crate::cartesian::take_most_work();
+        c.build((1200.0, 800.0), &Estimate, Anim::default());
+        let (steps, held) = crate::cartesian::take_most_work();
+        assert!(held >= 10_000, "every label is held by one fit: {held}");
+        let n = (2 * held + 4) as f64;
+        let bound = (8.0 * n * n.log2()) as usize;
+        assert!(
+            steps > held && steps <= bound,
+            "{steps} steps for {held} labels, past {bound}"
+        );
+    }
+
+    #[test]
     fn contained_labels_stay_inside_the_grid_along_their_axis() {
         // A line's days start and end on the grid's edges, so the first and
         // the last label are half outside it unless the grid makes room.

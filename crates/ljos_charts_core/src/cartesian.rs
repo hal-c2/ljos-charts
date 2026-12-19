@@ -1406,8 +1406,6 @@ fn axis_labels(
         .collect()
 }
 
-/// The box a label covers, a line as tall as its size, turned about its
-/// anchor as it is drawn.
 /// How a label reaches past the margins of one direction of a grid: from
 /// its base, at a fixed `share` of the grid's length, by `before` towards
 /// the start and `after` towards the end. `None` holds that edge free.
@@ -1436,20 +1434,97 @@ impl Reach {
 /// The longest grid within `len` from `start` that keeps every reach inside
 /// it, as its start and length. A grid `w` long from `l` holds a reach when
 /// `l + share * w - before >= start` and `l + share * w + after <= start +
-/// len`; every pair of those bounds on `l` caps or floors `w`, and the
-/// widest grid is the least cap. Labels that cannot fit even on their own
-/// are left out, as no grid would hold them, and if the rest still cannot
-/// leave a grid a pixel long the grid keeps the whole length rather than
-/// collapse.
+/// len`; the widest `w` for which some `l` meets them all is solved for in
+/// [`solve`]. Labels that cannot fit even on their own are left out, as no
+/// grid would hold them, and if the rest still cannot leave a grid a pixel
+/// long the grid keeps the whole length rather than collapse.
 fn fit(reaches: &[Reach], start: f64, len: f64) -> (f64, f64) {
     let alone = |r: &Reach| r.before.unwrap_or(0.0) + r.after.unwrap_or(0.0) <= len;
     let kept: Vec<Reach> = reaches.iter().copied().filter(alone).collect();
-    solve(&kept, start, len).unwrap_or((start, len))
+    #[cfg(test)]
+    let before = WORK.with(|w| w.get());
+    let fitted = solve(&kept, start, len);
+    #[cfg(test)]
+    MOST.with(|m| m.set(m.get().max((WORK.with(|w| w.get()) - before, kept.len()))));
+    fitted.unwrap_or((start, len))
+}
+
+/// A bound on the grid as a line in its length `w`: how far it needs the
+/// grid's start to sit from `start` (a floor) or how much of `len` it takes
+/// up past the grid's start (a cap), `at + slope * w`.
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    slope: f64,
+    at: f64,
+}
+
+impl Line {
+    fn of(&self, w: f64) -> f64 {
+        self.at + self.slope * w
+    }
+}
+
+/// The lines that are highest for some length, by rising slope, and the
+/// lengths where each hands over to the next. Every label of a dense axis
+/// is a bound, so this keeps the solve near linear: comparing every floor
+/// with every cap made one pass quadratic in the labels drawn.
+fn envelope(mut lines: Vec<Line>) -> (Vec<Line>, Vec<f64>) {
+    lines.sort_by(|a, b| {
+        work(1);
+        a.slope.total_cmp(&b.slope).then(a.at.total_cmp(&b.at))
+    });
+    let mut hull: Vec<Line> = Vec::with_capacity(lines.len());
+    for l in lines {
+        work(1);
+        // Of lines as steep, only the highest is ever the top one.
+        if hull.last().is_some_and(|h| h.slope == l.slope) {
+            hull.pop();
+        }
+        // A middle line that the two beside it overtake before it ever
+        // leads is never the highest.
+        while hull.len() >= 2 {
+            work(1);
+            let (a, b) = (hull[hull.len() - 2], hull[hull.len() - 1]);
+            if (a.at - l.at) * (b.slope - a.slope) <= (a.at - b.at) * (l.slope - a.slope) {
+                hull.pop();
+            } else {
+                break;
+            }
+        }
+        hull.push(l);
+    }
+    let cuts = hull
+        .windows(2)
+        .map(|p| (p[0].at - p[1].at) / (p[1].slope - p[0].slope))
+        .collect();
+    (hull, cuts)
+}
+
+/// Walks an envelope's lines along rising lengths.
+struct Walk<'a> {
+    hull: &'a [Line],
+    cuts: &'a [f64],
+    k: usize,
+}
+
+impl Walk<'_> {
+    fn at(&mut self, w: f64) -> Line {
+        while self.k < self.cuts.len() && self.cuts[self.k] < w {
+            work(1);
+            self.k += 1;
+        }
+        self.hull[self.k]
+    }
 }
 
 fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
     // The grid's own ends: it starts no earlier than `start` and ends no
-    // later than `start + len`.
+    // later than `start + len`. A grid `w` long, from `start + s`, needs
+    // `s >= before - share * w` for every floor and `s <= len - after -
+    // share * w` for every cap, so it fits when the highest floor line
+    // plus the highest cap line stays within `len`. That sum only bends
+    // upwards as `w` grows, so the lengths that fit are one run, and the
+    // widest is where it last stays within `len`.
     let mut lows: Vec<(f64, f64)> = vec![(0.0, 0.0)];
     let mut highs: Vec<(f64, f64)> = vec![(1.0, 0.0)];
     for r in reaches {
@@ -1460,39 +1535,76 @@ fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
             highs.push((r.share, after));
         }
     }
-    // Keep only the bounds that bind for some length: a floor nearer the
-    // start that reaches no further is never the one that holds.
-    let front = |mut v: Vec<(f64, f64)>, rising: bool| {
-        v.sort_by(|a, b| {
-            let o = a.0.total_cmp(&b.0);
-            if rising { o } else { o.reverse() }
-        });
-        let mut out: Vec<(f64, f64)> = Vec::new();
-        for (share, by) in v {
-            if out.last().is_none_or(|&(_, top)| by > top) {
-                out.push((share, by));
-            }
+    let line = |sign: f64| {
+        move |&(share, by): &(f64, f64)| Line {
+            slope: sign * share,
+            at: by,
         }
-        out
     };
-    let lows = front(lows, true);
-    let highs = front(highs, false);
-    let (mut most, mut least) = (len, 0.0f64);
-    for &(fl, a) in &lows {
-        for &(fh, b) in &highs {
-            let room = len - a - b;
-            let d = fh - fl;
-            if d > 1e-12 {
-                most = most.min(room / d);
-            } else if d < -1e-12 {
-                // `w * d <= room` with `d` below zero floors `w`.
-                least = least.max(room / d);
-            } else if room < 0.0 {
-                return None;
-            }
+    let (low, low_cuts) = envelope(lows.iter().map(line(-1.0)).collect());
+    let (high, high_cuts) = envelope(highs.iter().map(line(1.0)).collect());
+    // Between these lengths the same two lines lead, so the sum is
+    // straight and need only be read at them.
+    let mut at: Vec<f64> = low_cuts
+        .iter()
+        .chain(&high_cuts)
+        .copied()
+        .filter(|&w| w > 0.0 && w < len)
+        .collect();
+    at.push(0.0);
+    at.push(len);
+    at.sort_by(|a, b| {
+        work(1);
+        a.total_cmp(b)
+    });
+    at.dedup();
+    let mut lw = Walk {
+        hull: &low,
+        cuts: &low_cuts,
+        k: 0,
+    };
+    let mut hw = Walk {
+        hull: &high,
+        cuts: &high_cuts,
+        k: 0,
+    };
+    let mut last = None;
+    for (i, &w) in at.iter().enumerate() {
+        work(1);
+        if lw.at(w).of(w) + hw.at(w).of(w) <= len {
+            last = Some(i);
         }
     }
-    if most < least || most < 1.0 {
+    let i = last?;
+    let most = match at.get(i + 1) {
+        None => len,
+        Some(&next) => {
+            // The sum crosses `len` on the straight run after the last
+            // length that fits: solve the two lines leading there.
+            let mid = at[i] + (next - at[i]) / 2.0;
+            let (lw, hw) = (
+                Walk {
+                    hull: &low,
+                    cuts: &low_cuts,
+                    k: 0,
+                }
+                .at(mid),
+                Walk {
+                    hull: &high,
+                    cuts: &high_cuts,
+                    k: 0,
+                }
+                .at(mid),
+            );
+            let d = lw.slope + hw.slope;
+            if d > 1e-12 {
+                ((len - lw.at - hw.at) / d).clamp(at[i], next)
+            } else {
+                at[i]
+            }
+        }
+    };
+    if most < 1.0 {
         return None;
     }
     let from = lows
@@ -1502,6 +1614,35 @@ fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
     Some((from, most))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The steps each solve took, for tests that bound them.
+    static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The most steps one fit took, with the labels it held.
+    static MOST: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+#[inline]
+fn work(_n: usize) {
+    #[cfg(test)]
+    WORK.with(|w| w.set(w.get() + _n));
+}
+
+/// The most steps any one fit on this thread took since the last call,
+/// and how many labels that fit held.
+#[cfg(test)]
+pub(crate) fn take_most_work() -> (usize, usize) {
+    MOST.with(|m| m.replace((0, 0)))
+}
+
+/// Steps taken by solves on this thread since the last call.
+#[cfg(test)]
+pub(crate) fn take_work() -> usize {
+    WORK.with(|w| w.replace(0))
+}
+
+/// The box a label covers, a line as tall as its size, turned about its
+/// anchor as it is drawn.
 fn label_box(ctx: &Ctx, t: &Text) -> Rect {
     // Each line counts as tall as the backend sets its lines apart.
     let lines = lines(&t.text);
@@ -3020,7 +3161,65 @@ fn draw_heatmap(
 
 #[cfg(test)]
 mod tests {
-    use super::{Reach, fit};
+    use super::{Reach, fit, solve, take_work};
+
+    /// The solve as first written: every floor against every cap. Right,
+    /// but quadratic in the labels; the envelope solve must agree with it.
+    fn solve_pairs(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
+        pairs(reaches, start, len).0
+    }
+
+    /// The pairwise solve's result, and how many pairs it compared.
+    fn pairs(reaches: &[Reach], start: f64, len: f64) -> (Option<(f64, f64)>, usize) {
+        let mut lows: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+        let mut highs: Vec<(f64, f64)> = vec![(1.0, 0.0)];
+        for r in reaches {
+            if let Some(before) = r.before {
+                lows.push((r.share, before));
+            }
+            if let Some(after) = r.after {
+                highs.push((r.share, after));
+            }
+        }
+        let front = |mut v: Vec<(f64, f64)>, rising: bool| {
+            v.sort_by(|a, b| {
+                let o = a.0.total_cmp(&b.0);
+                if rising { o } else { o.reverse() }
+            });
+            let mut out: Vec<(f64, f64)> = Vec::new();
+            for (share, by) in v {
+                if out.last().is_none_or(|&(_, top)| by > top) {
+                    out.push((share, by));
+                }
+            }
+            out
+        };
+        let lows = front(lows, true);
+        let highs = front(highs, false);
+        let compared = lows.len() * highs.len();
+        let (mut most, mut least) = (len, 0.0f64);
+        for &(fl, a) in &lows {
+            for &(fh, b) in &highs {
+                let room = len - a - b;
+                let d = fh - fl;
+                if d > 1e-12 {
+                    most = most.min(room / d);
+                } else if d < -1e-12 {
+                    least = least.max(room / d);
+                } else if room < 0.0 {
+                    return (None, compared);
+                }
+            }
+        }
+        if most < least || most < 1.0 {
+            return (None, compared);
+        }
+        let from = lows
+            .iter()
+            .map(|&(share, by)| start + by - share * most)
+            .fold(start, f64::max);
+        (Some((from, most)), compared)
+    }
 
     fn reach(share: f64, before: Option<f64>, after: Option<f64>) -> Reach {
         Reach {
@@ -3028,6 +3227,108 @@ mod tests {
             before,
             after,
         }
+    }
+
+    /// A small fixed-seed generator, so a failing case can be replayed.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    /// Labels along an axis of `n` categories with differing widths, as a
+    /// dense category axis with every label drawn gives them.
+    fn dense(rng: &mut Lcg, n: usize, len: f64) -> Vec<Reach> {
+        (0..n)
+            .map(|i| {
+                let share = (i as f64 + 0.5) / n as f64;
+                let half = 2.0 + rng.next() * len * 0.2;
+                let roll = rng.next();
+                reach(
+                    share,
+                    (roll > 0.1).then_some(share * len + half),
+                    (roll < 0.9).then_some((1.0 - share) * len + half - len * rng.next() * 0.5),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_envelope_solve_agrees_with_every_pair() {
+        let mut rng = Lcg(7);
+        for case in 0..4000 {
+            let len = 50.0 + rng.next() * 900.0;
+            let n = 1 + (rng.next() * 40.0) as usize;
+            let reaches: Vec<Reach> = if case % 2 == 0 {
+                dense(&mut rng, n, len)
+            } else {
+                // Free shares, repeats among them, and reaches of any sign.
+                (0..n)
+                    .map(|_| {
+                        let share = (rng.next() * 8.0).round() / 8.0;
+                        let by = |r: &mut Lcg| (r.next() > 0.2).then(|| (r.next() - 0.3) * len);
+                        let before = by(&mut rng);
+                        reach(share, before, by(&mut rng))
+                    })
+                    .collect()
+            };
+            let start = rng.next() * 20.0;
+            let got = solve(&reaches, start, len);
+            let want = solve_pairs(&reaches, start, len);
+            match (got, want) {
+                (None, None) => {}
+                (Some((f, w)), Some((wf, ww))) => assert!(
+                    (w - ww).abs() < 1e-6 && (f - wf).abs() < 1e-6,
+                    "case {case}: {got:?} != {want:?} for {reaches:?} in {len}"
+                ),
+                _ => panic!("case {case}: {got:?} != {want:?} for {reaches:?} in {len}"),
+            }
+        }
+    }
+
+    #[test]
+    fn one_solve_of_ten_thousand_labels_takes_near_linear_work() {
+        // 10,000 labels, every one drawn (`interval: 0`), reaching further
+        // back the further along they sit and further on the further back,
+        // each less than the last: every label is a floor and a cap that
+        // can bind, so the pairwise solve compared all n * n of them.
+        // Steps are counted, not timed.
+        let n = 10_000;
+        let len = 4000.0;
+        let reaches: Vec<Reach> = (0..n)
+            .map(|i| {
+                let share = (i as f64 + 0.5) / n as f64;
+                reach(
+                    share,
+                    Some(2.0 + 300.0 * share.sqrt()),
+                    Some(2.0 + 300.0 * (1.0 - share).sqrt()),
+                )
+            })
+            .collect();
+        take_work();
+        let fitted = solve(&reaches, 0.0, len);
+        let steps = take_work();
+        let (want, compared) = pairs(&reaches, 0.0, len);
+        assert!(compared >= n * n, "the pairwise solve compared {compared}");
+        let m = (2 * n + 2) as f64;
+        let bound = (8.0 * m * m.log2()) as usize;
+        assert!(
+            steps > n && steps <= bound,
+            "{steps} steps for {n} labels, past {bound}"
+        );
+        let (Some((f, w)), Some((wf, ww))) = (fitted, want) else {
+            panic!("{fitted:?} != {want:?}");
+        };
+        assert!(
+            (f - wf).abs() < 1e-6 && (w - ww).abs() < 1e-6,
+            "{fitted:?} != {want:?}"
+        );
     }
 
     #[test]
