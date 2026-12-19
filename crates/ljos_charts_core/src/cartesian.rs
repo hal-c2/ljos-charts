@@ -27,6 +27,7 @@ use crate::option::{at, flag, list, num, text};
 use crate::scale::{Fixed, IntervalScale, Scale};
 use crate::scene::{
     Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text, clip_polygon, clip_polyline,
+    line_feeds, lines,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -276,7 +277,6 @@ fn grid<'a>(
     xs: &mut [AxisDef<'a>],
     ys: &mut [AxisDef<'a>],
 ) {
-    let theme = ctx.theme;
     let in_grid = |defs: &[AxisDef], i: usize| defs.get(i).is_some_and(|a| axis_grid(a.opt) == g);
     let mut laid: Vec<Laid> = Vec::new();
     let mut nth_on_dataset = 0usize;
@@ -626,66 +626,159 @@ fn grid<'a>(
             d.insert(k.clone(), v.clone());
         }
     }
+    // Each axis laid along a rectangle's sides.
+    let infos_at = |rect: Rect| -> HashMap<String, AxisInfo> {
+        xs.iter()
+            .chain(ys.iter())
+            .filter(|a| axis_grid(a.opt) == g)
+            .map(|def| {
+                let (scale, offset) = scales[&def.key].clone();
+                let inverse = flag(def.opt, "inverse").unwrap_or(false);
+                let (mut start, mut end) = if def.x {
+                    (rect.x, rect.right())
+                } else {
+                    (rect.bottom(), rect.y)
+                };
+                if inverse {
+                    std::mem::swap(&mut start, &mut end);
+                }
+                let precision = match &scale {
+                    Scale::Value(s) => s.precision,
+                    _ => 0,
+                };
+                let info = AxisInfo {
+                    key: def.key.clone(),
+                    horizontal: def.x,
+                    scale,
+                    offset,
+                    start,
+                    end,
+                    categories: def.categories.clone(),
+                    time: def.kind == Kind::Time,
+                    full: fulls[&def.key],
+                    shadow: Vec::new(),
+                    precision: if def.kind == Kind::Time { 0 } else { precision },
+                    labels: Vec::new(),
+                };
+                (def.key.clone(), info)
+            })
+            .collect()
+    };
+
     let mut rect = place(&gopt, area, (area.w, area.h));
-    let label_size = ctx.font(at(&gopt, "axisLabel"), theme.font_size);
-    if flag(grid_opt, "containLabel").unwrap_or(false) {
-        for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
-            let (scale, offset) = &scales[&def.key];
-            let size = ctx.font(at(def.opt, "axisLabel"), label_size);
-            let labels = tick_labels(def, scale, *offset, 1);
-            let widest = labels
-                .iter()
-                .map(|(_, t)| ctx.measure.width(t, size, false))
-                .fold(0.0, f64::max);
-            let room = if def.x {
-                f64::from(size) + 8.0
-            } else {
-                widest + 8.0
-            };
-            match position(def) {
-                Side::Left => rect = Rect::new(rect.x + room, rect.y, rect.w - room, rect.h),
-                Side::Right => rect.w -= room,
-                Side::Top => rect = Rect::new(rect.x, rect.y + room, rect.w, rect.h - room),
-                Side::Bottom => rect.h -= room,
+    let on_grid = || {
+        xs.iter()
+            .chain(ys.iter())
+            .filter(move |a| axis_grid(a.opt) == g)
+    };
+    // How each axis shows its labels on the grid it ends with.
+    let mut plans: HashMap<String, Plan> = HashMap::new();
+    if flag(grid_opt, "containLabel").unwrap_or(false) && rect.w >= 1.0 && rect.h >= 1.0 {
+        // The grid shrinks so that every label its axes draw stays inside
+        // the margins, as ECharts 6's `outerBounds` keeps them: beside an
+        // axis for the room its labels take, and along it for the half of
+        // an end label centred on the grid's first or last tick. A label
+        // sits at a fixed share of the grid's width or height (a category's
+        // band, the side its axis is on, or the other axis's zero it
+        // crosses at) and reaches a fixed distance either side of that, so
+        // the widest grid that holds every label is solved for directly,
+        // one direction at a time.
+        //
+        // Only which labels are drawn, and whether they are turned, depends
+        // on the grid's size: an automatic interval keeps fewer labels on a
+        // shorter axis. Each pass plans the labels on the grid the last one
+        // found, holding on to the longest interval and an upright plan
+        // once seen, so the plans only move one way and the passes end; the
+        // grid drawn is the one solved for the labels it draws.
+        let outer = rect;
+        let mut infos = infos_at(rect);
+        for def in on_grid() {
+            plans.insert(def.key.clone(), plan(ctx, def, &infos[&def.key], Plan::ANY));
+        }
+        for pass in 0..64 {
+            let (mut across, mut down) = (Vec::new(), Vec::new());
+            for def in on_grid() {
+                let info = &infos[&def.key];
+                let others: &[AxisDef] = if def.x { ys } else { xs };
+                let zero = on_zero(def, others, &infos, g);
+                let inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
+                let far = matches!(position(def), Side::Right | Side::Bottom);
+                let cross = zero.unwrap_or_else(|| edge(def, rect));
+                // The axis line, and its labels with it, is moved onto
+                // the pixel grid by up to half a pixel, and which way
+                // changes as the grid does: each label is held in
+                // wherever that puts it, so the grid found holds it too.
+                let snap = crisp(cross, line_width(def)) - cross;
+                let (along, beside) = if def.x {
+                    (&mut across, &mut down)
+                } else {
+                    (&mut down, &mut across)
+                };
+                let (a_start, a_len, s_start, s_len) = if def.x {
+                    (rect.x, rect.w, rect.y, rect.h)
+                } else {
+                    (rect.y, rect.h, rect.x, rect.w)
+                };
+                // An axis on its side of the grid stays there as the grid
+                // moves, its offset out from it; one on the other's zero
+                // stays at that value's share of the grid.
+                let share = match zero {
+                    Some(z) => (z - s_start) / s_len,
+                    None if far => 1.0,
+                    None => 0.0,
+                };
+                for label in axis_labels(ctx, def, info, rect, zero, plans[&def.key]) {
+                    let b = label_box(ctx, &label);
+                    let (a_at, a_lo, a_hi, s_lo, s_hi) = if def.x {
+                        (label.at.x, b.x, b.right(), b.y, b.bottom())
+                    } else {
+                        (label.at.y, b.y, b.bottom(), b.x, b.right())
+                    };
+                    along.push(Reach::at(
+                        (a_at - a_start) / a_len,
+                        a_start,
+                        a_len,
+                        a_lo,
+                        a_hi,
+                    ));
+                    let mut reach = Reach::at(share, s_start, s_len, s_lo, s_hi);
+                    reach.before = reach.before.map(|by| by + snap + 0.5);
+                    reach.after = reach.after.map(|by| by - snap + 0.5);
+                    // A label drawn inside the grid from its edge hangs
+                    // into it: shrinking the grid cannot pull it back
+                    // across the far margin, so only its outer edge is
+                    // held. One on the other axis's zero moves with the
+                    // grid on both sides, and is held on both.
+                    if inside && zero.is_none() {
+                        if far {
+                            reach.before = None;
+                        } else {
+                            reach.after = None;
+                        }
+                    }
+                    beside.push(reach);
+                }
             }
+            let (x, w) = fit(&across, outer.x, outer.w);
+            let (y, h) = fit(&down, outer.y, outer.h);
+            rect = Rect::new(x, y, w, h);
+            infos = infos_at(rect);
+            let next: HashMap<String, Plan> = on_grid()
+                .map(|def| {
+                    let p = plan(ctx, def, &infos[&def.key], plans[&def.key]);
+                    (def.key.clone(), p)
+                })
+                .collect();
+            // The last pass keeps the plans it was solved for, so the
+            // grid still holds every label it draws.
+            if next == plans || pass == 63 {
+                break;
+            }
+            plans = next;
         }
     }
 
-    let infos: HashMap<String, AxisInfo> = xs
-        .iter()
-        .chain(ys.iter())
-        .filter(|a| axis_grid(a.opt) == g)
-        .map(|def| {
-            let (scale, offset) = scales[&def.key].clone();
-            let inverse = flag(def.opt, "inverse").unwrap_or(false);
-            let (mut start, mut end) = if def.x {
-                (rect.x, rect.right())
-            } else {
-                (rect.bottom(), rect.y)
-            };
-            if inverse {
-                std::mem::swap(&mut start, &mut end);
-            }
-            let precision = match &scale {
-                Scale::Value(s) => s.precision,
-                _ => 0,
-            };
-            let info = AxisInfo {
-                key: def.key.clone(),
-                horizontal: def.x,
-                scale,
-                offset,
-                start,
-                end,
-                categories: def.categories.clone(),
-                time: def.kind == Kind::Time,
-                full: fulls[&def.key],
-                shadow: Vec::new(),
-                precision: if def.kind == Kind::Time { 0 } else { precision },
-            };
-            (def.key.clone(), info)
-        })
-        .collect();
+    let mut infos = infos_at(rect);
 
     let log_of = |key: &str| {
         xs.iter()
@@ -718,15 +811,29 @@ fn grid<'a>(
             .all(|a| a.kind != Kind::Category)
     };
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
+        let zero = zero_cross.get(&def.key).copied();
+        let plan = plans
+            .get(&def.key)
+            .copied()
+            .unwrap_or_else(|| plan(ctx, def, &infos[&def.key], Plan::ANY));
+        let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero, plan);
+        let boxes = labels
+            .iter()
+            .map(|t| (t.text.clone(), label_box(ctx, t), t.rotate))
+            .collect();
         draw_axis(
             ctx,
             scene,
             def,
             &infos[&def.key],
             rect,
-            zero_cross.get(&def.key).copied(),
+            zero,
             other_is_value(def),
+            labels,
         );
+        if let Some(info) = infos.get_mut(&def.key) {
+            info.labels = boxes;
+        }
     }
 
     // Bars share each band of their base axis.
@@ -1077,8 +1184,50 @@ fn tick_labels(def: &AxisDef, scale: &Scale, offset: f64, step: usize) -> Vec<(f
     }
 }
 
-/// `axisTickLabelBuilder`'s automatic interval: every how many categories a label fits.
-fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32) -> usize {
+/// How an axis shows its labels: every `step`th, turned as `axisLabel.rotate`
+/// asks or upright.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Plan {
+    step: usize,
+    turned: bool,
+}
+
+impl Plan {
+    /// No plan yet: every label, turned if asked.
+    const ANY: Plan = Plan {
+        step: 1,
+        turned: true,
+    };
+}
+
+/// The labels of an axis on the grid it has, with an interval no shorter
+/// than `least`'s, and turned only if `least`'s are and the backend can turn
+/// every one of them. An axis whose labels cannot all turn shows them all
+/// upright, laid out, spaced and given room as upright labels, so the room
+/// a grid makes is the room they are drawn in on every backend.
+fn plan(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, least: Plan) -> Plan {
+    let size = ctx.font(at(def.opt, "axisLabel"), ctx.theme.font_size);
+    let upright = || Plan {
+        step: label_step(ctx, def, info, size, false).max(least.step),
+        turned: false,
+    };
+    if num(def.opt, "axisLabel.rotate").unwrap_or(0.0) == 0.0 || !least.turned {
+        return upright();
+    }
+    let step = label_step(ctx, def, info, size, true).max(least.step);
+    let turns = tick_labels(def, &info.scale, info.offset, step)
+        .iter()
+        .all(|(_, label)| ctx.measure.turns(&line_feeds(label), size, false));
+    if turns {
+        Plan { step, turned: true }
+    } else {
+        upright()
+    }
+}
+
+/// `axisTickLabelBuilder`'s automatic interval: every how many categories a
+/// label fits, upright or turned.
+fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32, turned: bool) -> usize {
     let Scale::Category { count, .. } = info.scale else {
         return 1;
     };
@@ -1089,8 +1238,7 @@ fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32) -> usize {
     if band <= 0.0 || count == 0 {
         return 1;
     }
-    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
-    let need = if def.x && rotate == 0.0 {
+    let need = if def.x && !turned {
         def.categories
             .iter()
             .map(|c| ctx.measure.width(c, size, false))
@@ -1161,6 +1309,375 @@ fn crisp(v: f64, width: f64) -> f64 {
     }
 }
 
+/// Where an axis's line runs across the grid when nothing crosses it: on
+/// its side of the grid, moved out by its offset.
+fn edge(def: &AxisDef, rect: Rect) -> f64 {
+    let offset = num(def.opt, "offset").unwrap_or(0.0);
+    match position(def) {
+        Side::Bottom => rect.bottom() + offset,
+        Side::Top => rect.y - offset,
+        Side::Left => rect.x - offset,
+        Side::Right => rect.right() + offset,
+    }
+}
+
+fn line_width(def: &AxisDef) -> f64 {
+    num(def.opt, "axisLine.lineStyle.width").unwrap_or(1.0)
+}
+
+/// The labels an axis draws, placed as `plan` says, beside the line where
+/// it crosses the other axis. A label the scene would not draw (empty, or
+/// wholly transparent) is left out, so it takes no room and is not listed.
+fn axis_labels(
+    ctx: &Ctx,
+    def: &AxisDef,
+    info: &AxisInfo,
+    rect: Rect,
+    zero: Option<f64>,
+    plan: Plan,
+) -> Vec<Text> {
+    if !flag(def.opt, "show").unwrap_or(true) || !flag(def.opt, "axisLabel.show").unwrap_or(true) {
+        return Vec::new();
+    }
+    let theme = ctx.theme;
+    let side = position(def);
+    let cross = zero.unwrap_or_else(|| edge(def, rect));
+    let c = crisp(cross, line_width(def));
+    let out_dir = match side {
+        Side::Bottom | Side::Right => 1.0,
+        Side::Top | Side::Left => -1.0,
+    };
+    let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
+    let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
+    let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
+    let rotate = if plan.turned {
+        num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians()
+    } else {
+        0.0
+    };
+    let step = plan.step;
+    let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
+    let ldir = if label_inside { -out_dir } else { out_dir };
+    tick_labels(def, &info.scale, info.offset, step)
+        .into_iter()
+        .map(|(v, label)| {
+            let p = info.to_px(v);
+            let (at_pt, align, baseline) = if def.x {
+                let y = c + ldir * margin;
+                let align = if rotate == 0.0 {
+                    Align::Center
+                } else if (rotate > 0.0) == (ldir > 0.0) {
+                    Align::Right
+                } else {
+                    Align::Left
+                };
+                let baseline = if rotate != 0.0 {
+                    Baseline::Middle
+                } else if ldir > 0.0 {
+                    Baseline::Top
+                } else {
+                    Baseline::Bottom
+                };
+                (Point::new(p, y), align, baseline)
+            } else {
+                let x = c + ldir * margin;
+                (
+                    Point::new(x, p),
+                    if ldir < 0.0 {
+                        Align::Right
+                    } else {
+                        Align::Left
+                    },
+                    Baseline::Middle,
+                )
+            };
+            Text {
+                at: at_pt,
+                text: line_feeds(&label).into_owned(),
+                size,
+                color: label_color,
+                align,
+                baseline,
+                bold: false,
+                rotate: -rotate,
+            }
+        })
+        .filter(Text::drawn)
+        .collect()
+}
+
+/// How a label reaches past the margins of one direction of a grid: from
+/// its base, at a fixed `share` of the grid's length, by `before` towards
+/// the start and `after` towards the end. `None` holds that edge free.
+#[derive(Clone, Copy, Debug)]
+struct Reach {
+    share: f64,
+    before: Option<f64>,
+    after: Option<f64>,
+}
+
+impl Reach {
+    /// The reach of a box from `lo` to `hi` that moves with the base at
+    /// `share` of a grid running `len` from `start`. A box set off from its
+    /// base by a fixed distance (an axis's offset, a label's margin) reaches
+    /// that much further on one side and less on the other.
+    fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+        let base = start + share * len;
+        Reach {
+            share,
+            before: Some(base - lo),
+            after: Some(hi - base),
+        }
+    }
+}
+
+/// The longest grid within `len` from `start` that keeps every reach inside
+/// it, as its start and length. A grid `w` long from `l` holds a reach when
+/// `l + share * w - before >= start` and `l + share * w + after <= start +
+/// len`; the widest `w` for which some `l` meets them all is solved for in
+/// [`solve`]. Labels that cannot fit even on their own are left out, as no
+/// grid would hold them, and if the rest still cannot leave a grid a pixel
+/// long the grid keeps the whole length rather than collapse.
+fn fit(reaches: &[Reach], start: f64, len: f64) -> (f64, f64) {
+    let alone = |r: &Reach| r.before.unwrap_or(0.0) + r.after.unwrap_or(0.0) <= len;
+    let kept: Vec<Reach> = reaches.iter().copied().filter(alone).collect();
+    #[cfg(test)]
+    let before = WORK.with(|w| w.get());
+    let fitted = solve(&kept, start, len);
+    #[cfg(test)]
+    MOST.with(|m| m.set(m.get().max((WORK.with(|w| w.get()) - before, kept.len()))));
+    fitted.unwrap_or((start, len))
+}
+
+/// A bound on the grid as a line in its length `w`: how far it needs the
+/// grid's start to sit from `start` (a floor) or how much of `len` it takes
+/// up past the grid's start (a cap), `at + slope * w`.
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    slope: f64,
+    at: f64,
+}
+
+impl Line {
+    fn of(&self, w: f64) -> f64 {
+        self.at + self.slope * w
+    }
+}
+
+/// The lines that are highest for some length, by rising slope, and the
+/// lengths where each hands over to the next. Every label of a dense axis
+/// is a bound, so this keeps the solve near linear: comparing every floor
+/// with every cap made one pass quadratic in the labels drawn.
+fn envelope(mut lines: Vec<Line>) -> (Vec<Line>, Vec<f64>) {
+    lines.sort_by(|a, b| {
+        work(1);
+        a.slope.total_cmp(&b.slope).then(a.at.total_cmp(&b.at))
+    });
+    let mut hull: Vec<Line> = Vec::with_capacity(lines.len());
+    for l in lines {
+        work(1);
+        // Of lines as steep, only the highest is ever the top one.
+        if hull.last().is_some_and(|h| h.slope == l.slope) {
+            hull.pop();
+        }
+        // A middle line that the two beside it overtake before it ever
+        // leads is never the highest.
+        while hull.len() >= 2 {
+            work(1);
+            let (a, b) = (hull[hull.len() - 2], hull[hull.len() - 1]);
+            if (a.at - l.at) * (b.slope - a.slope) <= (a.at - b.at) * (l.slope - a.slope) {
+                hull.pop();
+            } else {
+                break;
+            }
+        }
+        hull.push(l);
+    }
+    let cuts = hull
+        .windows(2)
+        .map(|p| (p[0].at - p[1].at) / (p[1].slope - p[0].slope))
+        .collect();
+    (hull, cuts)
+}
+
+/// Walks an envelope's lines along rising lengths.
+struct Walk<'a> {
+    hull: &'a [Line],
+    cuts: &'a [f64],
+    k: usize,
+}
+
+impl Walk<'_> {
+    fn at(&mut self, w: f64) -> Line {
+        while self.k < self.cuts.len() && self.cuts[self.k] < w {
+            work(1);
+            self.k += 1;
+        }
+        self.hull[self.k]
+    }
+}
+
+fn solve(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
+    // The grid's own ends: it starts no earlier than `start` and ends no
+    // later than `start + len`. A grid `w` long, from `start + s`, needs
+    // `s >= before - share * w` for every floor and `s <= len - after -
+    // share * w` for every cap, so it fits when the highest floor line
+    // plus the highest cap line stays within `len`. That sum only bends
+    // upwards as `w` grows, so the lengths that fit are one run, and the
+    // widest is where it last stays within `len`.
+    let mut lows: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+    let mut highs: Vec<(f64, f64)> = vec![(1.0, 0.0)];
+    for r in reaches {
+        if let Some(before) = r.before {
+            lows.push((r.share, before));
+        }
+        if let Some(after) = r.after {
+            highs.push((r.share, after));
+        }
+    }
+    let line = |sign: f64| {
+        move |&(share, by): &(f64, f64)| Line {
+            slope: sign * share,
+            at: by,
+        }
+    };
+    let (low, low_cuts) = envelope(lows.iter().map(line(-1.0)).collect());
+    let (high, high_cuts) = envelope(highs.iter().map(line(1.0)).collect());
+    // Between these lengths the same two lines lead, so the sum is
+    // straight and need only be read at them.
+    let mut at: Vec<f64> = low_cuts
+        .iter()
+        .chain(&high_cuts)
+        .copied()
+        .filter(|&w| w > 0.0 && w < len)
+        .collect();
+    at.push(0.0);
+    at.push(len);
+    at.sort_by(|a, b| {
+        work(1);
+        a.total_cmp(b)
+    });
+    at.dedup();
+    let mut lw = Walk {
+        hull: &low,
+        cuts: &low_cuts,
+        k: 0,
+    };
+    let mut hw = Walk {
+        hull: &high,
+        cuts: &high_cuts,
+        k: 0,
+    };
+    let mut last = None;
+    for (i, &w) in at.iter().enumerate() {
+        work(1);
+        if lw.at(w).of(w) + hw.at(w).of(w) <= len {
+            last = Some(i);
+        }
+    }
+    let i = last?;
+    let most = match at.get(i + 1) {
+        None => len,
+        Some(&next) => {
+            // The sum crosses `len` on the straight run after the last
+            // length that fits: solve the two lines leading there.
+            let mid = at[i] + (next - at[i]) / 2.0;
+            let (lw, hw) = (
+                Walk {
+                    hull: &low,
+                    cuts: &low_cuts,
+                    k: 0,
+                }
+                .at(mid),
+                Walk {
+                    hull: &high,
+                    cuts: &high_cuts,
+                    k: 0,
+                }
+                .at(mid),
+            );
+            let d = lw.slope + hw.slope;
+            if d > 1e-12 {
+                ((len - lw.at - hw.at) / d).clamp(at[i], next)
+            } else {
+                at[i]
+            }
+        }
+    };
+    if most < 1.0 {
+        return None;
+    }
+    let from = lows
+        .iter()
+        .map(|&(share, by)| start + by - share * most)
+        .fold(start, f64::max);
+    Some((from, most))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The steps each solve took, for tests that bound them.
+    static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The most steps one fit took, with the labels it held.
+    static MOST: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+#[inline]
+fn work(_n: usize) {
+    #[cfg(test)]
+    WORK.with(|w| w.set(w.get() + _n));
+}
+
+/// The most steps any one fit on this thread took since the last call,
+/// and how many labels that fit held.
+#[cfg(test)]
+pub(crate) fn take_most_work() -> (usize, usize) {
+    MOST.with(|m| m.replace((0, 0)))
+}
+
+/// Steps taken by solves on this thread since the last call.
+#[cfg(test)]
+pub(crate) fn take_work() -> usize {
+    WORK.with(|w| w.replace(0))
+}
+
+/// The box a label covers, a line as tall as its size, turned about its
+/// anchor as it is drawn.
+fn label_box(ctx: &Ctx, t: &Text) -> Rect {
+    // Each line counts as tall as the backend sets its lines apart.
+    let lines = lines(&t.text);
+    let w = lines
+        .iter()
+        .map(|line| ctx.measure.width(line, t.size, t.bold))
+        .fold(0.0, f64::max);
+    let h = ctx.measure.line_height(t.size, t.bold) * lines.len() as f64;
+    let x = match t.align {
+        Align::Left => 0.0,
+        Align::Center => -w / 2.0,
+        Align::Right => -w,
+    };
+    let y = match t.baseline {
+        Baseline::Top => 0.0,
+        Baseline::Middle => -h / 2.0,
+        Baseline::Bottom => -h,
+    };
+    if t.rotate == 0.0 {
+        return Rect::new(t.at.x + x, t.at.y + y, w, h);
+    }
+    let (sin, cos) = t.rotate.sin_cos();
+    let corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+        .map(|(cx, cy)| (t.at.x + cx * cos - cy * sin, t.at.y + cx * sin + cy * cos));
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (cx, cy) in corners {
+        x0 = x0.min(cx);
+        y0 = y0.min(cy);
+        x1 = x1.max(cx);
+        y1 = y1.max(cy);
+    }
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_axis(
     ctx: &Ctx,
     scene: &mut Scene,
@@ -1169,6 +1686,7 @@ fn draw_axis(
     rect: Rect,
     zero: Option<f64>,
     both_value: bool,
+    labels: Vec<Text>,
 ) {
     if !flag(def.opt, "show").unwrap_or(true) {
         return;
@@ -1248,61 +1766,16 @@ fn draw_axis(
     }
     let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
     let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
-    let label_color = crate::option::color(def.opt, "axisLabel.color").unwrap_or(theme.axis_label);
     let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
     let mut extent = 0.0f64;
-    if flag(def.opt, "axisLabel.show").unwrap_or(true) {
-        let step = label_step(ctx, def, info, size);
-        let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
-        let ldir = if label_inside { -out_dir } else { out_dir };
-        for (v, label) in tick_labels(def, &info.scale, info.offset, step) {
-            let p = info.to_px(v);
-            let w = ctx.measure.width(&label, size, false);
-            extent = extent.max(if def.x {
-                f64::from(size) + w * rotate.sin().abs()
-            } else {
-                w
-            });
-            let (at_pt, align, baseline) = if def.x {
-                let y = c + ldir * margin;
-                let align = if rotate == 0.0 {
-                    Align::Center
-                } else if (rotate > 0.0) == (ldir > 0.0) {
-                    Align::Right
-                } else {
-                    Align::Left
-                };
-                let baseline = if rotate != 0.0 {
-                    Baseline::Middle
-                } else if ldir > 0.0 {
-                    Baseline::Top
-                } else {
-                    Baseline::Bottom
-                };
-                (Point::new(p, y), align, baseline)
-            } else {
-                let x = c + ldir * margin;
-                (
-                    Point::new(x, p),
-                    if ldir < 0.0 {
-                        Align::Right
-                    } else {
-                        Align::Left
-                    },
-                    Baseline::Middle,
-                )
-            };
-            scene.text(Text {
-                at: at_pt,
-                text: label,
-                size,
-                color: label_color,
-                align,
-                baseline,
-                bold: false,
-                rotate: -rotate,
-            });
-        }
+    for label in labels {
+        let w = ctx.measure.width(&label.text, size, false);
+        extent = extent.max(if def.x {
+            f64::from(size) + w * rotate.sin().abs()
+        } else {
+            w
+        });
+        scene.text(label);
     }
     if let Some(name) = text(def.opt, "name").filter(|n| !n.is_empty()) {
         let gap = num(def.opt, "nameGap").unwrap_or(15.0);
@@ -2683,5 +3156,229 @@ fn draw_heatmap(
             color,
             raw: l.raw[k].clone(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reach, fit, solve, take_work};
+
+    /// The solve as first written: every floor against every cap. Right,
+    /// but quadratic in the labels; the envelope solve must agree with it.
+    fn solve_pairs(reaches: &[Reach], start: f64, len: f64) -> Option<(f64, f64)> {
+        pairs(reaches, start, len).0
+    }
+
+    /// The pairwise solve's result, and how many pairs it compared.
+    fn pairs(reaches: &[Reach], start: f64, len: f64) -> (Option<(f64, f64)>, usize) {
+        let mut lows: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+        let mut highs: Vec<(f64, f64)> = vec![(1.0, 0.0)];
+        for r in reaches {
+            if let Some(before) = r.before {
+                lows.push((r.share, before));
+            }
+            if let Some(after) = r.after {
+                highs.push((r.share, after));
+            }
+        }
+        let front = |mut v: Vec<(f64, f64)>, rising: bool| {
+            v.sort_by(|a, b| {
+                let o = a.0.total_cmp(&b.0);
+                if rising { o } else { o.reverse() }
+            });
+            let mut out: Vec<(f64, f64)> = Vec::new();
+            for (share, by) in v {
+                if out.last().is_none_or(|&(_, top)| by > top) {
+                    out.push((share, by));
+                }
+            }
+            out
+        };
+        let lows = front(lows, true);
+        let highs = front(highs, false);
+        let compared = lows.len() * highs.len();
+        let (mut most, mut least) = (len, 0.0f64);
+        for &(fl, a) in &lows {
+            for &(fh, b) in &highs {
+                let room = len - a - b;
+                let d = fh - fl;
+                if d > 1e-12 {
+                    most = most.min(room / d);
+                } else if d < -1e-12 {
+                    least = least.max(room / d);
+                } else if room < 0.0 {
+                    return (None, compared);
+                }
+            }
+        }
+        if most < least || most < 1.0 {
+            return (None, compared);
+        }
+        let from = lows
+            .iter()
+            .map(|&(share, by)| start + by - share * most)
+            .fold(start, f64::max);
+        (Some((from, most)), compared)
+    }
+
+    fn reach(share: f64, before: Option<f64>, after: Option<f64>) -> Reach {
+        Reach {
+            share,
+            before,
+            after,
+        }
+    }
+
+    /// A small fixed-seed generator, so a failing case can be replayed.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    /// Labels along an axis of `n` categories with differing widths, as a
+    /// dense category axis with every label drawn gives them.
+    fn dense(rng: &mut Lcg, n: usize, len: f64) -> Vec<Reach> {
+        (0..n)
+            .map(|i| {
+                let share = (i as f64 + 0.5) / n as f64;
+                let half = 2.0 + rng.next() * len * 0.2;
+                let roll = rng.next();
+                reach(
+                    share,
+                    (roll > 0.1).then_some(share * len + half),
+                    (roll < 0.9).then_some((1.0 - share) * len + half - len * rng.next() * 0.5),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_envelope_solve_agrees_with_every_pair() {
+        let mut rng = Lcg(7);
+        for case in 0..4000 {
+            let len = 50.0 + rng.next() * 900.0;
+            let n = 1 + (rng.next() * 40.0) as usize;
+            let reaches: Vec<Reach> = if case % 2 == 0 {
+                dense(&mut rng, n, len)
+            } else {
+                // Free shares, repeats among them, and reaches of any sign.
+                (0..n)
+                    .map(|_| {
+                        let share = (rng.next() * 8.0).round() / 8.0;
+                        let by = |r: &mut Lcg| (r.next() > 0.2).then(|| (r.next() - 0.3) * len);
+                        let before = by(&mut rng);
+                        reach(share, before, by(&mut rng))
+                    })
+                    .collect()
+            };
+            let start = rng.next() * 20.0;
+            let got = solve(&reaches, start, len);
+            let want = solve_pairs(&reaches, start, len);
+            match (got, want) {
+                (None, None) => {}
+                (Some((f, w)), Some((wf, ww))) => assert!(
+                    (w - ww).abs() < 1e-6 && (f - wf).abs() < 1e-6,
+                    "case {case}: {got:?} != {want:?} for {reaches:?} in {len}"
+                ),
+                _ => panic!("case {case}: {got:?} != {want:?} for {reaches:?} in {len}"),
+            }
+        }
+    }
+
+    #[test]
+    fn one_solve_of_ten_thousand_labels_takes_near_linear_work() {
+        // 10,000 labels, every one drawn (`interval: 0`), reaching further
+        // back the further along they sit and further on the further back,
+        // each less than the last: every label is a floor and a cap that
+        // can bind, so the pairwise solve compared all n * n of them.
+        // Steps are counted, not timed.
+        let n = 10_000;
+        let len = 4000.0;
+        let reaches: Vec<Reach> = (0..n)
+            .map(|i| {
+                let share = (i as f64 + 0.5) / n as f64;
+                reach(
+                    share,
+                    Some(2.0 + 300.0 * share.sqrt()),
+                    Some(2.0 + 300.0 * (1.0 - share).sqrt()),
+                )
+            })
+            .collect();
+        take_work();
+        let fitted = solve(&reaches, 0.0, len);
+        let steps = take_work();
+        let (want, compared) = pairs(&reaches, 0.0, len);
+        assert!(compared >= n * n, "the pairwise solve compared {compared}");
+        let m = (2 * n + 2) as f64;
+        let bound = (8.0 * m * m.log2()) as usize;
+        assert!(
+            steps > n && steps <= bound,
+            "{steps} steps for {n} labels, past {bound}"
+        );
+        let (Some((f, w)), Some((wf, ww))) = (fitted, want) else {
+            panic!("{fitted:?} != {want:?}");
+        };
+        assert!(
+            (f - wf).abs() < 1e-6 && (w - ww).abs() < 1e-6,
+            "{fitted:?} != {want:?}"
+        );
+    }
+
+    #[test]
+    fn a_label_near_the_far_end_is_held_in_by_the_widest_grid() {
+        // The last of 100 categories reaches 389 back from its tick, in 390.
+        // Moving the grid's start moves the tick by a 200th of that, so
+        // shrinking by what sticks out would take thousands of rounds; the
+        // grid is solved for: its tick at 389 on a grid 200 long.
+        let (from, len) = fit(&[reach(0.995, Some(389.0), None)], 0.0, 390.0);
+        assert!(
+            (len - 200.0).abs() < 1e-9 && (from - 190.0).abs() < 1e-9,
+            "{from} {len}"
+        );
+        assert!((from + 0.995 * len - 389.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_label_that_cannot_fit_takes_no_room() {
+        // 537.6 wide, centred, in 128: it is left as drawn, and the end
+        // labels that can fit are still held in.
+        let reaches = [
+            reach(0.5, Some(268.8), Some(268.8)),
+            reach(1.0, Some(-8.0), Some(30.0)),
+        ];
+        assert_eq!(fit(&reaches, 8.0, 128.0), (8.0, 98.0));
+    }
+
+    #[test]
+    fn labels_that_together_cannot_fit_leave_the_grid_whole() {
+        // Each fits on its own, but both ends of the grid would have to
+        // pass each other.
+        let reaches = [
+            reach(0.0, None, Some(100.0)),
+            reach(1.0, Some(100.0), None),
+            reach(0.0, Some(60.0), None),
+            reach(1.0, None, Some(60.0)),
+        ];
+        assert_eq!(fit(&reaches, 0.0, 100.0), (0.0, 100.0));
+    }
+
+    #[test]
+    fn an_edge_held_free_takes_no_room() {
+        assert_eq!(
+            fit(&[reach(1.0, None, Some(-50.0))], 0.0, 100.0),
+            (0.0, 100.0)
+        );
+        assert_eq!(
+            fit(&[reach(1.0, Some(500.0), Some(4.0))], 0.0, 100.0),
+            (0.0, 100.0)
+        );
+        assert_eq!(fit(&[reach(1.0, None, Some(4.0))], 0.0, 100.0), (0.0, 96.0));
     }
 }

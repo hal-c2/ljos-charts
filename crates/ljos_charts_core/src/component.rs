@@ -671,7 +671,7 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
         .as_ref()
         .map(|t| {
             t.split("<br/>")
-                .flat_map(|l| l.split('\n'))
+                .flat_map(crate::scene::lines)
                 .map(str::to_owned)
                 .collect()
         })

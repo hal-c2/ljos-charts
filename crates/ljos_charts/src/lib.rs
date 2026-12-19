@@ -851,6 +851,39 @@ impl Measure for Measured<'_> {
         );
         layout.lines.iter().map(|l| l.width).fold(0.0, f64::max)
     }
+
+    fn line_height(&self, size: f32, bold: bool) -> f64 {
+        let layout = self.0.borrow_mut().layout(
+            "M",
+            &style(size, bold, self.1),
+            &item::LayoutParams::default(),
+        );
+        text_height(&layout)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn turns(&self, text: &str, size: f32, bold: bool) -> bool {
+        ink_is_outlined(&mut self.0.borrow_mut(), text, &style(size, bold, self.1))
+    }
+
+    // On the web a glyph run is the page's own text, with no outlines to
+    // turn (docs/DESIGN.md §8).
+    #[cfg(target_arch = "wasm32")]
+    fn turns(&self, _text: &str, _size: f32, _bold: bool) -> bool {
+        false
+    }
+}
+
+/// How tall a layout paints: its lines are its font's own height apart, the
+/// height `Measured::line_height` gives the core for each line of a label.
+fn text_height(layout: &item::TextLayout) -> f64 {
+    layout.content_height.max(
+        layout
+            .lines
+            .iter()
+            .map(|l| l.top + l.height)
+            .fold(0.0, f64::max),
+    )
 }
 
 impl ItemPaint for Face {
@@ -1051,29 +1084,41 @@ fn paint_text(
         &style(t.size, t.bold, family),
         &item::LayoutParams::default(),
     );
-    let width = layout.lines.iter().map(|l| l.width).fold(0.0, f64::max);
-    let height = layout.content_height.max(
-        layout
-            .lines
-            .iter()
-            .map(|l| l.top + l.height)
-            .fold(0.0, f64::max),
-    );
-    // A rotated label (an axis name, a rotated tick label) is laid out
-    // about its anchor as ECharts does, but drawn upright: the display list
-    // has no transform to turn glyphs with (docs/DESIGN.md, "Missing").
-    let (w, h) = (width, height);
-    let x = match t.align {
-        Align::Left => t.at.x,
-        Align::Center => t.at.x - w / 2.0,
-        Align::Right => t.at.x - w,
+    let w = layout.lines.iter().map(|l| l.width).fold(0.0, f64::max);
+    let h = text_height(&layout);
+    // The box's corner from the anchor, before any turn: ECharts aligns a
+    // turned label in its own frame, about the point it turns on.
+    let dx = match t.align {
+        Align::Left => 0.0,
+        Align::Center => -w / 2.0,
+        Align::Right => -w,
     };
-    let y = match t.baseline {
-        Baseline::Top => t.at.y,
-        Baseline::Middle => t.at.y - h / 2.0,
-        Baseline::Bottom => t.at.y - h,
+    let dy = match t.baseline {
+        Baseline::Top => 0.0,
+        Baseline::Middle => -h / 2.0,
+        Baseline::Bottom => -h,
     };
     let color = rgba(t.color);
+    #[cfg(not(target_arch = "wasm32"))]
+    if t.rotate != 0.0
+        && paint_turned(
+            t,
+            &layout,
+            text,
+            family,
+            kurbo::Point::new(dx, dy),
+            color,
+            out,
+        )
+    {
+        return;
+    }
+    // On the web a glyph run is the page's own text, with no outlines to
+    // turn, so a turned label stands upright there (docs/DESIGN.md §8), as
+    // one with a glyph that has no outline does on the desktop. An axis's
+    // labels never come here turned: the core asked `Measure::turns` and
+    // laid them out upright, in the room it made for them.
+    let (x, y) = (t.at.x + dx, t.at.y + dy);
     for line in &layout.lines {
         for run in &line.runs {
             out.glyphs(
@@ -1084,6 +1129,91 @@ fn paint_text(
             );
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// Glyph outlines by font and glyph, kept across frames and charts so a
+    /// turned label reads each glyph from its font once.
+    static OUTLINES: RefCell<item::GlyphOutlines> = RefCell::new(item::GlyphOutlines::new());
+}
+
+/// A turned label: the display list draws a glyph run only upright, so
+/// its glyphs' outlines are turned about the anchor and filled instead.
+///
+/// False, with nothing drawn, when a glyph has no outline (a bitmap emoji):
+/// turned, the label would lose it, so the caller draws it upright whole.
+#[cfg(not(target_arch = "wasm32"))]
+fn paint_turned(
+    t: &cs::Text,
+    layout: &item::TextLayout,
+    text: &mut TextEngine,
+    family: &Arc<str>,
+    corner: kurbo::Point,
+    color: Rgba,
+    out: &mut DisplayListBuilder,
+) -> bool {
+    if !ink_is_outlined(text, &t.text, &style(t.size, t.bold, family)) {
+        return false;
+    }
+    let mut path = kurbo::BezPath::new();
+    OUTLINES.with_borrow_mut(|outlines| {
+        outlined(layout, outlines, corner, |glyph| {
+            path.extend(glyph);
+            true
+        })
+    });
+    if path.is_empty() {
+        return false;
+    }
+    path.apply_affine(kurbo::Affine::translate((t.at.x, t.at.y)) * kurbo::Affine::rotate(t.rotate));
+    out.shape(
+        Arc::new(path),
+        item::ShapeStyle::Fill(item::FillRule::NonZero),
+        item::Brush::Solid(color),
+    );
+    true
+}
+
+/// Whether every glyph that draws ink in `text` has an outline to turn.
+///
+/// A glyph without an outline is either blank, as a space or a line break
+/// is, or a picture (a bitmap emoji), and a layout's glyphs do not say which
+/// characters they draw. Laid out with its blanks taken away, the text's
+/// every glyph is ink, so an empty one there is a picture. The core asks
+/// this through `Measure::turns` to lay such a label out upright, and the
+/// painter asks it again for the turned text the core lays out elsewhere.
+#[cfg(not(target_arch = "wasm32"))]
+fn ink_is_outlined(text: &mut TextEngine, label: &str, style: &item::TextStyle) -> bool {
+    let ink: String = label.chars().filter(|c| !c.is_whitespace()).collect();
+    let probe = text.layout(&ink, style, &item::LayoutParams::default());
+    OUTLINES.with_borrow_mut(|outlines| {
+        outlined(&probe, outlines, kurbo::Point::ZERO, |glyph| {
+            !glyph.is_empty()
+        })
+    })
+}
+
+/// Each glyph's outline in `layout`, from `corner`, until `each` says stop;
+/// false if it did.
+#[cfg(not(target_arch = "wasm32"))]
+fn outlined(
+    layout: &item::TextLayout,
+    outlines: &mut item::GlyphOutlines,
+    corner: kurbo::Point,
+    mut each: impl FnMut(kurbo::BezPath) -> bool,
+) -> bool {
+    layout.lines.iter().flat_map(|line| &line.runs).all(|run| {
+        let mut one = item::GlyphRun {
+            glyphs: Vec::with_capacity(1),
+            ..(*run.glyphs).clone()
+        };
+        run.glyphs.glyphs.iter().all(|g| {
+            one.glyphs.clear();
+            one.glyphs.push(*g);
+            each(outlines.path(&one, corner))
+        })
+    })
 }
 
 fn point(at: kurbo::Point) -> cs::Point {
@@ -1142,4 +1272,204 @@ pub fn register(engine: &Engine) {
             },
         },
     );
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use ljos::item::{DrawOp, kurbo::Shape};
+    use ljos_charts_core::color::Color;
+
+    fn label(rotate_degrees: f64) -> cs::Text {
+        labelled("Category number 1", rotate_degrees)
+    }
+
+    fn labelled(text: &str, rotate_degrees: f64) -> cs::Text {
+        cs::Text {
+            at: cs::Point::new(300.0, 200.0),
+            text: text.into(),
+            size: 12.0,
+            color: Color::BLACK,
+            align: Align::Right,
+            baseline: Baseline::Middle,
+            bold: false,
+            // The core keeps ECharts' anticlockwise degrees as clockwise radians.
+            rotate: -rotate_degrees.to_radians(),
+        }
+    }
+
+    fn painted(t: &cs::Text) -> Vec<DrawOp> {
+        let mut text = TextEngine::new();
+        let mut out = DisplayListBuilder::new();
+        paint_text(t, &mut text, &Arc::from(""), &mut out);
+        out.finish().ops().to_vec()
+    }
+
+    #[test]
+    fn an_upright_label_is_drawn_as_its_glyphs() {
+        let ops = painted(&label(0.0));
+        assert!(matches!(ops.as_slice(), [DrawOp::Glyphs { .. }]), "{ops:?}");
+    }
+
+    #[test]
+    fn a_turned_label_is_drawn_turned_about_its_anchor() {
+        let ops = painted(&label(45.0));
+        let [DrawOp::Shape { path, .. }] = ops.as_slice() else {
+            panic!("a turned label is one filled shape, not an upright run: {ops:?}");
+        };
+        let ink = path.bounding_box();
+        // Upright, the name is one line high and ends at the anchor. Turned
+        // 45 degrees anticlockwise about its right end, it hangs down and to
+        // the left of it, about as tall as it is wide.
+        assert!(ink.height() > 3.0 * 12.0, "turned: {ink:?}");
+        assert!((ink.width() - ink.height()).abs() < 12.0, "{ink:?}");
+        assert!(ink.x1 <= 300.0 + 12.0 && ink.x0 < 300.0 - 40.0, "{ink:?}");
+        assert!(ink.y1 > 200.0 + 40.0 && ink.y0 > 200.0 - 12.0, "{ink:?}");
+    }
+
+    /// The ink of what `ops` fill: one turned label.
+    fn ink(ops: &[DrawOp]) -> kurbo::Rect {
+        let [DrawOp::Shape { path, .. }] = ops else {
+            panic!("a turned label is one filled shape, not an upright run: {ops:?}");
+        };
+        path.bounding_box()
+    }
+
+    /// Whether this machine's font for `c` gives it an outline to turn.
+    fn has_outline(c: &str) -> bool {
+        let layout = TextEngine::new().layout(
+            c,
+            &style(12.0, false, &Arc::from("")),
+            &item::LayoutParams::default(),
+        );
+        let mut found = false;
+        OUTLINES.with_borrow_mut(|outlines| {
+            outlined(&layout, outlines, kurbo::Point::ZERO, |glyph| {
+                found |= !glyph.is_empty();
+                true
+            })
+        });
+        found
+    }
+
+    #[test]
+    fn a_turned_label_of_lines_is_drawn_turned() {
+        // A line break draws nothing, and is no picture lost.
+        let one = ink(&painted(&labelled("Sales", 90.0)));
+        let two = ink(&painted(&labelled("Sales\r\nNorth", 90.0)));
+        // Turned a quarter, the lines stand side by side.
+        assert!(two.width() > one.width() + 6.0, "{one:?} against {two:?}");
+    }
+
+    #[test]
+    fn a_turned_label_keeps_a_picture_before_a_line_break() {
+        let t = labelled("\u{1F4C8}\r\nSales", 45.0);
+        let ops = painted(&t);
+        if has_outline("\u{1F4C8}") {
+            ink(&ops);
+        } else {
+            // The break's blanks do not hide the picture: the label stands
+            // upright whole.
+            assert!(
+                matches!(ops.first(), Some(DrawOp::Glyphs { .. })),
+                "{ops:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_turned_label_of_lines_paints_inside_the_box_it_is_described_by() {
+        // The core counts each line of a label as tall as the toolkit sets
+        // its lines apart, so the box it makes room for is the one painted.
+        let mut text = TextEngine::new();
+        let family: Arc<str> = Arc::from("");
+        let mut chart = ljos_charts_core::Chart::new();
+        chart.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": ["a", "First line\nsecond line\nthird line", "b"],
+                          "axisLabel": {"rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [1, 2, 3]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = {
+            let measure = Measured(RefCell::new(&mut text), &family);
+            chart.build((width, height), &measure, Anim::default())
+        };
+        let t = scene
+            .marks
+            .iter()
+            .find_map(|m| match m {
+                Mark::Text(t) if t.text.starts_with("First") => Some(t.clone()),
+                _ => None,
+            })
+            .expect("the long name is labelled");
+        let mut out = DisplayListBuilder::new();
+        paint_text(&t, &mut text, &family, &mut out);
+        let ink = ink(out.finish().ops());
+        let described = chart.describe();
+        let b = &described["axes"][0]["labels"][1];
+        let at = |k: &str| b[k].as_f64().unwrap();
+        let slack = 1.0;
+        assert!(
+            ink.x0 >= at("x") - slack
+                && ink.y0 >= at("y") - slack
+                && ink.x1 <= at("x") + at("width") + slack
+                && ink.y1 <= at("y") + at("height") + slack,
+            "{ink:?} painted outside {b}"
+        );
+        assert!(
+            ink.x0 >= 8.0 - slack
+                && ink.x1 <= width - 24.0 + slack
+                && ink.y1 <= height - 8.0 + slack,
+            "{ink:?} past the margins"
+        );
+    }
+
+    #[test]
+    fn a_line_of_a_label_counts_as_tall_as_it_is_painted() {
+        let mut text = TextEngine::new();
+        let family: Arc<str> = Arc::from("");
+        let line = Measured(RefCell::new(&mut text), &family).line_height(12.0, false);
+        let three = text.layout(
+            "First\nsecond\nthird",
+            &style(12.0, false, &family),
+            &item::LayoutParams::default(),
+        );
+        assert!(
+            (text_height(&three) - 3.0 * line).abs() < 0.5,
+            "{line} a line"
+        );
+    }
+
+    #[test]
+    fn a_turned_label_keeps_a_glyph_that_has_no_outline() {
+        // A colour emoji font draws its glyphs as pictures, with no outline
+        // to turn: the label stands upright whole rather than turned
+        // without them. Where the emoji has an outline, it is turned with
+        // the rest, so the label is as long turned as upright.
+        let t = labelled("\u{1F4C8} Sales", 45.0);
+        let width = TextEngine::new()
+            .layout(
+                &t.text,
+                &style(t.size, t.bold, &Arc::from("")),
+                &item::LayoutParams::default(),
+            )
+            .lines
+            .iter()
+            .map(|l| l.width)
+            .fold(0.0, f64::max);
+        match painted(&t).as_slice() {
+            [DrawOp::Glyphs { .. }, ..] => {}
+            [DrawOp::Shape { path, .. }] => {
+                let ink = path.bounding_box();
+                let along = (ink.width() + ink.height()) / std::f64::consts::SQRT_2;
+                assert!(along > width - 2.0, "{ink:?} for a label {width} wide");
+            }
+            ops => panic!("{ops:?}"),
+        }
+    }
 }

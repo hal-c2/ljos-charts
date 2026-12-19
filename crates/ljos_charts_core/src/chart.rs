@@ -808,7 +808,19 @@ impl Chart {
                         a.categories.iter().skip(a.offset.max(0.0) as usize).take(*count).map(|c| json!(c)).collect()
                     }
                 };
-                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks})
+                // Where each label is drawn, so a check can see it stays inside.
+                // A turned one's box is the turned label's bounds, and its
+                // turn is in ECharts' degrees, anticlockwise.
+                let labels: Vec<Value> = a.labels.iter().map(|(t, r, turn)| {
+                    let mut l = json!({
+                        "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                    });
+                    if *turn != 0.0 {
+                        l["rotate"] = json!(tenth(-turn.to_degrees()));
+                    }
+                    l
+                }).collect();
+                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks, "labels": labels})
             })
             .collect();
         json!({
@@ -1405,7 +1417,7 @@ fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::{Align, Baseline, Estimate, Mark, Measure};
+    use crate::scene::{Align, Baseline, Estimate, Mark, Measure, Text};
 
     fn bars() -> Value {
         json!({
@@ -2533,6 +2545,518 @@ mod tests {
             (n(w, "y") + n(w, "height") - px(25.0)).abs() < 0.11,
             "{w} {bar}"
         );
+    }
+
+    #[test]
+    fn containing_ten_thousand_labels_takes_near_linear_work_a_pass() {
+        // Every one of 10,000 categories labelled (`interval: 0`), the
+        // names of differing widths, turned so that they all fit beside
+        // the axis. Each fit of the grid holds every label, and its steps
+        // are counted, not timed: comparing every floor with every cap
+        // would take on the order of n * n.
+        let names: Vec<String> = (0..10_000)
+            .map(|i| format!("{}{i}", "w".repeat(i * 7 % 23)))
+            .collect();
+        let values: Vec<f64> = (0..10_000).map(|i| (i % 17) as f64).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": names, "axisLabel": {"interval": 0, "rotate": 90}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": values}],
+            }),
+            true,
+        );
+        crate::cartesian::take_most_work();
+        c.build((1200.0, 800.0), &Estimate, Anim::default());
+        let (steps, held) = crate::cartesian::take_most_work();
+        assert!(held >= 10_000, "every label is held by one fit: {held}");
+        let n = (2 * held + 4) as f64;
+        let bound = (8.0 * n * n.log2()) as usize;
+        assert!(
+            steps > held && steps <= bound,
+            "{steps} steps for {held} labels, past {bound}"
+        );
+    }
+
+    #[test]
+    fn contained_labels_stay_inside_the_grid_along_their_axis() {
+        // A line's days start and end on the grid's edges, so the first and
+        // the last label are half outside it unless the grid makes room.
+        let days: Vec<String> = (1..=7).map(|d| format!("2026-12-0{d}")).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 32, "right": 24, "bottom": 40, "containLabel": true},
+                "xAxis": {"type": "category", "boundaryGap": false, "data": days},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "line", "data": [3, 9, 4, 12, 7, 5, 10]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = c.build((width, height), &Estimate, Anim::default());
+        let labels: Vec<(String, Rect)> = text_boxes(&scene)
+            .into_iter()
+            .filter(|(t, _)| t.starts_with("2026-"))
+            .collect();
+        assert!(labels.len() > 1, "the days are labelled: {labels:?}");
+        let last = labels
+            .iter()
+            .map(|(_, r)| r.right())
+            .fold(f64::MIN, f64::max);
+        assert!(
+            last <= width - 24.0 + 0.01,
+            "the last day ends at {last}, past the grid's right margin"
+        );
+        let first = labels.iter().map(|(_, r)| r.x).fold(f64::MAX, f64::min);
+        assert!(first >= 8.0 - 0.01, "the first day starts at {first}");
+        // And the chart says where they are, for whoever checks it.
+        let described = c.describe();
+        let boxes = described["axes"][0]["labels"].as_array().unwrap();
+        assert_eq!(boxes.len(), labels.len(), "{described}");
+        for b in boxes {
+            let right = b["x"].as_f64().unwrap() + b["width"].as_f64().unwrap();
+            assert!(right <= width - 24.0 + 0.1, "{b}");
+        }
+    }
+
+    #[test]
+    fn turned_labels_are_described_turned_and_stay_inside_the_grid() {
+        // Long names turned 45 degrees hang below the axis by their length,
+        // not by one line, and the grid makes that room.
+        let names: Vec<String> = (1..=6).map(|d| format!("Category number {d}")).collect();
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": names, "axisLabel": {"rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [3, 9, 4, 12, 7, 5]}],
+            }),
+            true,
+        );
+        let (width, height) = (640.0, 400.0);
+        let scene = c.build((width, height), &Estimate, Anim::default());
+        let turned: Vec<&Text> = scene
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Text(t) if t.text.starts_with("Category") => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(turned.len(), 6, "every name is labelled");
+        assert!(
+            turned
+                .iter()
+                .all(|t| (t.rotate + 45f64.to_radians()).abs() < 1e-9),
+            "each label turns 45 degrees anticlockwise: {turned:?}"
+        );
+        let described = c.describe();
+        let boxes = described["axes"][0]["labels"].as_array().unwrap();
+        assert_eq!(boxes.len(), 6, "{described}");
+        let line = f64::from(turned[0].size);
+        for b in boxes {
+            let (x, y) = (b["x"].as_f64().unwrap(), b["y"].as_f64().unwrap());
+            let (w, h) = (b["width"].as_f64().unwrap(), b["height"].as_f64().unwrap());
+            // A name 17 characters long turned 45 degrees is as tall as it is wide.
+            assert!(h > 3.0 * line, "the box is turned with its label: {b}");
+            assert!((w - h).abs() < 0.2, "{b}");
+            assert!(
+                y + h <= height - 8.0 + 0.1,
+                "the label ends inside the chart: {b}"
+            );
+            assert!(x >= 8.0 - 0.1 && x + w <= width - 24.0 + 0.1, "{b}");
+            assert_eq!(b["rotate"], json!(45.0), "{b}");
+        }
+    }
+
+    /// The grid a contained chart is left with, its x axis as `x_axis`.
+    fn contained_grid(x_axis: Value) -> Value {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": x_axis,
+                "yAxis": {"type": "value"},
+                "series": [{"type": "bar", "data": [3, 9, 4, 12]}],
+            }),
+            true,
+        );
+        c.build((640.0, 400.0), &Estimate, Anim::default());
+        c.describe()["grids"][0].clone()
+    }
+
+    #[test]
+    fn contained_room_is_only_for_the_labels_drawn() {
+        let names = json!(["a", "A name long enough to need room when turned", "b", "c"]);
+        let height = |x_axis: Value| contained_grid(x_axis)["height"].as_f64().unwrap();
+        let every = height(json!({"type": "category", "data": names,
+                                  "axisLabel": {"rotate": 90, "interval": 0}}));
+        // Every other name: the long one is not drawn and takes no room.
+        let thinned = height(json!({"type": "category", "data": names,
+                                    "axisLabel": {"rotate": 90, "interval": 1}}));
+        let hidden = height(json!({"type": "category", "data": names,
+                                   "axisLabel": {"show": false}}));
+        let no_axis = height(json!({"type": "category", "data": names, "show": false}));
+        assert!(thinned > every + 100.0, "{thinned} against {every}");
+        // Hidden, the names take no room: the grid gives up only the half
+        // line that the value axis's top and bottom labels each reach past it.
+        assert!(hidden > thinned, "{hidden} against {thinned}");
+        assert_eq!(hidden, no_axis, "a hidden axis takes no room either");
+        assert!(
+            (hidden - (400.0 - 16.0 - 8.0 - 12.0)).abs() < 0.01,
+            "{hidden}"
+        );
+    }
+
+    #[test]
+    fn contained_room_counts_every_line_of_a_label() {
+        let height = |name: &str| {
+            contained_grid(json!({"type": "category", "data": ["a", name, "c", "d"]}))["height"]
+                .as_f64()
+                .unwrap()
+        };
+        let (one, three) = (height("b"), height("b\nsecond\nthird"));
+        // Two lines more, each as tall as the 12 pixel font.
+        assert!((one - three - 24.0).abs() < 0.01, "{one} against {three}");
+    }
+
+    #[test]
+    fn inside_labels_take_no_room_outside_the_grid() {
+        let height = |name: String| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                    "xAxis": {"type": "category", "data": [name],
+                              "axisLabel": {"inside": true, "rotate": 90, "interval": 0}},
+                    "yAxis": {"type": "value", "show": false},
+                    "series": [{"type": "bar", "data": [1]}],
+                }),
+                true,
+            );
+            c.build((640.0, 400.0), &Estimate, Anim::default());
+            c.describe()["grids"][0]["height"].as_f64().unwrap()
+        };
+        let whole = 400.0 - 16.0 - 8.0;
+        // Turned up into the grid, the label fits in it and the plot keeps
+        // all its height.
+        let fits = height("X".repeat(30));
+        assert!((fits - whole).abs() < 0.01, "{fits}");
+        // One taller than the grid hangs out over the top margin, but
+        // shrinking the grid would not move it, so the plot stays whole.
+        let long = height("X".repeat(80));
+        assert!((long - whole).abs() < 0.01, "{long}");
+    }
+
+    #[test]
+    fn contained_room_counts_lines_as_the_backend_sets_them_apart() {
+        struct Tall;
+        impl Measure for Tall {
+            fn width(&self, text: &str, size: f32, bold: bool) -> f64 {
+                Estimate.width(text, size, bold)
+            }
+            fn line_height(&self, size: f32, _bold: bool) -> f64 {
+                f64::from(size) * 1.25
+            }
+        }
+        let height = |name: &str| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                    "xAxis": {"type": "category", "data": ["a", name, "c", "d"]},
+                    "yAxis": {"type": "value"},
+                    "series": [{"type": "bar", "data": [3, 9, 4, 12]}],
+                }),
+                true,
+            );
+            c.build((640.0, 400.0), &Tall, Anim::default());
+            c.describe()["grids"][0]["height"].as_f64().unwrap()
+        };
+        let (one, three) = (height("b"), height("b\nsecond\nthird"));
+        // Two lines more, each 15 pixels apart.
+        assert!((one - three - 30.0).abs() < 0.01, "{one} against {three}");
+    }
+
+    /// The grid a contained 160 by 400 chart with one category is left with.
+    fn narrow_grid(x_axis: Value) -> Value {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": x_axis,
+                "yAxis": {"type": "value", "show": false, "min": 0, "max": 10},
+                "series": [{"type": "bar", "data": [1]}],
+            }),
+            true,
+        );
+        c.build((160.0, 400.0), &Estimate, Anim::default());
+        c.describe()
+    }
+
+    #[test]
+    fn a_label_that_cannot_fit_leaves_the_grid_whole() {
+        // 80 characters are 537.6 pixels, and the margins leave 128: no grid
+        // holds the label, so it is left as drawn and the grid keeps its
+        // width instead of shrinking to nothing past the chart's edge.
+        let d = narrow_grid(json!({"type": "category", "data": ["X".repeat(80)],
+                                   "axisLabel": {"interval": 0}}));
+        let grid = &d["grids"][0];
+        assert_eq!(grid["x"].as_f64(), Some(8.0), "{grid}");
+        assert_eq!(grid["width"].as_f64(), Some(128.0), "{grid}");
+        assert!(grid["height"].as_f64().unwrap() > 300.0, "{grid}");
+    }
+
+    #[test]
+    fn a_label_that_fits_is_held_inside_exactly() {
+        // A 45 degree name on one centred category reaches far to the left
+        // of its tick: the grid is solved for, not shrunk by halves, so the
+        // label ends on the margin rather than short of it.
+        let d = narrow_grid(
+            json!({"type": "category", "data": ["ABCDEFGHIJKLMNOPQRSTUVWXY"],
+                                   "axisLabel": {"rotate": 45, "interval": 0}}),
+        );
+        let b = &d["axes"][0]["labels"][0];
+        let x = b["x"].as_f64().unwrap();
+        assert!(
+            (x - 8.0).abs() < 0.11,
+            "the label starts on the margin: {b}"
+        );
+        assert!(d["grids"][0]["width"].as_f64().unwrap() > 1.0, "{d}");
+    }
+
+    #[test]
+    fn an_inside_label_keeps_inside_the_margin_it_hangs_over() {
+        // Turned, an inside label's corner reaches past the axis line it
+        // hangs from: that edge is still held inside the margins.
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "grid": {"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true},
+                "xAxis": {"type": "category", "data": ["ABC"],
+                          "axisLine": {"onZero": false, "lineStyle": {"width": 2}},
+                          "axisLabel": {"inside": true, "margin": 0, "rotate": 45, "interval": 0}},
+                "yAxis": {"type": "value", "show": false},
+                "series": [{"type": "bar", "data": [1]}],
+            }),
+            true,
+        );
+        c.build((640.0, 400.0), &Estimate, Anim::default());
+        let d = c.describe();
+        let b = &d["axes"][0]["labels"][0];
+        let bottom = b["y"].as_f64().unwrap() + b["height"].as_f64().unwrap();
+        assert!(bottom <= 392.0 + 0.11, "{b}");
+        assert!(d["grids"][0]["height"].as_f64().unwrap() > 360.0, "{d}");
+    }
+
+    /// A contained 640 by 400 chart of one bar series, described.
+    fn contained(grid: Value, x_axis: Value, y_axis: Value, measure: &dyn Measure) -> Value {
+        let mut c = Chart::new();
+        let mut g = json!({"left": 8, "top": 16, "right": 24, "bottom": 8, "containLabel": true});
+        for (k, v) in grid.as_object().into_iter().flatten() {
+            g[k] = v.clone();
+        }
+        c.set_option(
+            &json!({"grid": g, "xAxis": x_axis, "yAxis": y_axis,
+                    "series": [{"type": "bar", "data": [3, 9, 4, 12]}]}),
+            true,
+        );
+        c.build((640.0, 400.0), measure, Anim::default());
+        c.describe()
+    }
+
+    fn boxes(d: &Value, axis: usize) -> Vec<(f64, f64, f64, f64)> {
+        let f = |b: &Value, k: &str| b[k].as_f64().unwrap();
+        d["axes"][axis]["labels"]
+            .as_array()
+            .map(|ls| {
+                ls.iter()
+                    .map(|b| (f(b, "x"), f(b, "y"), f(b, "width"), f(b, "height")))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn labels_the_scene_does_not_draw_take_no_room() {
+        let y = json!({"type": "value"});
+        let none = contained(
+            json!({}),
+            json!({"type": "category", "data": ["a", "b", "c", "d"],
+                                               "axisLabel": {"show": false}}),
+            y.clone(),
+            &Estimate,
+        );
+        let clear = contained(
+            json!({}),
+            json!({"type": "category", "data": ["a", "b", "c", "d"],
+                                                "axisLabel": {"color": "transparent"}}),
+            y.clone(),
+            &Estimate,
+        );
+        // An empty category is shown as "-"; a formatter can still leave
+        // a label empty.
+        let empty = contained(
+            json!({}),
+            json!({"type": "category", "data": ["a", "b", "c", "d"],
+                   "axisLabel": {"formatter": ""}}),
+            y,
+            &Estimate,
+        );
+        let height = |d: &Value| d["grids"][0]["height"].as_f64().unwrap();
+        for d in [&clear, &empty] {
+            assert!(boxes(d, 0).is_empty(), "{d}");
+            assert!((height(d) - height(&none)).abs() < 1e-9, "{d}");
+        }
+    }
+
+    #[test]
+    fn a_label_on_the_other_axis_zero_is_held_where_it_is_drawn() {
+        // Zero is a hundredth of the way down from the top: the x axis
+        // crosses there, and its inside labels hang up from it, past the
+        // top of a grid as tall as the chart.
+        let grid = json!({"top": 0, "bottom": 0});
+        let y = json!({"type": "value", "show": false, "min": -99, "max": 1});
+        let x = |on_zero: bool, inside: bool| {
+            json!({"type": "category", "data": ["A", "B", "C", "D"],
+                   "axisLine": {"onZero": on_zero},
+                   "axisLabel": {"inside": inside, "fontSize": 12, "margin": 8}})
+        };
+        for inside in [true, false] {
+            let d = contained(grid.clone(), x(true, inside), y.clone(), &Estimate);
+            for (_, top, _, h) in boxes(&d, 0) {
+                assert!(top >= -0.01 && top + h <= 400.01, "inside {inside}: {d}");
+            }
+        }
+        // On the bottom edge an inside label hangs into the grid, which
+        // keeps all its height.
+        let d = contained(grid.clone(), x(false, true), y.clone(), &Estimate);
+        assert!(
+            (d["grids"][0]["height"].as_f64().unwrap() - 400.0).abs() < 0.01,
+            "{d}"
+        );
+        // Zero a hundredth of the way up: the labels below it hang past
+        // the bottom, and are held in too.
+        let y = json!({"type": "value", "show": false, "min": -1, "max": 99});
+        let d = contained(grid, x(true, false), y, &Estimate);
+        for (_, top, _, h) in boxes(&d, 0) {
+            assert!(top >= -0.01 && top + h <= 400.01, "{d}");
+        }
+    }
+
+    #[test]
+    fn an_automatic_interval_is_the_one_the_grid_was_fit_for() {
+        // The shorter the axis, the fewer labels fit: every label drawn
+        // stays inside the margins, and none runs into the next.
+        let mut names: Vec<String> = (1..=40).map(|i| format!("Day {i}")).collect();
+        names.push("A rather long last category".into());
+        for x in [
+            json!({"type": "category", "data": names}),
+            json!({"type": "category", "data": names, "axisLabel": {"rotate": 30}}),
+        ] {
+            let d = contained(json!({}), x, json!({"type": "value"}), &Estimate);
+            let bs = boxes(&d, 0);
+            assert!(bs.len() > 1, "{d}");
+            for &(x, y, w, h) in &bs {
+                assert!(x >= 8.0 - 0.01 && x + w <= 616.0 + 0.01, "{d}");
+                assert!(y >= 16.0 - 0.01 && y + h <= 392.0 + 0.01, "{d}");
+            }
+            if d["axes"][0]["labels"][0]["rotate"].is_null() {
+                for pair in bs.windows(2) {
+                    assert!(pair[0].0 + pair[0].2 <= pair[1].0, "{d}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_break_takes_a_line_as_it_is_painted() {
+        let height = |name: &str| {
+            let d = contained(
+                json!({}),
+                json!({"type": "category", "data": [name]}),
+                json!({"type": "value"}),
+                &Estimate,
+            );
+            d["grids"][0]["height"].as_f64().unwrap()
+        };
+        let two = height("First\nSecond");
+        assert!((height("FirstSecond") - two - 12.0).abs() < 0.01);
+        for name in [
+            "First\rSecond",
+            "First\r\nSecond",
+            "First\u{2028}Second",
+            "First\u{0B}Second",
+        ] {
+            assert!((height(name) - two).abs() < 1e-9, "{name:?}");
+        }
+        // Every backend is given the line feed.
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({"xAxis": {"type": "category", "data": ["First\rSecond"]},
+                              "yAxis": {"type": "value"},
+                              "series": [{"type": "bar", "data": [1]}]}),
+            true,
+        );
+        let s = c.build((640.0, 400.0), &Estimate, Anim::default());
+        assert!(
+            s.marks
+                .iter()
+                .any(|m| matches!(m, Mark::Text(t) if t.text == "First\nSecond"))
+        );
+    }
+
+    /// The estimate, on a backend that turns no text with a picture in it.
+    struct NoTurnedPictures;
+    impl Measure for NoTurnedPictures {
+        fn width(&self, text: &str, size: f32, bold: bool) -> f64 {
+            Estimate.width(text, size, bold)
+        }
+        fn turns(&self, text: &str, _size: f32, _bold: bool) -> bool {
+            !text.contains('\u{1F4C8}')
+        }
+    }
+
+    #[test]
+    fn labels_the_backend_cannot_turn_are_laid_out_upright() {
+        let x = |last: &str| {
+            json!({"type": "category", "data": ["Category number 1", "Category number 2", last, "Category number 4"],
+                   "axisLabel": {"rotate": 45, "interval": 0}})
+        };
+        let turned = contained(
+            json!({}),
+            x("Category number 3"),
+            json!({"type": "value"}),
+            &NoTurnedPictures,
+        );
+        assert_eq!(
+            turned["axes"][0]["labels"][2]["rotate"],
+            json!(45.0),
+            "{turned}"
+        );
+        // One label the backend would draw upright: the axis lays them all
+        // out upright, as unturned labels, and the grid holds them so.
+        let upright = contained(
+            json!({}),
+            x("\u{1F4C8} Category 3"),
+            json!({"type": "value"}),
+            &NoTurnedPictures,
+        );
+        let bs = boxes(&upright, 0);
+        assert_eq!(bs.len(), 4, "{upright}");
+        for (i, &(x, y, w, h)) in bs.iter().enumerate() {
+            assert!(
+                upright["axes"][0]["labels"][i]["rotate"].is_null(),
+                "{upright}"
+            );
+            assert!((h - 12.0).abs() < 0.01, "{upright}");
+            assert!(x >= 8.0 - 0.01 && x + w <= 616.0 + 0.01, "{upright}");
+            assert!(y >= 16.0 - 0.01 && y + h <= 392.0 + 0.01, "{upright}");
+        }
     }
 
     #[test]

@@ -542,6 +542,9 @@ macro_rules! axis {
                 split_lines: Option<bool> => "splitLine.show",
                 split_areas: Option<bool> => "splitArea.show",
                 label_rotate: Option<f64> => "axisLabel.rotate",
+                /// Labels skipped between two shown on a category axis: 0
+                /// shows every one, 1 every other. Unset, as many as fit.
+                label_interval: Option<i32> => "axisLabel.interval",
                 label_formatter: Option<String> => "axisLabel.formatter",
                 labels_visible: Option<bool> => "axisLabel.show",
                 ticks_visible: Option<bool> => "axisTick.show",

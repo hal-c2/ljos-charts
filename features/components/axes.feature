@@ -4,6 +4,8 @@
 #   https://echarts.apache.org/en/option.html#yAxis.scale
 #   https://echarts.apache.org/en/option.html#yAxis.splitNumber
 #   https://echarts.apache.org/en/option.html#yAxis.position
+#   https://echarts.apache.org/en/option.html#xAxis.axisLabel.interval
+#   https://echarts.apache.org/en/option.html#xAxis.axisLabel.rotate
 
 Feature: Axes span the data with round ticks
   A value axis reaches from zero, or from near the data with `scale`, to a round number past the
@@ -69,6 +71,82 @@ Feature: Axes span the data with round ticks
     Given the demo "Axes"
     And 1 second passes
     Then the chart describes "axes.0" as {"axis": "x0", "type": "category", "ticks": ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]}
+
+  Scenario Outline: A category axis's label interval skips that many categories between labels
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+          labelInterval: <interval>
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 9, 4, 12, 7, 5, 10]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "x0" read <labels>
+    And the chart describes "axes.0.ticks" as ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    Examples:
+      | interval | labels                                              |
+      | 0        | ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]   |
+      | 1        | ["Mon", "Wed", "Fri", "Sun"]                        |
+      | 2        | ["Mon", "Thu", "Sun"]                               |
+
+  @native-only
+  Scenario: A category axis's labels turn by labelRotate and stay inside a grid that contains them
+    The web draws a turned label upright (docs/DESIGN.md §8.1), so this is the desktop's.
+    Given a chart of:
+      """qml
+      PlotArea {
+          left: "8"
+          top: "16"
+          right: "24"
+          bottom: "8"
+          containLabel: true
+      }
+      CategoryAxis {
+          categories: ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+          labelRotate: 45
+          labelInterval: 0
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 9, 4, 12, 7, 5]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "x0" read ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+    And the chart describes "axes.0.labels.0.rotate" as 45
+    And every label of axis "x0" lies between y 16 and 392
+    And every label of axis "x0" lies between x 8 and 616
+
+  Scenario: A grid that contains turned labels holds them as the backend draws them
+    The desktop draws them turned. The web cannot turn a page's text, so the chart lays them out upright there and makes room for them upright (docs/DESIGN.md §8.1).
+    Given a chart of:
+      """qml
+      PlotArea {
+          left: "8"
+          top: "16"
+          right: "24"
+          bottom: "8"
+          containLabel: true
+      }
+      CategoryAxis {
+          categories: ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+          labelRotate: 45
+          labelInterval: 0
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 9, 4, 12, 7, 5]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "x0" read ["Category number 1", "Category number 2", "Category number 3", "Category number 4", "Category number 5", "Category number 6"]
+    And every label of axis "x0" lies between y 16 and 392
+    And every label of axis "x0" lies between x 8 and 616
 
   Scenario: Two value axes each span their own series
     Given the demo "Axes"
