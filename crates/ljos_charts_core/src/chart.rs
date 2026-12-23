@@ -2163,6 +2163,40 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_on_a_log_base_axis_stands_at_its_value() {
+        let c = built(json!({
+            "xAxis": {"type": "log"}, "yAxis": {},
+            "series": [{"type": "bar", "data": [[1, 5], [10, 5], [100, 5], [1000, 5]]}],
+        }));
+        let base = c.layout().grids[0].base.as_ref().unwrap();
+        // The plot's edges cut the outer two.
+        for (i, v) in [(1, 10.0), (2, 100.0)] {
+            let at = c.layout().hit_of(0, i).unwrap().shape.anchor();
+            assert!((at.x - base.px_of(v)).abs() < 0.01, "{v}: {at:?}");
+        }
+        assert!((base.px_of(10.0) - (base.px_of(1.0) + base.px_of(100.0)) / 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn an_item_with_no_value_is_not_drawn_but_a_radar_s_corner_is_in_the_centre() {
+        let drawn = |mut series: Value, more: Value| {
+            let mut o = more;
+            o["series"] = json!([series.take()]);
+            built(o).layout().item_keys()
+        };
+        let axes = json!({"xAxis": {"type": "category", "data": ["A", "B"]}, "yAxis": {}});
+        let candles = json!({"type": "candlestick", "data": [[1, 2, 0, 3], [null, 2, 0, 3]]});
+        assert_eq!(drawn(candles, axes.clone()), [(0, 0)]);
+        let boxes = json!({"type": "boxplot", "data": [[1, 2, 3, 4, 5], [1, 2, null, 4, 5]]});
+        assert_eq!(drawn(boxes, axes), [(0, 0)]);
+        let gauge = json!({"type": "gauge", "data": [{"value": null}, {"value": 40}]});
+        assert_eq!(drawn(gauge, json!({})), [(0, 1)]);
+        let radar = json!({"type": "radar", "data": [{"value": [5, null, 5]}]});
+        let corners = json!({"radar": {"indicator": [{"max": 5}, {"max": 5}, {"max": 5}]}});
+        assert_eq!(drawn(radar, corners), [(0, 0)]);
+    }
+
+    #[test]
     fn a_chart_without_a_tooltip_takes_no_keys() {
         let mut o = bars();
         o.as_object_mut().unwrap().remove("tooltip");
