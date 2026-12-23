@@ -19,10 +19,13 @@
 //! toolkit. This crate is the seam to Ljós: each element's typed properties
 //! become one part of the core's option, and only the parts that changed
 //! cross again; the core's marks become display-list ops; and pointer and
-//! wheel input goes back to the core. The same source builds for the
+//! wheel input and keys go back to the core. A formatter that is a function
+//! is called here too ([`ask`]), before the paint that shows its text. The
+//! same source builds for the
 //! desktop and, with the `web` feature, for ljos-web, whose facade replays
 //! the ops on a canvas.
 
+mod access;
 mod data;
 mod elements;
 mod host;
@@ -33,14 +36,14 @@ mod workload;
 pub use workload::Workload;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use ljos::item::{self, DisplayListBuilder, ItemPaint, Rgba, TextEngine, kurbo};
 use ljos::prelude::*;
 use ljos_charts_core::scene::{self as cs, Align, Baseline, Fill, Mark, Measure, Seg};
-use ljos_charts_core::{Anim, Response};
+use ljos_charts_core::{Anim, Question, Response, Spoken, Step, formatter};
 use serde_json::{Map, Value as Json, json};
 
 pub use data::{ChartData, Columns};
@@ -309,6 +312,26 @@ struct State {
     placed: HashMap<ObjectId, (&'static str, usize)>,
     watches: HashMap<ObjectId, Watch>,
     theme: Option<Json>,
+    /// The formatters that are functions, by the element and the option
+    /// each is of, and the number that stands for it in the core's option.
+    functions: HashMap<(ObjectId, &'static str), (u64, Value)>,
+    next_function: u64,
+    /// The functions a warning was given for.
+    warned: HashSet<u64>,
+    /// What the elements say changed since the functions were asked.
+    changed: bool,
+    /// Input asked for the repaint.
+    nudged: bool,
+    /// The moment and the size the functions were last asked for.
+    asked_at: Option<(Anim, (f64, f64))>,
+    /// The chart had the focus as it was last read with a tooltip the
+    /// keyboard put there.
+    focused: bool,
+    /// The chart in words, until what it says changes.
+    spoken: Option<Spoken>,
+    /// What the item's element on the page was last told.
+    #[cfg(target_arch = "wasm32")]
+    told: access::Told,
 }
 
 #[derive(Clone, Default)]
@@ -341,7 +364,19 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
         let _ = engine.set(chart, Chart::CURSOR, cursor);
     }
     if r.repaint || r.animate {
+        core_of(engine, chart).0.borrow_mut().nudged = true;
         item::repaint(engine, chart);
+    }
+    // A series switched off or a window moved is another chart to tell of;
+    // the pointer over it is not.
+    if r.events.iter().any(|e| {
+        !matches!(
+            e.get("type").and_then(Json::as_str),
+            Some("click" | "mouseover" | "mouseout")
+        )
+    }) {
+        core_of(engine, chart).0.borrow_mut().spoken = None;
+        access::reword(engine, chart);
     }
     let cx = Cx::new(engine, chart);
     for e in r.events {
@@ -427,6 +462,8 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
 /// What the chart draws this frame.
 #[derive(Debug)]
 struct Face {
+    #[cfg(target_arch = "wasm32")]
+    chart: ObjectId,
     core: Core,
     anim: Anim,
     family: Arc<str>,
@@ -728,6 +765,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             elements::forget(*gone);
         }
         state.seen.retain(|k, _| kids.contains(k));
+        state.functions.retain(|(e, _), _| order.contains(e));
     }
     let mut dirty = Vec::new();
     for e in &order {
@@ -738,9 +776,16 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             dirty.push(*e);
         }
     }
+    for e in &order {
+        number(state, *e);
+    }
     let placed = place(&order, &state.parts);
     structural |= placed != state.placed;
     state.placed = placed;
+    if structural || !dirty.is_empty() {
+        state.changed = true;
+        state.spoken = None;
+    }
     for e in &order {
         if structural || dirty.contains(e) {
             watch(engine, state, chart, *e);
@@ -795,6 +840,8 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
         if appends.is_empty() || slot != "series" {
             continue;
         }
+        state.changed = true;
+        state.spoken = None;
         if let Some(c) = columns_of(engine, state, *e, &mut shared) {
             // Columns grow by being handed over again: a copy of numbers,
             // not rows of JSON added to.
@@ -813,6 +860,167 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
     }
 }
 
+/// Puts in the option of element `e`, as just read, the number that stands
+/// for each formatter of it that is a function. The same function keeps its
+/// number, and with it what it answered.
+fn number(state: &mut State, e: ObjectId) {
+    let Some(parts) = state.parts.get_mut(&e) else {
+        return;
+    };
+    if !std::mem::take(&mut parts.fresh) {
+        return;
+    }
+    let funcs = std::mem::take(&mut parts.funcs);
+    state
+        .functions
+        .retain(|(of, path), _| *of != e || funcs.iter().any(|(p, _)| p == path));
+    for (path, f) in funcs {
+        let id = match state.functions.get(&(e, path)) {
+            Some((id, was)) if host::same(was, &f) => *id,
+            _ => {
+                state.next_function += 1;
+                state.functions.insert((e, path), (state.next_function, f));
+                state.next_function
+            }
+        };
+        elements::put_path(&mut parts.frag, path, formatter::marker(id));
+    }
+}
+
+/// How often a chart is laid out again for what its functions answered: a
+/// longer label can move the axis, which can want other labels.
+const ROUNDS: usize = 8;
+
+/// Asks the chart's functions for the texts the coming paint shows, and
+/// gives them to the core. Called as the chart is read, so a property a
+/// function reads repaints the chart when it changes.
+///
+/// All are asked for afresh when an element changed, and when nothing the
+/// chart knows of did, for then it is what a function read. While the chart
+/// is animated or pointed at, which paint it many times a second, what was
+/// answered is kept, and only each function's first and last text are asked
+/// for again: that tells whether what they read changed in the same frame.
+/// Only those two are tracked by then, so all are asked for once more by
+/// the first paint at rest, and a property that one label alone reads is
+/// followed from there.
+fn ask(
+    engine: &Engine,
+    chart: ObjectId,
+    core: &Core,
+    anim: Anim,
+    family: &Arc<str>,
+    restyled: bool,
+) {
+    let size: (f64, f64) = (
+        item::prop(engine, chart, Item::WIDTH),
+        item::prop(engine, chart, Item::HEIGHT),
+    );
+    if !(size.0 > 0.0 && size.1 > 0.0) {
+        return;
+    }
+    let probes = {
+        let mut state = core.0.borrow_mut();
+        let state = &mut *state;
+        let nudged = std::mem::take(&mut state.nudged);
+        let moved = state.asked_at.replace((anim, size)) != Some((anim, size));
+        let resting = anim.reveal >= 1.0 && anim.morph >= 1.0 && !state.chart.is_pointed();
+        if std::mem::take(&mut state.changed) || resting || !(nudged || moved || restyled) {
+            for (id, _) in state.functions.values() {
+                state.chart.formatters().forget(*id);
+            }
+            Vec::new()
+        } else {
+            state.chart.formatters().probes()
+        }
+    };
+    let said: Vec<Option<String>> = probes.iter().map(|q| call(engine, core, q)).collect();
+    {
+        let mut state = core.0.borrow_mut();
+        let known = state.chart.formatters();
+        let other: Vec<u64> = probes
+            .iter()
+            .zip(&said)
+            .filter(|(q, text)| known.answer_to(q) != Some(*text))
+            .map(|(q, _)| q.function)
+            .collect();
+        for function in other {
+            known.forget(function);
+        }
+        for (q, text) in probes.iter().zip(said) {
+            known.answer(q, text);
+        }
+    }
+    for _ in 0..ROUNDS {
+        let open = host::measured(family, |measure, same| {
+            let mut state = core.0.borrow_mut();
+            state.chart.prepare(size, measure, anim, same)
+        });
+        if open.is_empty() {
+            break;
+        }
+        for q in open {
+            let text = call(engine, core, &q);
+            core.0.borrow_mut().chart.formatters().answer(&q, text);
+        }
+    }
+    core.0.borrow_mut().chart.formatters().prune();
+}
+
+/// The text the function `q` asks makes, or `None` where it makes none:
+/// said once for each function.
+fn call(engine: &Engine, core: &Core, q: &Question) -> Option<String> {
+    let found = core
+        .0
+        .borrow()
+        .functions
+        .iter()
+        .find(|(_, (id, _))| *id == q.function)
+        .map(|((_, path), (_, f))| (*path, f.clone()));
+    let (path, f) = found?;
+    // The core is let go of: a function may read the chart.
+    let why = match host::call(engine, &f, &q.args) {
+        Ok(text) => return Some(text),
+        Err(why) => why,
+    };
+    if core.0.borrow_mut().warned.insert(q.function) {
+        let what = match path {
+            "axisLabel.formatter" => "an axis's labelFormatter",
+            _ => "the Tooltip's formatter",
+        };
+        host::warn(
+            engine,
+            &format!("{what} {why}; the chart writes its own text instead"),
+        );
+    }
+    None
+}
+
+/// Takes away the tooltip the keyboard put there when the focus goes: the
+/// next chart's is the one to read then.
+fn unfocus(engine: &Engine, chart: ObjectId, core: &Core) {
+    if !core.0.borrow().chart.is_stepped() {
+        core.0.borrow_mut().focused = false;
+        return;
+    }
+    let focused = host::flag(engine, chart, "activeFocus");
+    let had = std::mem::replace(&mut core.0.borrow_mut().focused, focused);
+    // Without the focus before either, the keys came by `Keys.forwardTo`.
+    if focused || !had {
+        return;
+    }
+    let left = core.0.borrow_mut().chart.leave();
+    // This read is the repaint.
+    core.0.borrow_mut().nudged = true;
+    respond(
+        engine,
+        chart,
+        Response {
+            repaint: false,
+            ..left
+        },
+    );
+}
+
 fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
     // Read here, so a change to any of them repaints the item.
     let anim = Anim {
@@ -828,16 +1036,28 @@ fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
             .unwrap_or_default(),
     );
     let core = core_of(engine, chart);
-    {
+    unfocus(engine, chart, &core);
+    let (restyled, asks) = {
         let mut state = core.0.borrow_mut();
-        if state.theme.as_ref() != Some(&theme) {
+        let restyled = state.theme.as_ref() != Some(&theme);
+        if restyled {
             let dark = theme.get("dark").and_then(Json::as_bool).unwrap_or(false);
             state.chart.set_theme(theme.clone(), dark);
             state.theme = Some(theme);
         }
         sync(engine, chart, &mut state);
+        (restyled, !state.functions.is_empty())
+    };
+    if asks {
+        ask(engine, chart, &core, anim, &family, restyled);
     }
-    Rc::new(Face { core, anim, family })
+    Rc::new(Face {
+        #[cfg(target_arch = "wasm32")]
+        chart,
+        core,
+        anim,
+        family,
+    })
 }
 
 /// Text widths as the toolkit lays the text out.
@@ -906,6 +1126,8 @@ impl ItemPaint for Face {
                 .chart
                 .build((size.width, size.height), &measure, self.anim)
         };
+        #[cfg(target_arch = "wasm32")]
+        access::tell(self.chart, &self.core, self.anim);
         out.reserve(scene.marks.len());
         for mark in &scene.marks {
             paint_mark(mark, text, &self.family, out);
@@ -1256,6 +1478,10 @@ pub fn register(engine: &Engine) {
         engine,
         item::PointerItem {
             press: |engine, chart, _, at| {
+                // A chart the Tab key goes to is one a click goes to too.
+                if host::flag(engine, chart, "activeFocusOnTab") {
+                    item::force_active_focus(engine, chart, item::FocusReason::Mouse);
+                }
                 with_core(engine, chart, |c| c.press(point(at)));
                 true
             },
@@ -1282,6 +1508,52 @@ pub fn register(engine: &Engine) {
             },
         },
     );
+    item::register_key_item::<Chart>(
+        engine,
+        item::KeyItem {
+            shortcut_override: |_, _, _| false,
+            press: key_pressed,
+            release: |_, _, _| false,
+        },
+    );
+    access::register(engine);
+}
+
+/// The arrow keys, Home and End move the axis pointer and its tooltip, and
+/// Escape takes them away. False for a key the chart has no use for, which
+/// is then for what the chart is in.
+fn key_pressed(engine: &Engine, chart: ObjectId, event: &item::KeyEvent) -> bool {
+    use item::{Modifiers, key};
+    let held = [
+        Modifiers::SHIFT,
+        Modifiers::CONTROL,
+        Modifiers::ALT,
+        Modifiers::META,
+    ];
+    if held.into_iter().any(|m| event.modifiers.contains(m)) {
+        return false;
+    }
+    let step = match event.key {
+        key::LEFT => Some(Step::Left),
+        key::RIGHT => Some(Step::Right),
+        key::UP => Some(Step::Up),
+        key::DOWN => Some(Step::Down),
+        key::HOME => Some(Step::First),
+        key::END => Some(Step::Last),
+        key::ESCAPE => None,
+        _ => return false,
+    };
+    let core = core_of(engine, chart);
+    let r = {
+        let chart = &mut core.0.borrow_mut().chart;
+        match step {
+            Some(step) => chart.step(step),
+            None => chart.dismiss(),
+        }
+    };
+    let Some(r) = r else { return false };
+    respond(engine, chart, r);
+    true
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

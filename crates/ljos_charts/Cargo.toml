@@ -27,6 +27,12 @@ serde_json.workspace = true
 thiserror = "2.0.21"
 anyhow = { version = "1", optional = true }
 
+# `ljos` does not hand on the `Accessible` defaults of ljos_quick
+# (docs/DESIGN.md §8), so natively they are taken from it. The revision is
+# the workspace's `ljos`.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ljos_quick = { git = "https://github.com/hal-c2/ljos-ui.git", rev = "3c75de6eccca88b787c0928e7c08d4e7fbf4d83c", default-features = false }
+
 # An ECharts option, as JSON, written as the elements of a Chart.
 [[bin]]
 name = "from-option"

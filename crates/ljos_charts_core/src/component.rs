@@ -9,6 +9,7 @@
 //! snapping to the nearest item along the base axis).
 
 use crate::color::Color;
+use crate::formatter::Formatters;
 use crate::layout::{Fields, place, template};
 use crate::model::{Ctx, GridInfo, Hit, Layout, LegendPages};
 use crate::option::{at, flag, list, num, text};
@@ -601,7 +602,9 @@ pub struct AxisSnap<'a> {
     pub px: f64,
 }
 
-pub fn snap_axis(layout: &Layout, p: Point) -> Option<AxisSnap<'_>> {
+/// Where the axis pointer goes for a pointer at `p`. `gaps`: it stops at
+/// what has no value too, for a tooltip that says so.
+pub fn snap_axis(layout: &Layout, p: Point, gaps: bool) -> Option<AxisSnap<'_>> {
     let grid = layout.grids.iter().find(|g| g.rect.contains(p))?;
     let base = grid.base.as_ref()?;
     let pos = if base.horizontal { p.x } else { p.y };
@@ -621,6 +624,12 @@ pub fn snap_axis(layout: &Layout, p: Point) -> Option<AxisSnap<'_>> {
                         best = Some((d, *b));
                     }
                 }
+                for (b, _) in t.gaps.iter().filter(|_| gaps) {
+                    let d = (base.to_px(*b) - pos).abs();
+                    if best.is_none_or(|(bd, _)| d < bd) {
+                        best = Some((d, *b));
+                    }
+                }
             }
             best?.1
         }
@@ -630,6 +639,53 @@ pub fn snap_axis(layout: &Layout, p: Point) -> Option<AxisSnap<'_>> {
         value,
         px: base.to_px(value),
     })
+}
+
+/// `getDataParams`: what a tooltip's function is told of an item. `raw` is
+/// `null` where the item has no value.
+fn point(ctx: &Ctx, series: usize, index: usize, name: &str, raw: Value, color: Color) -> Value {
+    let all = ctx.series();
+    let s = all.iter().find(|s| s.index == series);
+    let kind = s.map_or("", |s| s.kind);
+    json!({
+        "componentType": "series", "componentSubType": kind, "componentIndex": series,
+        "seriesType": kind, "seriesIndex": series,
+        "seriesName": s.map_or("", |s| s.display_name()),
+        "name": name, "dataIndex": index, "value": raw, "color": color.css(),
+    })
+}
+
+/// The axis tooltip's items at `snap`, as its function is told of them:
+/// one for each series, those with no value there among them.
+fn axis_points(ctx: &Ctx, layout: &Layout, snap: &AxisSnap) -> Vec<Value> {
+    let base = snap.grid.base.as_ref().unwrap();
+    let here = |b: f64| (b - snap.value).abs() < 1e-9;
+    let label = base.label(snap.value);
+    let category = matches!(base.scale, Scale::Category { .. });
+    let mut out = Vec::new();
+    for t in &snap.grid.tracks {
+        let drawn = t.items.iter().find(|(b, ..)| here(*b)).map(|i| i.3);
+        let gap = || t.gaps.iter().find(|(b, _)| here(*b)).map(|(_, i)| *i);
+        let Some(index) = drawn.or_else(gap) else {
+            continue;
+        };
+        let hit = drawn.and_then(|i| layout.hit_of(t.series, i));
+        let raw = hit.as_ref().map_or(Value::Null, |h| h.raw.json());
+        let name = match &hit {
+            Some(h) if !h.name.is_empty() => h.name.as_str(),
+            _ if category => label.as_str(),
+            _ => "",
+        };
+        let mut p = point(ctx, t.series, index, name, raw, t.color);
+        p["axisValue"] = if category {
+            json!(label)
+        } else {
+            json!(snap.value)
+        };
+        p["axisValueLabel"] = json!(label);
+        out.push(p);
+    }
+    out
 }
 
 /// The tooltip for a pointer at `p`, and the axis pointer under it.
@@ -645,9 +701,10 @@ pub fn tooltip(
         return None;
     }
     let trigger = text(tip, "trigger").unwrap_or("item");
+    let function = Formatters::is_function(tip, "formatter");
     let content = match trigger {
         "axis" => {
-            let snap = snap_axis(layout, p)?;
+            let snap = snap_axis(layout, p, function)?;
             axis_pointer(ctx, scene, tip, &snap);
             let base = snap.grid.base.as_ref().unwrap();
             let mut rows = Vec::new();
@@ -663,21 +720,32 @@ pub fn tooltip(
                     rows.push((t.color, t.name.clone(), v));
                 }
             }
-            if rows.is_empty() {
+            let header = base.label(snap.value);
+            let text = if function {
+                let points = axis_points(ctx, layout, &snap);
+                if points.is_empty() {
+                    return None;
+                }
+                let points = vec![Value::Array(points)];
+                ctx.formatters.ask(tip, "formatter", points)
+            } else {
+                text(tip, "formatter").map(|f| {
+                    template(
+                        f,
+                        &Fields {
+                            series: rows.first().map_or("", |r| &r.1),
+                            name: &header,
+                            value: &first_value,
+                            percent: "",
+                        },
+                    )
+                })
+            };
+            // A function has words for a place with no value; the plain
+            // readout and a template have none.
+            if rows.is_empty() && (text.is_none() || !function) {
                 return None;
             }
-            let header = base.label(snap.value);
-            let text = text(tip, "formatter").map(|f| {
-                template(
-                    f,
-                    &Fields {
-                        series: &rows[0].1,
-                        name: &header,
-                        value: &first_value,
-                        percent: "",
-                    },
-                )
-            });
             TipContent {
                 header,
                 rows,
@@ -689,17 +757,25 @@ pub fn tooltip(
         _ => {
             let h = hit?;
             let value = h.value.text();
-            let text = text(tip, "formatter").map(|f| {
-                template(
-                    f,
-                    &Fields {
-                        series: &h.series_name,
-                        name: &h.name,
-                        value: &h.value.value_text(),
-                        percent: h.percent.as_deref().unwrap_or(""),
-                    },
-                )
-            });
+            let text = if function {
+                let mut told = point(ctx, h.series, h.index, &h.name, h.raw.json(), h.color);
+                if let Some(p) = h.percent.as_deref().and_then(|p| p.parse::<f64>().ok()) {
+                    told["percent"] = json!(p);
+                }
+                ctx.formatters.ask(tip, "formatter", vec![told])
+            } else {
+                text(tip, "formatter").map(|f| {
+                    template(
+                        f,
+                        &Fields {
+                            series: &h.series_name,
+                            name: &h.name,
+                            value: &h.value.value_text(),
+                            percent: h.percent.as_deref().unwrap_or(""),
+                        },
+                    )
+                })
+            };
             let (header, row_name) = if h.series_name.is_empty() {
                 (String::new(), h.name.clone())
             } else {
@@ -713,6 +789,10 @@ pub fn tooltip(
             }
         }
     };
+    // A function that answers with no text wants no box there.
+    if function && content.text.as_deref() == Some("") {
+        return None;
+    }
     draw_tip(ctx, scene, tip, &content, p);
     Some(content.plain())
 }

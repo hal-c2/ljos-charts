@@ -52,7 +52,8 @@ colour.
 |---|---|---|
 | line (smooth, step), bar, scatter, pie (ring, rose) | ✓ | ✓ |
 | axes (category, value, log, time), grid | ✓ | ✓ |
-| legend, tooltip (axis and item, formatters) | ✓ | ✓ |
+| legend, tooltip (axis and item), formatters as templates and functions | ✓ | ✓ |
+| read with the keyboard, told to screen readers | ✓ | ✓ |
 | dataZoom (inside and slider) | ✓ | ✓ |
 | dataset, light and dark themes, the app's palette | ✓ | ✓ |
 | area and stack, candlestick, boxplot, heatmap (continuous visualMap) | ✓ | ✓ |

@@ -1,9 +1,11 @@
 //! What a chart asks of the engine beyond its own properties: the elements
-//! declared in it, the rows of an item model, and the app's design colours.
+//! declared in it, the rows of an item model, the app's design colours, the
+//! texts its formatter functions make, and text measured before a paint.
 //! Natively from `ljos_engine`; on the web from ljos-web's facade, which
 //! lists an object's children, calls their methods and reads its models as
 //! natively but looks no singletons up (docs/DESIGN.md section 8), so there
-//! a chart is drawn in default colours.
+//! a chart is drawn in default colours. It lends no text engine outside a
+//! paint either, so there a canvas of the chart's own measures.
 
 use ljos::prelude::*;
 use serde_json::Value as Json;
@@ -48,7 +50,9 @@ use ljos::ljos_engine::{ItemModel, ModelChange};
 mod imp {
     use super::*;
 
+    use ljos::item;
     use ljos::ljos_engine::Instantiator;
+    use ljos_charts_core::scene::{Estimate, Measure};
 
     /// The chart's elements in order: the objects written in it that are
     /// not items (where an item's default property puts them), with an
@@ -73,6 +77,52 @@ mod imp {
             }
         }
         out
+    }
+
+    /// Calls formatter `f`: the text it made, or why there is none.
+    pub(crate) fn call(engine: &Engine, f: &Value, args: &[Json]) -> Result<String, String> {
+        let args: Vec<Value> = args.iter().map(QmlValue::to_value).collect();
+        let kind = match engine.try_call_js(f, &args) {
+            Ok(Value::String(s)) => return Ok(s.to_string()),
+            Ok(v @ (Value::Int(_) | Value::Real(_))) => return Ok(v.to_js_string().to_string()),
+            Err(e) => return Err(format!("threw: {e}")),
+            Ok(Value::Undefined) => "undefined",
+            Ok(Value::Null) => "null",
+            Ok(Value::Bool(_)) => "a boolean",
+            Ok(_) => "an object",
+        };
+        Err(format!("returned {kind}, not text"))
+    }
+
+    pub(crate) fn same(a: &Value, b: &Value) -> bool {
+        a == b
+    }
+
+    /// Whether the item has the flag `name` (`activeFocus`), tracked.
+    pub(crate) fn flag(engine: &Engine, item: ObjectId, name: &str) -> bool {
+        engine.read_by_name(item, name).to_boolean()
+    }
+
+    pub(crate) fn warn(engine: &Engine, message: &str) {
+        engine.log(LogLevel::Warning, "ljos.charts", message);
+    }
+
+    /// Runs `f` with the text measured as the next paint will measure it,
+    /// and says whether it was.
+    pub(crate) fn measured<R>(
+        family: &std::sync::Arc<str>,
+        f: impl FnOnce(&dyn Measure, bool) -> R,
+    ) -> R {
+        let mut f = Some(f);
+        let done = item::with_text_engine(|te| {
+            let measure = crate::Measured(std::cell::RefCell::new(te), family);
+            f.take().map(|f| f(&measure, true))
+        });
+        match (done.flatten(), f) {
+            (Some(r), _) => r,
+            (None, Some(f)) => f(&Estimate, false),
+            (None, None) => unreachable!("`f` ran and gave its result"),
+        }
     }
 
     /// Something that tells one model from another without comparing rows.
@@ -143,6 +193,121 @@ mod imp {
 #[cfg(target_arch = "wasm32")]
 mod imp {
     use super::*;
+
+    use ljos::ljos_web::__private::{JsValue, js_sys};
+    use ljos::ljos_web::wasm_bindgen::JsCast as _;
+    use ljos_charts_core::scene::{Estimate, Measure};
+
+    pub(crate) fn is_function(v: &Value) -> bool {
+        v.0.is_function()
+    }
+
+    /// Calls formatter `f`: the text it made, or why there is none.
+    pub(crate) fn call(_: &Engine, f: &Value, args: &[Json]) -> Result<String, String> {
+        let list = js_sys::Array::new();
+        for a in args {
+            list.push(&a.to_js());
+        }
+        let f: &js_sys::Function = f.0.unchecked_ref();
+        let kind = match f.apply(&JsValue::UNDEFINED, &list) {
+            Err(e) => return Err(format!("threw: {}", Value(e).to_js_string())),
+            Ok(v) if v.as_string().is_some() || v.as_f64().is_some() => {
+                return Ok(Value(v).to_js_string().to_string());
+            }
+            Ok(v) if v.is_undefined() => "undefined",
+            Ok(v) if v.is_null() => "null",
+            Ok(v) if v.as_bool().is_some() => "a boolean",
+            Ok(_) => "an object",
+        };
+        Err(format!("returned {kind}, not text"))
+    }
+
+    pub(crate) fn same(a: &Value, b: &Value) -> bool {
+        a.same(b)
+    }
+
+    /// Whether the item has the flag `name` (`activeFocus`), tracked.
+    pub(crate) fn flag(_: &Engine, item: ObjectId, name: &str) -> bool {
+        get(&item.to_js(), name).as_bool().unwrap_or(false)
+    }
+
+    pub(crate) fn warn(_: &Engine, message: &str) {
+        let console = get(&js_sys::global(), "console");
+        let _ = method(&console, "warn", &[JsValue::from_str(message)]);
+    }
+
+    /// `of[key]`, undefined where there is none.
+    pub(crate) fn get(of: &JsValue, key: &str) -> JsValue {
+        js_sys::Reflect::get(of, &JsValue::from_str(key)).unwrap_or(JsValue::UNDEFINED)
+    }
+
+    /// `of[name](...args)`, where it is a method that returns.
+    pub(crate) fn method(of: &JsValue, name: &str, args: &[JsValue]) -> Option<JsValue> {
+        let f = get(of, name);
+        let f: &js_sys::Function = f.dyn_ref()?;
+        f.apply(of, &args.iter().cloned().collect()).ok()
+    }
+
+    /// Text on a canvas of the chart's own, with the font and the
+    /// arithmetic the facade's text engine lays out with.
+    struct Page<'a> {
+        context: JsValue,
+        family: &'a str,
+    }
+
+    impl Page<'_> {
+        fn metrics(&self, text: &str, size: f32, bold: bool) -> JsValue {
+            let weight = if bold { 700.0 } else { 400.0 };
+            let font = ljos::ljos_web::pure::css_font(self.family, size, weight, false);
+            let _ = js_sys::Reflect::set(&self.context, &"font".into(), &font.into());
+            method(&self.context, "measureText", &[JsValue::from_str(text)])
+                .unwrap_or(JsValue::UNDEFINED)
+        }
+    }
+
+    impl Measure for Page<'_> {
+        fn width(&self, text: &str, size: f32, bold: bool) -> f64 {
+            text.split('\n')
+                .filter_map(|line| get(&self.metrics(line, size, bold), "width").as_f64())
+                .fold(0.0, f64::max)
+        }
+        fn line_height(&self, size: f32, bold: bool) -> f64 {
+            let m = self.metrics("Hg", size, bold);
+            ["fontBoundingBoxAscent", "fontBoundingBoxDescent"]
+                .into_iter()
+                .filter_map(|k| get(&m, k).as_f64())
+                .sum()
+        }
+        fn turns(&self, _text: &str, _size: f32, _bold: bool) -> bool {
+            false
+        }
+    }
+
+    thread_local! {
+        static CANVAS: std::cell::OnceCell<JsValue> = const { std::cell::OnceCell::new() };
+    }
+
+    /// Runs `f` with the text measured as the next paint will measure it,
+    /// and says whether it was.
+    pub(crate) fn measured<R>(
+        family: &std::sync::Arc<str>,
+        f: impl FnOnce(&dyn Measure, bool) -> R,
+    ) -> R {
+        let context = CANVAS.with(|c| {
+            c.get_or_init(|| {
+                let document = get(&js_sys::global(), "document");
+                method(&document, "createElement", &["canvas".into()])
+                    .and_then(|canvas| method(&canvas, "getContext", &["2d".into()]))
+                    .unwrap_or(JsValue::UNDEFINED)
+            })
+            .clone()
+        });
+        if context.is_object() {
+            f(&Page { context, family }, true)
+        } else {
+            f(&Estimate, false)
+        }
+    }
 
     /// The chart's elements in order: what is written in it, with an
     /// object that answers `objectAt` (an `Instantiator`) standing for the

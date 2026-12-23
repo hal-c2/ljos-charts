@@ -57,6 +57,7 @@ pub(crate) fn appended(engine: &Engine, element: ObjectId, first: usize, count: 
 fn changed(engine: &Engine, element: ObjectId) {
     if let Some(chart) = CHART_OF.with(|c| c.borrow().get(&element).copied()) {
         item::repaint(engine, chart);
+        crate::access::reword(engine, chart);
         let _ = crate::Chart::emit_animate(&Cx::new(engine, chart));
     }
 }
@@ -103,6 +104,10 @@ pub(crate) struct Parts {
     pub words: Vec<(&'static str, String)>,
     /// A model to read the data from.
     pub model: Option<Value>,
+    /// Formatters that are functions, by the option path each stands at.
+    pub funcs: Vec<(&'static str, Value)>,
+    /// Just read, so `funcs` are still to be put in `frag`.
+    pub fresh: bool,
 }
 
 impl Parts {
@@ -136,7 +141,7 @@ impl Parts {
 }
 
 /// Sets `path` (`lineStyle.width`) in `out` to `v`, making the objects on the way.
-fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
+pub(crate) fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
     match path.split_once('.') {
         None => {
             out.insert(path.to_owned(), v);
@@ -361,6 +366,78 @@ impl Part for Json {
     }
 }
 
+/// A formatter: ECharts' template as text, or a function that makes the
+/// text. A `var`, as a property of either kind is in QML.
+#[derive(Clone, Debug, Default)]
+pub struct Formatter(pub Value);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl QmlValue for Formatter {
+    fn type_tag() -> TypeTag {
+        TypeTag::Var
+    }
+    fn to_value(&self) -> Value {
+        self.0.clone()
+    }
+    fn from_value(v: &Value) -> Result<Self, ConvertError> {
+        Ok(Formatter(v.clone()))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl QmlValue for Formatter {
+    type Wire = <Value as QmlValue>::Wire;
+    fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
+        Value::from_js(value).map(Formatter)
+    }
+    fn to_js(&self) -> ljos::ljos_web::wasm_bindgen::JsValue {
+        self.0.to_js()
+    }
+    fn into_wire(self) -> Self::Wire {
+        self.0.into_wire()
+    }
+    fn from_wire(wire: Self::Wire) -> Result<Self, ConvertError> {
+        Value::from_wire(wire).map(Formatter)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+}
+
+impl Part for Formatter {
+    const KIND: Kind = Kind::Text;
+    /// Puts a template as the option's text. Anything else that is no
+    /// function is no formatter, and the plain text is drawn.
+    fn put(&self, _: &'static str, path: &'static str, out: &mut Parts) {
+        #[cfg(target_arch = "wasm32")]
+        if crate::host::is_function(&self.0) {
+            out.funcs.push((path, self.0.clone()));
+            return;
+        }
+        if let Json::String(template) = crate::host::json_of(&self.0) {
+            put_path(&mut out.frag, path, Json::String(template));
+        }
+    }
+
+    /// A function stays the engine's own value, to be called: copied out
+    /// as data it would be none.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take(
+        engine: &Engine,
+        obj: ObjectId,
+        name: &'static str,
+        path: &'static str,
+        out: &mut Parts,
+    ) {
+        let v = engine.read_by_name(obj, &camel(name));
+        if engine.is_callable(&v) {
+            out.funcs.push((path, v));
+        } else {
+            Formatter(engine.deep_copy(&v)).put(name, path, out);
+        }
+    }
+}
+
 impl Part for Option<ObjectId> {
     const KIND: Kind = Kind::Element;
     fn put(&self, name: &'static str, _: &'static str, out: &mut Parts) {
@@ -545,7 +622,20 @@ macro_rules! axis {
                 /// Labels skipped between two shown on a category axis: 0
                 /// shows every one, 1 every other. Unset, as many as fit.
                 label_interval: Option<i32> => "axisLabel.interval",
-                label_formatter: Option<String> => "axisLabel.formatter",
+                /// ECharts' template, `{value} kg`, or a function that makes
+                /// each label: `(value, index) => text`. `value` is the
+                /// number, the milliseconds of a time or the category's name,
+                /// and `index` the label's place, or its category's.
+                ///
+                /// A label whose function throws, or returns something that
+                /// is neither text nor a number, is written as it would be
+                /// without one, and a warning says so once. The labels are
+                /// asked for again when what they show changes, or a property
+                /// the function reads. While the chart is animated or pointed
+                /// at only the first and the last label are asked for, so a
+                /// property read for another label alone is followed once it
+                /// is neither.
+                label_formatter: Formatter => "axisLabel.formatter",
                 /// The labels' text size, in place of the chart's.
                 label_size: Option<f64> => "axisLabel.fontSize",
                 label_color: Option<String> => "axisLabel.color",
@@ -645,8 +735,18 @@ element! {
         trigger: Option<String> => "trigger",
         /// The axis pointer: `line`, `shadow`, `cross` or `none`.
         pointer: Option<String> => "axisPointer.type",
-        /// ECharts' template: `{a}` series, `{b}` name, `{c}` value.
-        formatter: Option<String> => "formatter",
+        /// ECharts' template, `{a}` series, `{b}` name, `{c}` value, or a
+        /// function that makes the text, line breaks and all. With `trigger:
+        /// "axis"` it is given an array, a point for each series at the
+        /// pointer; otherwise the one point under it. A point has
+        /// `seriesName`, `seriesIndex`, `seriesType`, `name`, `dataIndex`,
+        /// `value` (null where the series has none) and `color`, one of an
+        /// axis `axisValue` and `axisValueLabel` too, and a pie's `percent`.
+        ///
+        /// Empty text shows no box. Where the function throws, or returns
+        /// something that is neither text nor a number, the box reads as it
+        /// would without one, and a warning says so once.
+        formatter: Formatter => "formatter",
         text_size: Option<f64> => "textStyle.fontSize",
         text_color: Option<String> => "textStyle.color",
         background_color: Option<String> => "backgroundColor",
@@ -1292,6 +1392,7 @@ pub(crate) fn parts_of(engine: &Engine, obj: ObjectId) -> Option<Parts> {
                     if stringify!($t) == "AreaSeries" {
                         p.words.push(("area", "true".to_owned()));
                     }
+                    p.fresh = true;
                     return Some(p);
                 }
             )*
