@@ -694,11 +694,12 @@ macro_rules! axis {
                 /// A label whose function throws, or returns something that
                 /// is neither text nor a number, is written as it would be
                 /// without one, and a warning says so once. The labels are
-                /// asked for again when what they show changes, or a property
-                /// the function reads. While the chart is animated or pointed
-                /// at only the first and the last label are asked for, so a
-                /// property read for another label alone is followed once it
-                /// is neither.
+                /// asked for again each time the chart is drawn anew: when
+                /// what they show changes, a property the function reads, or
+                /// the pointer moves over it. In between, during an entrance
+                /// or a morph, only the first and the last label are asked
+                /// for, so a property read for another label alone is
+                /// followed from its end.
                 label_formatter: Formatter => "axisLabel.formatter",
                 /// The labels' text size, in place of the chart's.
                 label_size: Option<f64> => "axisLabel.fontSize",
@@ -804,8 +805,9 @@ element! {
         /// "axis"` it is given an array, a point for each series at the
         /// pointer; otherwise the one point under it. A point has
         /// `seriesName`, `seriesIndex`, `seriesType`, `name`, `dataIndex`,
-        /// `value` (null where the series has none) and `color`, one of an
-        /// axis `axisValue` and `axisValueLabel` too, and a pie's `percent`.
+        /// `value` (null where a `null` is written; a list that is too
+        /// short gives no point) and `color`, one of an axis `axisValue`
+        /// and `axisValueLabel` too, and a pie's `percent`.
         ///
         /// Empty text shows no box. Where the function throws, or returns
         /// something that is neither text nor a number, the box reads as it

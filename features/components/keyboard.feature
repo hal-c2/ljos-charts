@@ -111,3 +111,146 @@ Feature: A chart's values can be read with the keyboard
       """
       East: 410 units
       """
+
+  Scenario: The keys go on from an item whose value changed
+    Given a chart of:
+      """qml
+      property var sold: [3, 5, 4, 6]
+      Tooltip {
+          trigger: "item"
+          formatter: "{b}: {c}"
+      }
+      CategoryAxis {
+          categories: ["A", "B", "C", "D"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: sold
+      }
+      """
+    And 1 second passes
+    And the Tab key is pressed
+    And the Right key is pressed 3 times
+    When the demo's "sold" becomes [3, 5, 2, 6]
+    And 1 second passes
+    Then the tooltip reads:
+      """
+      C: 2
+      """
+    When the Right key is pressed
+    Then the tooltip reads:
+      """
+      D: 6
+      """
+    And the events told are:
+      | type      | name |
+      | hovered   | A    |
+      | unhovered | A    |
+      | hovered   | B    |
+      | unhovered | B    |
+      | hovered   | C    |
+      | unhovered | C    |
+      | hovered   | D    |
+
+  Scenario: The tooltip stays on its category when more come
+    Given a chart of:
+      """qml
+      property var names: ["A", "B", "C", "D", "E"]
+      property var sold: [1, 2, 3, 4, 5]
+      Tooltip {
+          trigger: "axis"
+      }
+      CategoryAxis {
+          categories: names
+      }
+      ValueAxis {}
+      BarSeries {
+          name: "Shop"
+          values: sold
+      }
+      """
+    And 1 second passes
+    And the Tab key is pressed
+    And the End key is pressed
+    When the demo's "names" becomes ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+    And the demo's "sold" becomes [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    And 1 second passes
+    Then the tooltip reads:
+      """
+      E
+      Shop 5
+      """
+    When the Right key is pressed
+    Then the tooltip reads:
+      """
+      F
+      Shop 6
+      """
+
+  Scenario: The tooltip stays on its category when the plot becomes smaller
+    Given a chart of:
+      """qml
+      property string edge: "0%"
+      Tooltip {
+          trigger: "axis"
+      }
+      PlotArea {
+          right: edge
+      }
+      CategoryAxis {
+          categories: ["A", "B", "C", "D", "E"]
+      }
+      ValueAxis {}
+      BarSeries {
+          name: "Shop"
+          values: [1, 2, 3, 4, 5]
+      }
+      """
+    And 1 second passes
+    And the Tab key is pressed
+    And the Right key is pressed 4 times
+    When the demo's "edge" becomes "60%"
+    And 1 second passes
+    Then the tooltip reads:
+      """
+      D
+      Shop 4
+      """
+    When the Right key is pressed
+    Then the tooltip reads:
+      """
+      E
+      Shop 5
+      """
+
+  Scenario: The keys stop where the function has a gap to tell of
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "axis"
+          formatter: points => points.map(p => p.value === null ? "Not sampled" : "Sampled").join()
+      }
+      TimeAxis {
+          dimension: "x"
+      }
+      ValueAxis {}
+      LineSeries {
+          xValues: [1000, 2000, 3000]
+          values: [1, null, 3]
+      }
+      """
+    And 1 second passes
+    And the Tab key is pressed
+    When the Right key is pressed 2 times
+    Then the tooltip reads:
+      """
+      Not sampled
+      """
+
+  Scenario: The focus gone before the tooltip was drawn takes it along
+    Given the demo "Line"
+    And 1 second passes
+    And the Tab key is pressed
+    And the Right key is pressed
+    When the demo's "chart.focus" becomes false
+    Then no tooltip shows

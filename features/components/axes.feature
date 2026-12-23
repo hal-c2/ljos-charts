@@ -334,23 +334,74 @@ Feature: Axes span the data with round ticks
     When 5 seconds pass
     Then nothing is logged
 
-  Scenario: The pointer going over the chart asks for the ends of an axis, not for every label
+  Scenario: Every label follows what the app does with the item under the pointer
     Given a chart of:
       """qml
-      Tooltip {
-          trigger: "axis"
+      property int over: -1
+      Tooltip {}
+      CategoryAxis {
+          categories: ["A", "B", "C", "D"]
+          labelFormatter: (name, index) => index === over ? "[" + name + "]" : name
       }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 5, 4, 6]
+      }
+      Connections {
+          target: chart
+          function onHovered(seriesIndex, dataIndex) {
+              over = dataIndex
+          }
+      }
+      """
+    And 1 second passes
+    When the pointer rests on item 1 of series 0
+    Then the labels of axis "x0" read ["A", "[B]", "C", "D"]
+    When the pointer rests on item 2 of series 0
+    Then the labels of axis "x0" read ["A", "B", "[C]", "D"]
+
+  Scenario: A chart in motion asks for the ends of an axis, and for every label once at rest
+    Given a chart of:
+      """qml
+      property var sold: [10, 40]
       CategoryAxis {
           categories: ["A", "B"]
       }
       ValueAxis {
+          max: 40
           labelFormatter: value => { console.warn("asked for a label"); return value + " kg" }
+      }
+      BarSeries {
+          values: sold
+      }
+      """
+    And 1 second passes
+    And the demo's "sold" becomes [20, 30]
+    And 100 milliseconds pass
+    And what was logged so far is set aside
+    When 16 milliseconds pass
+    Then the log has 2 warnings with "asked for a label"
+
+  Scenario: A binding that makes its function anew is warned of once
+    Given a chart of:
+      """qml
+      property string unit: "kg"
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          labelFormatter: {
+              const u = unit
+              return value => { throw new Error("no word for " + u) }
+          }
       }
       BarSeries {
           values: [10, 40]
       }
       """
     And 1 second passes
-    And what was logged so far is set aside
-    When the pointer rests on item 1 of series 0
-    Then the log has 2 warnings with "asked for a label"
+    When the demo's "unit" becomes "t"
+    And 1 second passes
+    And the demo's "unit" becomes "lb"
+    And 1 second passes
+    Then the log has 1 warning with "labelFormatter threw"

@@ -91,6 +91,57 @@ Feature: A screen reader is told what a chart shows
       The data is as follows: the data for Mon is 4.
       """
 
+  Scenario: A series named by its dataset is told by that name, and not once switched off
+    Given a chart of:
+      """qml
+      Legend {}
+      CategoryAxis {}
+      ValueAxis {}
+      Dataset {
+          id: sales
+          rows: [["product", "2015", "2016"], ["Tea", 3, 4], ["Milk", 5, 6]]
+      }
+      BarSeries {
+          dataset: sales
+      }
+      BarSeries {
+          dataset: sales
+      }
+      """
+    And 1 second passes
+    When the legend item "2016" is clicked
+    And 1 second passes
+    Then a screen reader is told of a graphic "Chart" that is:
+      """
+      This is a chart with type Bar chart named 2015.
+      The data is as follows: the data for Tea is 3, the data for Milk is 5.
+      """
+
+  Scenario: Values that never come to rest are told of all the same
+    Given a chart of:
+      """qml
+      property var sold: [3, 5]
+      CategoryAxis {
+          categories: ["Mon", "Tue"]
+      }
+      ValueAxis {}
+      LineSeries {
+          values: sold
+      }
+      """
+    And 1 second passes
+    When the demo's "sold" becomes [3, 6]
+    And 100 milliseconds pass
+    And the demo's "sold" becomes [3, 7]
+    And 100 milliseconds pass
+    And the demo's "sold" becomes [3, 8]
+    And 100 milliseconds pass
+    Then a screen reader is told of a graphic "Chart" that is:
+      """
+      This is a chart with type Line chart.
+      The data is as follows: the data for Mon is 3, the data for Tue is 8.
+      """
+
   Scenario: The app's own name and description take the place of the chart's
     Given the demo "Described"
     And 1 second passes

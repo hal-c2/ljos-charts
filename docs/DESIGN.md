@@ -326,16 +326,18 @@ gauge's, a `ColorScale`'s) are templates.
   function reads is a dependency of the chart.
 - An answer is kept while a drawing uses it, so a chart that stands still
   calls nothing.
-- DECISION: every text is asked for again when the chart is drawn at rest,
-  when an element changed, or when only something a function read did. While
-  the chart is animated or pointed at, a frame asks each function for its
-  first and its last text alone, and for the texts not seen before. So a
-  property that only a label in the middle reads is not followed while the
-  pointer is over the chart; it is once the pointer leaves.
+- DECISION: every text is asked for again whenever the chart is drawn: a
+  handler of its own (`onHovered`, say) can write what one label's function
+  reads before the paint the pointer asked for. Only a frame of an entrance
+  or a morph asks each function for its first and its last text alone, and
+  for the texts not seen before. So a property that only a label in the
+  middle reads is not followed in the middle of an animation; it is from its
+  last frame on.
 - DECISION: a function that throws, or returns something that is neither
   text nor a number, does not take the chart with it: that text is written
   as it would be without a function, and the log says so once for each
-  function. Empty text from the tooltip's shows no box.
+  option, however many functions a binding makes for it. Empty text from
+  the tooltip's shows no box.
 
 ### 2.7 For who does not see it, or has no pointer
 
@@ -348,7 +350,11 @@ gauge's, a `ColorScale`'s) are templates.
 - With the focus, Left and Right (Up and Down where the categories go up)
   move the axis pointer and its tooltip from category to category, Home and
   End to the first and the last, and Escape takes them away; so does the
-  focus leaving. With an item tooltip they go from item to item. A key the
+  focus leaving. With an item tooltip they go from item to item. The place
+  is kept as the category, value or item it is and not as a pixel, so new
+  data or another size takes the tooltip along. On an axis of values the
+  keys, like the pointer, stop where a value is missing only when the
+  tooltip has a function, which is told of it. A key the
   chart has no use for is its parent's, and a chart without a `Tooltip` takes
   none.
 - `activeFocusOnTab: true` puts a chart in the tab order, as any item, and a

@@ -105,6 +105,8 @@ mod imp {
     #[derive(Debug, Default)]
     pub(crate) struct Told {
         words: Option<Spoken>,
+        /// Told, or found to say the same, by a paint at rest.
+        settled: bool,
         attached: bool,
         /// The properties of that object the author wrote nothing for.
         ours: [bool; 3],
@@ -115,9 +117,10 @@ mod imp {
     /// The paint that follows tells it.
     pub(crate) fn reword(_: &Engine, _: ObjectId) {}
 
-    /// Tells the element of `chart`, as just drawn, what it shows. Once at
-    /// its first paint, and then as what it says changed and the entrance
-    /// and the morph are over.
+    /// Tells the element of `chart`, as just drawn, what it shows. At the
+    /// first paint after what it says changed, for a chart whose data keeps
+    /// coming may never come to rest, and once more when the entrance and
+    /// the morph are over.
     pub(crate) fn tell(chart: ObjectId, core: &Core, anim: Anim) {
         let face = chart.to_js();
         let object = get(&get(&face, "$attached"), "Accessible");
@@ -126,13 +129,12 @@ mod imp {
             let mut state = core.0.borrow_mut();
             let first = state.told.words.is_none() || state.told.attached != attached;
             let still = anim.reveal >= 1.0 && anim.morph >= 1.0;
-            if !first && (state.spoken.is_some() || !still) {
+            if !first && state.spoken.is_some() && (!still || state.told.settled) {
                 return;
             }
             let words = state.chart.spoken();
-            if still {
-                state.spoken = Some(words.clone());
-            }
+            state.spoken = Some(words.clone());
+            state.told.settled = still;
             if !first && state.told.words.as_ref() == Some(&words) {
                 return;
             }
@@ -173,11 +175,10 @@ mod imp {
                 }
             }
         }
-        core.0.borrow_mut().told = Told {
-            words: Some(words),
-            attached,
-            ours,
-        };
+        let told = &mut core.0.borrow_mut().told;
+        told.words = Some(words);
+        told.attached = attached;
+        told.ours = ours;
     }
 }
 

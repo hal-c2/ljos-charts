@@ -306,6 +306,7 @@ fn grid<'a>(
             && let Some(n) = dataset_series_name(s.opt, &ctx.datasets, shape, nth)
         {
             s.visible = !ctx.hidden.contains(&n);
+            out.dataset_names.insert(s.index, n.clone());
             s.name = n;
         }
         let mut items = Vec::new();
@@ -688,6 +689,7 @@ fn grid<'a>(
                     end,
                     categories: def.categories.clone(),
                     time: def.kind == Kind::Time,
+                    log: def.kind == Kind::Log,
                     full: fulls[&def.key],
                     shadow: Vec::new(),
                     precision: if def.kind == Kind::Time { 0 } else { precision },
@@ -841,12 +843,6 @@ fn grid<'a>(
 
     let mut infos = infos_at(rect);
 
-    let log_of = |key: &str| {
-        xs.iter()
-            .chain(ys.iter())
-            .any(|a| a.key == key && a.kind == Kind::Log)
-    };
-
     // Split lines and areas sit under everything.
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
         split_lines(ctx, scene, def, &infos[&def.key], rect);
@@ -944,17 +940,9 @@ fn grid<'a>(
         let base_key = axis_of(l, true);
         let value_key = axis_of(l, false);
         // The axes found once per series, not once per point.
-        let (base_info, base_log) = (&infos[&base_key], log_of(&base_key));
-        let (value_info, value_log) = (&infos[&value_key], log_of(&value_key));
-        let on = |a: &AxisInfo, log: bool, v: f64| {
-            if log {
-                a.to_px(v.max(1e-12).log10())
-            } else {
-                a.to_px(v)
-            }
-        };
+        let (base_info, value_info) = (&infos[&base_key], &infos[&value_key]);
         let point = |base: f64, v: f64| {
-            let (bx, vy) = (on(base_info, base_log, base), on(value_info, value_log, v));
+            let (bx, vy) = (base_info.px_of(base), value_info.px_of(v));
             if l.base_is_y {
                 Point::new(vy, bx)
             } else {
@@ -965,7 +953,7 @@ fn grid<'a>(
             let info = &infos[&value_key];
             match &info.scale {
                 Scale::Value(s) => {
-                    if log_of(&value_key) {
+                    if info.log {
                         10f64.powf(s.extent[0])
                     } else {
                         0f64.clamp(s.extent[0], s.extent[1])
@@ -2262,7 +2250,7 @@ fn draw_bars(
         -1.0
     };
     for (k, it) in l.items.iter().enumerate() {
-        let center = base_info.to_px(it.base);
+        let center = base_info.px_of(it.base);
         let lo_b = center + sign * offset;
         let v = it.to;
         if !v.is_finite() {

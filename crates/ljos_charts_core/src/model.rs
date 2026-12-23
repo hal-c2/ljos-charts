@@ -927,6 +927,8 @@ pub struct AxisInfo {
     pub end: f64,
     pub categories: Vec<String>,
     pub time: bool,
+    /// Its scale is of the values' logarithms.
+    pub log: bool,
     /// Every category or the whole data extent, before zooming.
     pub full: [f64; 2],
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
@@ -948,9 +950,15 @@ pub struct AxisLabel {
 }
 
 impl AxisInfo {
+    /// Where `v` is, in the scale's own numbers: a tick's, which on a log
+    /// axis is an exponent. [`AxisInfo::px_of`] is for a value of the data.
     pub fn to_px(&self, v: f64) -> f64 {
         let t = self.scale.normalize(v - self.offset);
         self.start + t * (self.end - self.start)
+    }
+    /// Where a value of the data is.
+    pub fn px_of(&self, v: f64) -> f64 {
+        self.to_px(if self.log { v.max(1e-12).log10() } else { v })
     }
     pub fn from_px(&self, px: f64) -> f64 {
         let span = self.end - self.start;
@@ -992,6 +1000,20 @@ pub struct GridInfo {
     pub base: Option<AxisInfo>,
     pub axes: Vec<AxisInfo>,
     pub tracks: Vec<Track>,
+}
+
+impl GridInfo {
+    /// The place in the plot at `px` along the base axis, in the middle of
+    /// the other way. The edges count as in it.
+    pub fn at(&self, px: f64) -> Option<Point> {
+        let r = self.rect;
+        let within = |from: f64, to: f64| px.clamp(from, (to - 0.01).max(from));
+        Some(if self.base.as_ref()?.horizontal {
+            Point::new(within(r.x, r.right()), r.y + r.h / 2.0)
+        } else {
+            Point::new(r.x + r.w / 2.0, within(r.y, r.bottom()))
+        })
+    }
 }
 
 /// A scroll legend's pages, as last laid out.
@@ -1061,6 +1083,9 @@ pub struct Layout {
     /// The box of what each line series draws of its line, by series, for
     /// whoever observes the chart. A line out of sight has none.
     pub lines: Vec<(usize, Rect)>,
+    /// The names series without one of their own take from a dataset's
+    /// header, by series.
+    pub dataset_names: std::collections::BTreeMap<usize, String>,
 }
 
 /// What an item draws beside its shape, as last drawn.

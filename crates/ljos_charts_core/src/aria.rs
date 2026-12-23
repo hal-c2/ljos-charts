@@ -68,7 +68,9 @@ pub fn describe(option: &Value, hidden: &BTreeSet<String>, layout: &Layout) -> S
         .enumerate()
         .map(|(i, s)| {
             let kind = text(s, "type").unwrap_or("line");
-            (i, kind, text(s, "name").unwrap_or_default())
+            let own = text(s, "name").filter(|n| !n.is_empty());
+            let name = own.or_else(|| layout.dataset_names.get(&i).map(String::as_str));
+            (i, kind, name.unwrap_or_default())
         })
         .filter(|(_, _, name)| !hidden.contains(*name))
         .collect();
@@ -145,6 +147,25 @@ mod tests {
             s.text,
             "This is a chart about \"Rain\" with type Bar chart named Oslo. \
              The data is as follows: the data for Mon is 5, the data for Tue is 1.5."
+        );
+    }
+
+    #[test]
+    fn a_series_a_dataset_names_is_told_and_switched_off_by_that_name() {
+        let option = json!({
+            "dataset": {"source": [["product", "2015", "2016"], ["Tea", 3, 4]]},
+            "xAxis": {"type": "category"}, "yAxis": {}, "legend": {},
+            "series": [{"type": "bar"}, {"type": "bar"}],
+        });
+        let both = said(option.clone()).text;
+        assert!(both.contains("2 series count"), "{both}");
+        assert!(both.contains("representing 2016"), "{both}");
+        let mut one = option;
+        one["legend"] = json!({"selected": {"2016": false}});
+        assert_eq!(
+            said(one).text,
+            "This is a chart with type Bar chart named 2015. \
+             The data is as follows: the data for Tea is 3."
         );
     }
 

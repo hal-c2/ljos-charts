@@ -316,8 +316,9 @@ struct State {
     /// each is of, and the number that stands for it in the core's option.
     functions: HashMap<(ObjectId, &'static str), (u64, Value)>,
     next_function: u64,
-    /// The functions a warning was given for.
-    warned: HashSet<u64>,
+    /// The options a warning was given for: by where they are written, as a
+    /// binding can make a new function each time it is evaluated.
+    warned: HashSet<(ObjectId, &'static str)>,
     /// What the elements say changed since the functions were asked.
     changed: bool,
     /// Input asked for the repaint.
@@ -766,6 +767,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
         }
         state.seen.retain(|k, _| kids.contains(k));
         state.functions.retain(|(e, _), _| order.contains(e));
+        state.warned.retain(|(e, _)| order.contains(e));
     }
     let mut dirty = Vec::new();
     for e in &order {
@@ -895,14 +897,13 @@ const ROUNDS: usize = 8;
 /// gives them to the core. Called as the chart is read, so a property a
 /// function reads repaints the chart when it changes.
 ///
-/// All are asked for afresh when an element changed, and when nothing the
-/// chart knows of did, for then it is what a function read. While the chart
-/// is animated or pointed at, which paint it many times a second, what was
-/// answered is kept, and only each function's first and last text are asked
-/// for again: that tells whether what they read changed in the same frame.
-/// Only those two are tracked by then, so all are asked for once more by
-/// the first paint at rest, and a property that one label alone reads is
-/// followed from there.
+/// All are asked for afresh, whatever repaints the chart: an element that
+/// changed, a property one function reads for one label, or input, whose
+/// handlers may have written such a property before this paint. Only the
+/// frames of an entrance or a morph, which nothing but the time asks for,
+/// keep what was answered and ask for each function's first and last text
+/// alone: that tells whether what all the texts read changed in the same
+/// frame. The rest are tracked again from the animation's last frame.
 fn ask(
     engine: &Engine,
     chart: ObjectId,
@@ -923,8 +924,9 @@ fn ask(
         let state = &mut *state;
         let nudged = std::mem::take(&mut state.nudged);
         let moved = state.asked_at.replace((anim, size)) != Some((anim, size));
-        let resting = anim.reveal >= 1.0 && anim.morph >= 1.0 && !state.chart.is_pointed();
-        if std::mem::take(&mut state.changed) || resting || !(nudged || moved || restyled) {
+        let still = anim.reveal >= 1.0 && anim.morph >= 1.0;
+        let changed = std::mem::take(&mut state.changed);
+        if changed || nudged || still || !(moved || restyled) {
             for (id, _) in state.functions.values() {
                 state.chart.formatters().forget(*id);
             }
@@ -967,7 +969,7 @@ fn ask(
 }
 
 /// The text the function `q` asks makes, or `None` where it makes none:
-/// said once for each function.
+/// said once for each option.
 fn call(engine: &Engine, core: &Core, q: &Question) -> Option<String> {
     let found = core
         .0
@@ -975,15 +977,15 @@ fn call(engine: &Engine, core: &Core, q: &Question) -> Option<String> {
         .functions
         .iter()
         .find(|(_, (id, _))| *id == q.function)
-        .map(|((_, path), (_, f))| (*path, f.clone()));
-    let (path, f) = found?;
+        .map(|(at, (_, f))| (*at, f.clone()));
+    let (at, f) = found?;
     // The core is let go of: a function may read the chart.
     let why = match host::call(engine, &f, &q.args) {
         Ok(text) => return Some(text),
         Err(why) => why,
     };
-    if core.0.borrow_mut().warned.insert(q.function) {
-        let what = match path {
+    if core.0.borrow_mut().warned.insert(at) {
+        let what = match at.1 {
             "axisLabel.formatter" => "an axis's labelFormatter",
             _ => "the Tooltip's formatter",
         };
@@ -1552,6 +1554,10 @@ fn key_pressed(engine: &Engine, chart: ObjectId, event: &item::KeyEvent) -> bool
         }
     };
     let Some(r) = r else { return false };
+    // Known from here on, so that a focus lost before the next paint takes
+    // the tooltip with it.
+    let focused = host::flag(engine, chart, "activeFocus");
+    core.0.borrow_mut().focused = focused;
     respond(engine, chart, r);
     true
 }

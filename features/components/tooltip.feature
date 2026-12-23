@@ -200,6 +200,33 @@ Feature: The tooltip says what is under the pointer
       Memory: 2
       """
 
+  Scenario: The function is told the name a dataset gives a series
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "axis"
+          formatter: points => points.map(p => p.seriesName + " " + p.name).join("; ")
+      }
+      CategoryAxis {}
+      ValueAxis {}
+      Dataset {
+          id: sales
+          rows: [["product", "2015", "2016"], ["Tea", 3, 4], ["Milk", 5, 6]]
+      }
+      BarSeries {
+          dataset: sales
+      }
+      BarSeries {
+          dataset: sales
+      }
+      """
+    And 1 second passes
+    When the pointer rests on item 1 of series 0
+    Then the tooltip reads:
+      """
+      2015 Milk; 2016 Milk
+      """
+
   Scenario: The tooltip follows a property its function reads
     Given a chart of:
       """qml

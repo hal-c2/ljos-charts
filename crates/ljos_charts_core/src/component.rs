@@ -625,7 +625,7 @@ pub fn snap_axis(layout: &Layout, p: Point, gaps: bool) -> Option<AxisSnap<'_>> 
                     }
                 }
                 for (b, _) in t.gaps.iter().filter(|_| gaps) {
-                    let d = (base.to_px(*b) - pos).abs();
+                    let d = (base.px_of(*b) - pos).abs();
                     if best.is_none_or(|(bd, _)| d < bd) {
                         best = Some((d, *b));
                     }
@@ -637,20 +637,30 @@ pub fn snap_axis(layout: &Layout, p: Point, gaps: bool) -> Option<AxisSnap<'_>> 
     Some(AxisSnap {
         grid,
         value,
-        px: base.to_px(value),
+        px: base.px_of(value),
     })
 }
 
 /// `getDataParams`: what a tooltip's function is told of an item. `raw` is
-/// `null` where the item has no value.
-fn point(ctx: &Ctx, series: usize, index: usize, name: &str, raw: Value, color: Color) -> Value {
+/// `null` where the item has no value, and `series` the index and the name
+/// the series has in the legend, which a dataset's header may give it.
+fn point(
+    ctx: &Ctx,
+    (series, series_name): (usize, &str),
+    index: usize,
+    name: &str,
+    raw: Value,
+    color: Color,
+) -> Value {
     let all = ctx.series();
-    let s = all.iter().find(|s| s.index == series);
-    let kind = s.map_or("", |s| s.kind);
+    let kind = all
+        .iter()
+        .find(|s| s.index == series)
+        .map_or("", |s| s.kind);
     json!({
         "componentType": "series", "componentSubType": kind, "componentIndex": series,
         "seriesType": kind, "seriesIndex": series,
-        "seriesName": s.map_or("", |s| s.display_name()),
+        "seriesName": series_name,
         "name": name, "dataIndex": index, "value": raw, "color": color.css(),
     })
 }
@@ -676,7 +686,7 @@ fn axis_points(ctx: &Ctx, layout: &Layout, snap: &AxisSnap) -> Vec<Value> {
             _ if category => label.as_str(),
             _ => "",
         };
-        let mut p = point(ctx, t.series, index, name, raw, t.color);
+        let mut p = point(ctx, (t.series, &t.name), index, name, raw, t.color);
         p["axisValue"] = if category {
             json!(label)
         } else {
@@ -758,7 +768,14 @@ pub fn tooltip(
             let h = hit?;
             let value = h.value.text();
             let text = if function {
-                let mut told = point(ctx, h.series, h.index, &h.name, h.raw.json(), h.color);
+                let mut told = point(
+                    ctx,
+                    (h.series, &h.series_name),
+                    h.index,
+                    &h.name,
+                    h.raw.json(),
+                    h.color,
+                );
                 if let Some(p) = h.percent.as_deref().and_then(|p| p.parse::<f64>().ok()) {
                     told["percent"] = json!(p);
                 }
