@@ -11,6 +11,7 @@ pub mod cartesian;
 pub mod chart;
 pub mod color;
 pub mod component;
+pub mod curve;
 pub mod data;
 pub mod layout;
 pub mod model;

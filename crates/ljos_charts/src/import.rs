@@ -614,4 +614,31 @@ mod tests {
         assert!(qml.contains("id: yAxis1"), "{qml}");
         assert!(qml.contains("yAxis: yAxis1"), "{qml}");
     }
+
+    #[test]
+    fn a_number_or_a_share_is_written_as_it_was() {
+        let qml = from_option(
+            &json!({
+                "xAxis": { "type": "category", "axisLabel": { "fontSize": 10 } },
+                "series": [
+                    { "type": "bar", "barMinHeight": 2, "barMaxWidth": 24, "barWidth": "60%", "data": [1] },
+                    { "type": "line", "smooth": 0.3, "smoothMonotone": "x", "data": [1] },
+                    { "type": "line", "smooth": true, "data": [1] }
+                ]
+            }),
+            "Chart",
+        )
+        .unwrap();
+        for line in [
+            "labelSize: 10",
+            "barMinHeight: 2",
+            "barMaxWidth: 24",
+            "barWidth: \"60%\"",
+            "smooth: 0.3",
+            "smoothMonotone: \"x\"",
+            "smooth: true",
+        ] {
+            assert!(qml.lines().any(|l| l.trim() == line), "no {line} in {qml}");
+        }
+    }
 }

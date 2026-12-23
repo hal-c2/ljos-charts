@@ -260,7 +260,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
                 text: name.clone(),
-                size: font("title", 16.0),
+                size: font("title", theme.sized(16.0)),
                 color: color(opt, "title.color").unwrap_or(theme.text_secondary),
                 align: Align::Center,
                 baseline: Baseline::Middle,
@@ -287,7 +287,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
                 text: label,
-                size: font("detail", 30.0),
+                size: font("detail", theme.sized(30.0)),
                 color: dcol,
                 align: Align::Center,
                 baseline: Baseline::Middle,

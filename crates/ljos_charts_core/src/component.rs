@@ -27,8 +27,8 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
         if main.is_empty() && sub.is_empty() {
             continue;
         }
-        let size = num(t, "textStyle.fontSize").unwrap_or(18.0) as f32;
-        let sub_size = num(t, "subtextStyle.fontSize").unwrap_or(12.0) as f32;
+        let size = ctx.font(at(t, "textStyle"), ctx.theme.sized(18.0));
+        let sub_size = ctx.font(at(t, "subtextStyle"), ctx.theme.sized(12.0));
         let pad = 5.0;
         let gap = num(t, "itemGap").unwrap_or(10.0);
         let w = ctx
@@ -654,14 +654,14 @@ fn axis_pointer(ctx: &Ctx, scene: &mut Scene, tip: &Value, snap: &AxisSnap) {
             if solid {
                 scene.line(a, b, stroke)
             } else {
-                scene.dashed(a, b, stroke, [4.0, 4.0])
+                scene.dashed(&[a, b], stroke, [4.0, 4.0])
             }
         }
     }
 }
 
 fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point) {
-    let size = ctx.font(at(tip, "textStyle"), 14.0);
+    let size = ctx.font(at(tip, "textStyle"), ctx.theme.sized(14.0));
     let pad = num(tip, "padding").unwrap_or(10.0);
     let line = f64::from(size) * 1.5;
     let marker = 10.0;

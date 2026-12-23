@@ -440,7 +440,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         });
     }
     let label_show = flag(opt, "label.show").unwrap_or(true);
-    let size = ctx.font(at(opt, "label"), 12.0);
+    let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
     for (k, n) in nodes.iter().enumerate() {
         let r = if vertical {
             Rect::new(b.x + n.y, b.y + n.x, n.dy, node_w)

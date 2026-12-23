@@ -8,8 +8,8 @@
 
 use crate::data::SeriesColumns;
 use crate::model::{
-    Action, Anim, AxisKey, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView, Snapshot,
-    VisualArea, VisualPart, VisualShown, VisualView,
+    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView,
+    Snapshot, VisualArea, VisualPart, VisualShown, VisualView,
 };
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
@@ -811,9 +811,10 @@ impl Chart {
                 // Where each label is drawn, so a check can see it stays inside.
                 // A turned one's box is the turned label's bounds, and its
                 // turn is in ECharts' degrees, anticlockwise.
-                let labels: Vec<Value> = a.labels.iter().map(|(t, r, turn)| {
+                let labels: Vec<Value> = a.labels.iter().map(|AxisLabel { text, bounds: r, turn, size }| {
                     let mut l = json!({
-                        "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                        "text": text, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                        "size": size,
                     });
                     if *turn != 0.0 {
                         l["rotate"] = json!(tenth(-turn.to_degrees()));
@@ -828,6 +829,7 @@ impl Chart {
             "background": theme.background.css(),
             "text": theme.text_primary.css(),
             "fontFamily": theme.font_family,
+            "fontSize": theme.font_size,
             "palette": theme.palette.iter().map(|c| c.css()).collect::<Vec<_>>(),
             "grids": self.layout.grids.iter().map(|g| rect(&g.rect)).collect::<Vec<_>>(),
             "axes": axes,
@@ -857,6 +859,11 @@ impl Chart {
                 }
                 item
             }).collect::<Vec<_>>(),
+            // Where each line series' line is drawn.
+            "lines": self.layout.lines.iter().map(|(series, r)| json!({
+                "seriesIndex": series,
+                "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+            })).collect::<Vec<_>>(),
             // The breadcrumbs' items, in order, by series.
             "breadcrumbs": self.layout.actions.iter().filter_map(|x| {
                 let name = x.label.as_deref()?.strip_prefix("breadcrumb:")?;
@@ -3107,5 +3114,182 @@ mod tests {
                 left + w
             );
         }
+    }
+
+    /// The sizes `texts` are drawn in, with a theme of `font_size`.
+    fn sizes(option: Value, font_size: Value, texts: &[&str]) -> Vec<f32> {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(&option, true);
+        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        texts
+            .iter()
+            .map(|t| {
+                scene
+                    .marks
+                    .iter()
+                    .find_map(|m| match m {
+                        Mark::Text(x) if x.text == *t => Some(x.size),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{t} is not drawn"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_text_follows_the_theme_s_font_size() {
+        let mut option = bars();
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        option["yAxis"] = json!({"name": "Amount"});
+        option["series"][0]["label"] = json!({"show": true, "formatter": "bar {c}"});
+        let texts = ["Heading", "Under it", "Mon", "Amount", "Sales", "bar 5"];
+        assert_eq!(
+            sizes(option.clone(), json!(12), &texts),
+            [18.0, 12.0, 12.0, 12.0, 12.0, 12.0]
+        );
+        assert_eq!(
+            sizes(option.clone(), json!(18), &texts),
+            [27.0, 18.0, 18.0, 18.0, 18.0, 18.0]
+        );
+        // No size at all is the theme's own.
+        assert_eq!(sizes(option.clone(), json!(0), &["Mon"]), [12.0]);
+        // One that is set stays as set.
+        option["title"]["textStyle"] = json!({"fontSize": 20});
+        option["xAxis"]["axisLabel"] = json!({"fontSize": 9});
+        assert_eq!(
+            sizes(option, json!(18), &["Heading", "Mon", "Sales"]),
+            [20.0, 9.0, 18.0]
+        );
+    }
+
+    #[test]
+    fn the_readout_follows_the_theme_s_font_size() {
+        let readout = |font_size: f64| {
+            let mut c = Chart::new();
+            c.set_theme(json!({ "fontSize": font_size }), false);
+            c.set_option(&bars(), true);
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            c.pointer_move(Point::new(300.0, 200.0));
+            let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+            scene
+                .marks
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Text(t) if t.text == "20" => Some(t.size),
+                    _ => None,
+                })
+                .next_back()
+                .expect("the readout tells Tuesday's sales")
+        };
+        assert_eq!(readout(12.0), 14.0);
+        assert_eq!(readout(18.0), 21.0);
+    }
+
+    /// The first bar's box, of 1 beside 5000 with a `barMinHeight` of 4.
+    fn least_bar(value: f64, inverse: bool, across: bool, reveal: f64) -> Rect {
+        let value_axis = json!({"type": "value", "inverse": inverse});
+        let categories = json!({"type": "category", "data": ["Mon", "Tue"]});
+        let (x, y) = if across {
+            (value_axis, categories)
+        } else {
+            (categories, value_axis)
+        };
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({"xAxis": x, "yAxis": y, "series": [{"type": "bar", "barMinHeight": 4, "data": [value, 5000]}]}),
+            true,
+        );
+        c.build(
+            (600.0, 400.0),
+            &Estimate,
+            Anim {
+                reveal,
+                ..Anim::default()
+            },
+        );
+        match &c.layout().hits.iter().find(|h| h.index == 0).unwrap().shape {
+            HitShape::Rect(r) => *r,
+            other => panic!("a bar is {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_small_bar_is_as_high_as_bar_min_height() {
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} is not {b}");
+        let up = least_bar(1.0, false, false, 1.0);
+        near(up.h, 4.0);
+        // A value of nothing stands up from the axis too.
+        near(least_bar(0.0, false, false, 1.0).bottom(), up.bottom());
+        // On an axis turned over it hangs from the top, where zero is.
+        let down = least_bar(1.0, true, false, 1.0);
+        near(down.h, 4.0);
+        assert!(down.y < up.y - 100.0, "{down:?} hangs, {up:?} stands");
+        near(least_bar(1.0, false, true, 1.0).w, 4.0);
+        // It grows from the axis with the others.
+        let half = least_bar(1.0, false, false, 0.5);
+        near(half.h, 2.0);
+        near(half.bottom(), up.bottom());
+    }
+
+    #[test]
+    fn a_smooth_line_is_described_between_its_values() {
+        let line = |smooth: Value| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "xAxis": {"type": "category", "data": ["a", "b", "c", "d", "e"]},
+                    "yAxis": {"min": 0},
+                    "series": [{"type": "line", "smooth": smooth, "data": [0, 0, 10, 0, 0]}]
+                }),
+                true,
+            );
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            c.describe()["lines"][0].clone()
+        };
+        let straight = line(json!(false));
+        assert_eq!(straight["seriesIndex"], 0);
+        assert_eq!(line(json!(true)), straight);
+        assert_eq!(line(json!(0.3)), straight);
+    }
+
+    #[test]
+    fn a_smooth_area_stands_on_the_smooth_line_below_it() {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "xAxis": {"type": "category", "data": ["a", "b", "c", "d"]}, "yAxis": {},
+                "series": [
+                    {"type": "line", "stack": "s", "smooth": true, "areaStyle": {}, "data": [1, 6, 2, 5]},
+                    {"type": "line", "stack": "s", "areaStyle": {}, "data": [2, 2, 2, 2]}
+                ]
+            }),
+            true,
+        );
+        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let areas: Vec<Vec<Point>> = scene
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Path {
+                    path,
+                    fill: Some(_),
+                    stroke: None,
+                } => Some(path.points()),
+                _ => None,
+            })
+            .filter(|p| p.len() > 20)
+            .collect();
+        assert_eq!(areas.len(), 2, "both areas follow a curve");
+        // Every point along the lower one's top is on the upper one's foot.
+        let shared = areas[0]
+            .iter()
+            .filter(|p| {
+                areas[1]
+                    .iter()
+                    .any(|q| (p.x - q.x).abs() < 1e-6 && (p.y - q.y).abs() < 1e-6)
+            })
+            .count();
+        assert!(shared > 10, "{shared} points in common");
     }
 }

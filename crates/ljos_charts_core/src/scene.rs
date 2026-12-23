@@ -120,6 +120,17 @@ impl Path {
     pub fn close(&mut self) {
         self.segs.push(Seg::Close);
     }
+    /// Where its pieces start and end.
+    #[cfg(test)]
+    pub(crate) fn points(&self) -> Vec<Point> {
+        self.segs
+            .iter()
+            .filter_map(|s| match s {
+                Seg::Move(p) | Seg::Line(p) | Seg::Quad(_, p) | Seg::Cubic(_, _, p) => Some(*p),
+                Seg::Close => None,
+            })
+            .collect()
+    }
     pub fn polyline(points: &[Point]) -> Self {
         let mut p = Path::new();
         for (i, pt) in points.iter().enumerate() {
@@ -418,21 +429,40 @@ impl Scene {
     pub fn line(&mut self, a: Point, b: Point, stroke: Stroke) {
         self.stroke_path(Path::polyline(&[a, b]), stroke);
     }
-    /// A dashed line, made of its dashes.
-    pub fn dashed(&mut self, a: Point, b: Point, stroke: Stroke, dash: [f64; 2]) {
-        let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
-        if len == 0.0 {
+    /// A dashed line through `points`, made of its dashes: `dash[0]` drawn,
+    /// `dash[1]` left out, on around the corners.
+    pub fn dashed(&mut self, points: &[Point], stroke: Stroke, dash: [f64; 2]) {
+        let mut path = Path::new();
+        if dash[0] + dash[1] <= 0.0 {
             return;
         }
-        let mut path = Path::new();
-        let mut d = 0.0;
-        while d < len {
-            let e = (d + dash[0]).min(len);
-            path.move_to(a.lerp(b, d / len));
-            path.line_to(a.lerp(b, e / len));
-            d += dash[0] + dash[1];
+        let (mut drawing, mut left) = (true, dash[0]);
+        let mut down = false;
+        for w in points.windows(2) {
+            let len = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
+            let mut d = 0.0;
+            while d < len {
+                let e = (d + left).min(len);
+                if drawing {
+                    if !down {
+                        path.move_to(w[0].lerp(w[1], d / len));
+                        down = true;
+                    }
+                    path.line_to(w[0].lerp(w[1], e / len));
+                }
+                if d + left <= len {
+                    drawing = !drawing;
+                    left = dash[usize::from(!drawing)];
+                    down = false;
+                } else {
+                    left -= len - d;
+                }
+                d = e;
+            }
         }
-        self.stroke_path(path, stroke);
+        if !path.segs.is_empty() {
+            self.stroke_path(path, stroke);
+        }
     }
     pub fn text(&mut self, mut text: Text) {
         if text.drawn() {
@@ -664,5 +694,41 @@ mod tests {
             line_feeds("a\nb"),
             std::borrow::Cow::Borrowed("a\nb")
         ));
+    }
+
+    #[test]
+    fn dashes_go_on_round_a_corner() {
+        let stroke = Stroke {
+            color: Color::BLACK,
+            width: 1.0,
+        };
+        let corner = [
+            Point::new(0.0, 0.0),
+            Point::new(6.0, 0.0),
+            Point::new(6.0, 10.0),
+        ];
+        let mut scene = Scene::default();
+        scene.dashed(&corner, stroke, [4.0, 1.0]);
+        let Mark::Path { path, .. } = &scene.marks[0] else {
+            panic!("{:?}", scene.marks[0]);
+        };
+        // 4 drawn, 1 left out, and the next one bends at the corner.
+        assert_eq!(
+            path.points(),
+            [
+                Point::new(0.0, 0.0),
+                Point::new(4.0, 0.0),
+                Point::new(5.0, 0.0),
+                Point::new(6.0, 0.0),
+                Point::new(6.0, 3.0),
+                Point::new(6.0, 4.0),
+                Point::new(6.0, 8.0),
+                Point::new(6.0, 9.0),
+                Point::new(6.0, 10.0),
+            ]
+        );
+        scene.dashed(&corner, stroke, [0.0, 0.0]);
+        scene.dashed(&corner[..1], stroke, [4.0, 1.0]);
+        assert_eq!(scene.marks.len(), 1, "nothing to draw is not drawn");
     }
 }

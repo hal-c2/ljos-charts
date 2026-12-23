@@ -89,12 +89,12 @@ declared in, which is the legend's order and the palette's.
 
 | Type | What it is |
 |---|---|
-| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `cursor` (written by the chart) |
-| `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign` |
-| `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected) |
-| `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template) |
+| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `fontSize` (what every text's size follows; 12), `cursor` (written by the chart) |
+| `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign`, `textSize`, `textColor`, `subtextSize`, `subtextColor`, `itemGap`, `visible` |
+| `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected), `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
+| `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `containLabel` |
-| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter`, `plotArea`; `categories` on `CategoryAxis`; `logBase` on `LogAxis` |
+| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter`, `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`; `categories` and `ticksAtLabels` on `CategoryAxis`; `minInterval` on `ValueAxis`; `logBase` on `LogAxis` |
 | `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first x axis by default), `start`, `end`, `startValue`, `endValue`, `filterMode` |
 | `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension`, `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `text`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight` |
 | `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `itemGap`, the rest as `ColorScale` but `range` and `realtime` |
@@ -102,6 +102,12 @@ declared in, which is the legend's order and the palette's.
 | `RadarAxes` | the radar coordinate system: `indicators` (`[{ name, max }]`), `shape`, `center`, `radius` |
 | `ParallelArea` | the rectangle a parallel chart's axes stand in: `left`, `top`, `right`, `bottom`, `width`, `height`, `layout` (`horizontal`, `vertical`) |
 | `ParallelAxis` | one axis of a parallel chart: `name`, `kind` (`value`, `category`), `categories`, `min`, `max`, `inverse`, `brushWidth` |
+
+`Chart.fontSize` is the size of plain text. What ECharts draws larger keeps
+its proportion to it: a title is one and a half times it, the tooltip 14/12, a
+gauge's name 16/12 and its number 30/12. An element's own size
+(`Title.textSize`, an axis' `labelSize`, a series' `labelSize`) is in pixels
+and wins.
 
 Every series has `name`, `color`, `opacity`, the label properties
 (`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,
@@ -111,17 +117,17 @@ element; the first of each dimension by default).
 
 | Series | Its own properties |
 |---|---|
-| `LineSeries` | `smooth`, `step` (`start`, `middle`, `end`), `stack`, `symbol`, `symbolSize`, `showSymbol`, `lineWidth`, `lineType` (`solid`, `dashed`, `dotted`), `connectNulls`, `sampling`, `area` (fill under the line), `areaColor`, `areaOpacity` |
+| `LineSeries` | `smooth` (`true`, or 0 to 1), `smoothMonotone` (`x`, `y`), `step` (`start`, `middle`, `end`), `stack`, `symbol`, `symbolSize`, `showSymbol`, `showAllSymbol`, `lineWidth`, `lineType` (`solid`, `dashed`, `dotted`), `connectNulls`, `sampling`, `area` (fill under the line), `areaColor`, `areaOpacity`, `clip`, `z` |
 | `AreaSeries` | a `LineSeries` with `area` true |
-| `BarSeries` | `stack`, `barWidth`, `barGap`, `barCategoryGap`, `borderRadius`, `borderColor`, `borderWidth`, `showBackground`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
-| `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large` |
-| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `clockwise`, `padAngle`, `borderRadius`, `borderColor`, `borderWidth` |
-| `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth` |
+| `BarSeries` | `stack`, `barWidth`, `barMaxWidth`, `barMinWidth` (each a number of pixels or a share of the band, `"60%"`), `barMinHeight`, `barGap`, `barCategoryGap`, `borderRadius`, `borderColor`, `borderWidth`, `showBackground`, `backgroundColor`, `z`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
+| `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large`, `z` |
+| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `endAngle`, `clockwise`, `padAngle`, `minAngle`, `borderRadius`, `borderColor`, `borderWidth`, `selectedOffset`, `emphasisScaleSize`, `labelLineVisible`, `labelLineLength`, `labelLineLength2`, `labelLineColor`, `avoidLabelOverlap` |
+| `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth`, `barMaxWidth`, `barMinWidth`, `z` |
 | `BoxplotSeries` | `boxWidth`, `borderColor`, `borderWidth` |
 | `HeatmapSeries` | (cell values; the colours come from a `ColorScale` or `ColorSteps`) |
 | `RadarSeries` | `symbol`, `symbolSize`, `lineWidth`, `area`, `areaOpacity` |
 | `GaugeSeries` | `min`, `max`, `startAngle`, `endAngle`, `splitNumber`, `radius`, `progress`, `progressWidth`, `pointer`, `detailFormatter`, `detailAnimates` |
-| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient`, `funnelAlign`, `left`, `top`, `width`, `height` |
+| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient`, `funnelAlign`, `labelLineVisible`, `labelLineLength`, `left`, `top`, `width`, `height` |
 | `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbolSize`, `roam`, `draggable`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `edgeLabelPosition`, `scaleMin`, `scaleMax`, `nodeScaleRatio`, `lineWidth`, `lineOpacity`, `curveness`, `repulsion`, `edgeLength`, `gravity` |
 | `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom` |
 | `TreemapSeries` | `root`, `leafDepth`, `roam`, `nodeClick` (`zoomToNode`, `link`, `false`), `breadcrumb`, `gapWidth`, `borderColor` |
@@ -245,6 +251,8 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | ECharts | Ljós |
 |---|---|
 | `title.text`, `.subtext`, `.left`, `.top` | `Title` `text`, `subtext`, `left`, `top` |
+| `textStyle.fontSize`, `.color` of `title`, `legend` and `tooltip`; `title.subtextStyle` | `textSize`, `textColor`; `subtextSize`, `subtextColor` |
+| `tooltip.axisPointer.lineStyle.color`, `.width`, `.type`, `.shadowStyle.color` | `Tooltip` `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor` |
 | `legend.data`, `.selected`, `.selectedMode`, `.orient`, `.top` … | `Legend` `names`, `hidden` (the names `selected` maps to false), `selectedMode`, `orient`, `top` … |
 | `tooltip.trigger`, `.formatter`, `.axisPointer.type` | `Tooltip` `trigger`, `formatter`, `pointer` |
 | `grid.left`/`top`/`right`/`bottom`, `.containLabel` | `PlotArea` `left`, `top`, `right`, `bottom`, `containLabel` |
@@ -252,6 +260,10 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `xAxis.data` | `CategoryAxis.categories` |
 | `xAxis.boundaryGap`, `.scale`, `.min`, `.max`, `.name`, `.position`, `.inverse`, `.splitNumber` | the same names on the axis |
 | `xAxis.splitLine.show`, `.splitArea.show`, `.axisLabel.rotate`, `.axisLabel.interval`, `.axisLabel.formatter` | `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter` |
+| `xAxis.axisLabel.fontSize`, `.color`, `.margin`, `.inside`, `.show` | `labelSize`, `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible` |
+| `xAxis.axisTick.show`, `.inside`, `.length`, `.lineStyle.color`, `.alignWithLabel` | `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `ticksAtLabels` |
+| `xAxis.axisLine.show`, `.onZero`, `.lineStyle.color`, `.lineStyle.width`, `xAxis.splitLine.lineStyle.color`, `.width`, `.type` | `lineVisible`, `onZero`, `lineColor`, `lineWidth`, `splitLineColor`, `splitLineWidth`, `splitLineType` |
+| `xAxis.nameGap`, `.nameTextStyle.fontSize`, `.nameTextStyle.color`, `.show` | `nameGap`, `nameSize`, `nameColor`, `visible` |
 | `series[i].xAxisIndex`, `.yAxisIndex`, `xAxis.gridIndex` | `xAxis`, `yAxis` (the element), `plotArea` (the element) |
 | `dataZoom.type`, `.start`, `.end`, `.startValue`, `.endValue`, `.filterMode`, `.xAxisIndex` | `DataZoom` `kind`, `start`, `end`, `startValue`, `endValue`, `filterMode`, `axis` |
 | `visualMap` `type: "continuous"` / `"piecewise"` | `ColorScale` / `ColorSteps` |
@@ -351,7 +363,7 @@ split allows: wasm holds the app's logic, the DOM shows the result.
 ZRender is a retained scene graph with its own animation loop, painted to a
 canvas, SVG or VML. Ljós already has a retained display list, so the port keeps
 ZRender's *shapes* (`src/graphic/shape/*`: rect, sector, ring, polyline,
-smooth monotone curves from `src/graphic/helper/smoothBezier.ts`) and drops
+smooth lines from `src/chart/line/poly.ts`) and drops
 its *loop*: the core emits `Mark`s each build, the item translates them.
 
 **Native.** `Face::paint` maps:

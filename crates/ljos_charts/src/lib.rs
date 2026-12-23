@@ -82,6 +82,11 @@ pub struct Chart {
     /// toolkit's own.
     #[qml(notify)]
     pub font_family: String,
+    /// The size of its text, in pixels: labels, legend and names in this
+    /// size, and what is drawn larger (the title, the tooltip, a gauge's
+    /// number) in proportion. 0, the theme's own: 12.
+    #[qml(notify)]
+    pub font_size: f64,
     /// The entrance, 0 (nothing drawn) to 1 (all drawn).
     #[qml(notify)]
     pub reveal: f64,
@@ -118,6 +123,7 @@ impl Default for Chart {
             background_color: String::new(),
             text_color: String::new(),
             font_family: String::new(),
+            font_size: 0.0,
             reveal: 1.0,
             morph: 1.0,
             reduced_motion: false,
@@ -435,6 +441,7 @@ fn theme_of(engine: &Engine, chart: ObjectId) -> Json {
     let background: String = item::prop(engine, chart, Chart::BACKGROUND_COLOR);
     let text: String = item::prop(engine, chart, Chart::TEXT_COLOR);
     let family: String = item::prop(engine, chart, Chart::FONT_FAMILY);
+    let size: f64 = item::prop(engine, chart, Chart::FONT_SIZE);
     let mut t = match theme.as_str() {
         "dark" | "light" => Map::new(),
         _ => match host::design_theme(engine) {
@@ -461,6 +468,9 @@ fn theme_of(engine: &Engine, chart: ObjectId) -> Json {
     // widths it measures.
     if !family.is_empty() {
         t.insert("fontFamily".into(), Json::String(family));
+    }
+    if size > 0.0 {
+        t.insert("fontSize".into(), json!(size));
     }
     Json::Object(t)
 }

@@ -2,6 +2,7 @@
 #   https://echarts.apache.org/en/api.html#echarts.init
 #   https://echarts.apache.org/handbook/en/concepts/style/
 #   https://echarts.apache.org/en/theme-builder.html
+#   https://echarts.apache.org/en/option.html#textStyle.fontSize
 #   docs/DESIGN.md §7 (light and dark from the app's palette)
 
 Feature: A chart follows the app's palette, light or dark
@@ -62,3 +63,29 @@ Feature: A chart follows the app's palette, light or dark
       """
     And 1 second passes
     Then the chart describes "fontFamily" as "DejaVu Serif"
+
+  Scenario: Every text follows the chart's font size
+    An app whose text is larger sets it once. The text ECharts draws larger than the rest, a title
+    or the readout, keeps its proportion to it.
+
+    Given a chart of:
+      """qml
+      fontSize: 18
+      CategoryAxis {
+          categories: ["A"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "fontSize" as 18
+    And the chart describes "axes.0.labels.0.size" as 18
+    And the chart describes "axes.1.labels.0.size" as 18
+
+  Scenario: Without a font size the text is ECharts' 12 pixels
+    Given the demo "Bar" in the light palette
+    And 1 second passes
+    Then the chart describes "fontSize" as 12
+    And the chart describes "axes.0.labels.0.size" as 12

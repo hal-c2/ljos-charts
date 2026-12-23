@@ -6,6 +6,7 @@
 #   https://echarts.apache.org/en/option.html#yAxis.position
 #   https://echarts.apache.org/en/option.html#xAxis.axisLabel.interval
 #   https://echarts.apache.org/en/option.html#xAxis.axisLabel.rotate
+#   https://echarts.apache.org/en/option.html#xAxis.axisLabel.fontSize
 
 Feature: Axes span the data with round ticks
   A value axis reaches from zero, or from near the data with `scale`, to a round number past the
@@ -226,3 +227,20 @@ Feature: Axes span the data with round ticks
     When the demo's "moved" becomes 1
     And 1 second passes
     Then the chart describes "axes.1.ticks" as [-120, -90, -60, -30, 0, 30, 60, 90, 120]
+
+  Scenario: An axis's labelSize overrides the chart's text size on that axis alone
+    Given a chart of:
+      """qml
+      fontSize: 18
+      CategoryAxis {
+          categories: ["A", "B"]
+          labelSize: 10
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1, 2]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.0.labels.0.size" as 10
+    And the chart describes "axes.1.labels.0.size" as 18

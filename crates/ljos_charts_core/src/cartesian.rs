@@ -7,8 +7,8 @@
 //! ticks, labels, names, split lines), `src/coord/axisTickLabelBuilder.ts`
 //! (the automatic label interval), `src/layout/barGrid.ts`
 //! (`calcBarWidthAndOffset`, `layout`), `src/processor/dataStack.ts`
-//! (`samesign` stacking), `src/chart/line/LineView.ts` and `poly.ts`
-//! (segments, `smooth`, `step`, area), `src/chart/bar/BarView.ts`,
+//! (`samesign` stacking), `src/chart/line/LineView.ts`
+//! (segments, `step`, area; `poly.ts`'s curves are in `curve.rs`), `src/chart/bar/BarView.ts`,
 //! `src/chart/scatter/ScatterView.ts` and `src/util/symbol.ts`; candlestick
 //! from `src/chart/candlestick/candlestickLayout.ts`, `CandlestickSeries.ts`
 //! and `CandlestickView.ts`; boxplot from `src/chart/boxplot/boxplotLayout.ts`,
@@ -16,11 +16,12 @@
 //! `src/chart/heatmap/HeatmapView.ts` and `HeatmapSeries.ts`.
 
 use crate::color::Color;
+use crate::curve::{self, Smoothing};
 use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun,
-    Raw, RunPoint, SeriesRef, Track, fill_of,
+    AxisInfo, AxisLabel, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout,
+    PointRun, Raw, RunPoint, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -819,7 +820,12 @@ fn grid<'a>(
         let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero, plan);
         let boxes = labels
             .iter()
-            .map(|t| (t.text.clone(), label_box(ctx, t), t.rotate))
+            .map(|t| AxisLabel {
+                text: t.text.clone(),
+                bounds: label_box(ctx, t),
+                turn: t.rotate,
+                size: t.size,
+            })
             .collect();
         draw_axis(
             ctx,
@@ -851,6 +857,18 @@ fn grid<'a>(
     let grow = ctx.grow();
     let reveal = reveal_rect(rect, &laid, grow);
     let mut tracks = Vec::new();
+    // How the line a stacked one stands on is smoothed: its area's foot is
+    // that line.
+    let foot = |li: usize| {
+        let stack = text(laid[li].s.opt, "stack")?;
+        let axes = |l: &Laid| (axis_of(l, true), axis_of(l, false));
+        let on = axes(&laid[li]);
+        let below = laid[..li]
+            .iter()
+            .rev()
+            .find(|b| b.s.visible && text(b.s.opt, "stack") == Some(stack) && axes(b) == on)?;
+        (below.s.kind == "line").then(|| Smoothing::of(below.s.opt))
+    };
     for &li in &order {
         let l = &laid[li];
         if !l.s.visible {
@@ -914,7 +932,16 @@ fn grid<'a>(
                 &mut track,
             ),
             "line" => draw_line(
-                ctx, scene, out, l, rect, reveal, value_base, &point, &mut track,
+                ctx,
+                scene,
+                out,
+                l,
+                foot(li).unwrap_or_default(),
+                rect,
+                reveal,
+                value_base,
+                &point,
+                &mut track,
             ),
             "candlestick" | "k" => {
                 let width = candle_width(l, &infos[&base_key]);
@@ -1293,7 +1320,7 @@ fn split_lines(ctx: &Ctx, scene: &mut Scene, def: &AxisDef, info: &AxisInfo, rec
             (Point::new(rect.x, p), Point::new(rect.right(), p))
         };
         if dashed {
-            scene.dashed(a, b, stroke, [5.0, 5.0])
+            scene.dashed(&[a, b], stroke, [5.0, 5.0])
         } else {
             scene.line(a, b, stroke)
         }
@@ -2054,21 +2081,22 @@ fn draw_bars(
         let p1 = point(it.base, v);
         let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let (mut r, bg_rect) = if l.base_is_y {
-            let mut x1 = p0.x + (p1.x - p0.x) * grow;
-            if (x1 - p0.x).abs() < min_height {
-                x1 = p0.x + min_height * (v - from).signum();
+            let mut long = p1.x - p0.x;
+            if long.abs() < min_height {
+                long = if long < 0.0 { -min_height } else { min_height };
             }
             (
-                Rect::new(p0.x, lo_b, x1 - p0.x, sign * width),
+                Rect::new(p0.x, lo_b, long * grow, sign * width),
                 Rect::new(rect.x, lo_b, rect.w, sign * width),
             )
         } else {
-            let mut y1 = p0.y + (p1.y - p0.y) * grow;
-            if (y1 - p0.y).abs() < min_height {
-                y1 = p0.y - min_height * (v - from).signum();
+            // Up for a value of nothing, as ECharts has it.
+            let mut long = p1.y - p0.y;
+            if long.abs() < min_height {
+                long = if long <= 0.0 { -min_height } else { min_height };
             }
             (
-                Rect::new(lo_b, p0.y, sign * width, y1 - p0.y),
+                Rect::new(lo_b, p0.y, sign * width, long * grow),
                 Rect::new(lo_b, rect.y, sign * width, rect.h),
             )
         };
@@ -2387,43 +2415,6 @@ fn bar_label(
     shown
 }
 
-/// `smooth`, as `poly.ts` draws it: control points along the neighbours' direction.
-fn smooth_path(points: &[Point], smooth: f64, path: &mut Path) {
-    if points.is_empty() {
-        return;
-    }
-    path.move_to(points[0]);
-    for i in 1..points.len() {
-        let p0 = points[i - 1];
-        let p1 = points[i];
-        let prev = if i >= 2 { points[i - 2] } else { p0 };
-        let next = if i + 1 < points.len() {
-            points[i + 1]
-        } else {
-            p1
-        };
-        let cp = |p: Point, a: Point, b: Point, sign: f64| {
-            let (vx, vy) = (b.x - a.x, b.y - a.y);
-            let d0 = ((p.x - a.x).powi(2) + (p.y - a.y).powi(2)).sqrt();
-            let d1 = ((b.x - p.x).powi(2) + (b.y - p.y).powi(2)).sqrt();
-            let ratio = if d0 + d1 == 0.0 {
-                0.5
-            } else if sign > 0.0 {
-                d1 / (d0 + d1)
-            } else {
-                d0 / (d0 + d1)
-            };
-            Point::new(
-                p.x + sign * vx * smooth * ratio,
-                p.y + sign * vy * smooth * ratio,
-            )
-        };
-        let c1 = cp(p0, prev, p1, 1.0);
-        let c2 = cp(p1, p0, next, -1.0);
-        path.cubic_to(c1, c2, p1);
-    }
-}
-
 fn step_points(points: &[Point], step: &str, base_is_y: bool) -> Vec<Point> {
     let mut out = Vec::with_capacity(points.len() * 2);
     for (i, p) in points.iter().enumerate() {
@@ -2461,6 +2452,7 @@ fn draw_line(
     scene: &mut Scene,
     out: &mut Layout,
     l: &Laid,
+    foot: Smoothing,
     rect: Rect,
     reveal: Rect,
     value_base: f64,
@@ -2471,11 +2463,7 @@ fn draw_line(
     let color = l.s.color;
     let width = num(l.s.opt, "lineStyle.width").unwrap_or(2.0);
     let line_color = crate::option::color(l.s.opt, "lineStyle.color").unwrap_or(color);
-    let smooth = match l.s.opt.get("smooth") {
-        Some(Value::Bool(true)) => 0.5,
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
-        _ => 0.0,
-    };
+    let smoothing = Smoothing::of(l.s.opt);
     let step = match l.s.opt.get("step") {
         Some(Value::Bool(true)) => Some("start"),
         Some(Value::String(s)) => Some(s.as_str()),
@@ -2538,7 +2526,11 @@ fn draw_line(
         runs.last_mut().unwrap().push((top, bottom));
     }
     let opacity = num(l.s.opt, "lineStyle.opacity").unwrap_or(1.0) as f32;
-    let dashed = text(l.s.opt, "lineStyle.type").filter(|t| *t != "solid");
+    let dash = text(l.s.opt, "lineStyle.type")
+        .filter(|t| *t != "solid")
+        .map(|t| [if t == "dotted" { width } else { width * 4.0 }, width * 2.0]);
+    // Where the line is drawn, for whoever observes the chart.
+    let mut extent: Option<Rect> = None;
     for run in runs.iter().filter(|r| !r.is_empty()) {
         let tops: Vec<Point> = run.iter().map(|p| p.0).collect();
         let tops = match step {
@@ -2546,21 +2538,16 @@ fn draw_line(
             None => tops,
         };
         if let Some(a) = area {
-            let mut poly = tops.clone();
-            let bottoms: Vec<Point> = run.iter().rev().map(|p| p.1).collect();
+            let mut poly = smoothing.line(&tops);
+            let bottoms: Vec<Point> = run.iter().map(|p| p.1).collect();
             let bottoms = match step {
-                Some(s) => {
-                    let mut b: Vec<Point> = run.iter().map(|p| p.1).collect();
-                    b = step_points(&b, s, l.base_is_y);
-                    b.reverse();
-                    b
-                }
-                None => bottoms,
+                Some(s) => step_points(&bottoms, s, l.base_is_y),
+                None => foot.line(&bottoms),
             };
-            poly.extend(bottoms);
+            poly.extend(bottoms.into_iter().rev());
             let poly = clip_polygon(&poly, &bounds);
             if poly.len() > 2 {
-                let bbox = bbox_of(&poly);
+                let bbox = curve::box_of(poly.iter().copied());
                 let fill = fill_of(a.get("color"), bbox, color);
                 let op = num(a, "opacity").unwrap_or(0.7) as f32;
                 let mut path = Path::polyline(&poly);
@@ -2573,26 +2560,34 @@ fn draw_line(
                 color: line_color.faded(opacity),
                 width,
             };
-            for piece in clip_polyline(&tops, &bounds) {
-                let mut path = Path::new();
-                if smooth > 0.0 && step.is_none() {
-                    smooth_path(&piece, smooth, &mut path);
-                } else if let Some(t) = dashed {
-                    let dash = if t == "dotted" {
-                        [width, width * 2.0]
-                    } else {
-                        [width * 4.0, width * 2.0]
-                    };
-                    for w in piece.windows(2) {
-                        scene.dashed(w[0], w[1], stroke, dash);
+            let mut drawn = |r: Rect| extent = Some(extent.map_or(r, |e| e.union(&r)));
+            if smoothing.is_straight() {
+                for piece in clip_polyline(&tops, &bounds) {
+                    drawn(curve::box_of(piece.iter().copied()));
+                    match dash {
+                        Some(dash) => scene.dashed(&piece, stroke, dash),
+                        None => scene.stroke_path(Path::polyline(&piece), stroke),
                     }
-                    continue;
-                } else {
-                    path = Path::polyline(&piece);
                 }
-                scene.stroke_path(path, stroke);
+            } else {
+                // The whole curve, then cut: cut first, it would bend anew
+                // with each step of the entrance and at a window's edge.
+                for piece in curve::clip(&smoothing.curve(&tops), &bounds) {
+                    for c in &piece {
+                        drawn(c.bounds());
+                    }
+                    match dash {
+                        Some(dash) => {
+                            scene.dashed(&curve::flatten(piece[0].from, &piece), stroke, dash)
+                        }
+                        None => scene.stroke_path(curve::path(&piece), stroke),
+                    }
+                }
             }
         }
+    }
+    if let Some(r) = extent {
+        out.lines.push((l.s.index, r));
     }
 
     // Symbols, unless too many to see.
@@ -2679,17 +2674,6 @@ fn symbol_size(opt: &Value, default: f64) -> f64 {
         Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(default),
         _ => default,
     }
-}
-
-fn bbox_of(points: &[Point]) -> Rect {
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for p in points {
-        x0 = x0.min(p.x);
-        y0 = y0.min(p.y);
-        x1 = x1.max(p.x);
-        y1 = y1.max(p.y);
-    }
-    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 /// `createSymbol` for the built-in symbols.
