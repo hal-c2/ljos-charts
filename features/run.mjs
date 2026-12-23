@@ -364,9 +364,10 @@ const steps = [
     const v = await d.step({ logged: true });
     expect(v.length === 0, `the log has ${JSON.stringify(v)}`);
   }],
-  [/^the log has (\d+) warnings? with "(.+)"$/, async (m, st, d) => {
+  [/^the log has (a|\d+) warnings? with "(.+)"$/, async (m, st, d) => {
     const v = await d.step({ logged: true });
-    expect(v.filter((l) => l.includes(m[2])).length === Number(m[1]), `the log has ${JSON.stringify(v)}`);
+    const n = v.filter((l) => l.includes(m[2])).length;
+    expect(m[1] === "a" ? n > 0 : n === Number(m[1]), `the log has ${JSON.stringify(v)}`);
   }],
   [/^the tooltip reads:$/, async (m, st, d) => {
     const t = await d.step({ call: "tooltipText" });

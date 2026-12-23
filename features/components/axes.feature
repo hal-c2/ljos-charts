@@ -341,7 +341,12 @@ Feature: Axes span the data with round ticks
       Tooltip {}
       CategoryAxis {
           categories: ["A", "B", "C", "D"]
-          labelFormatter: (name, index) => index === over ? "[" + name + "]" : name
+          labelFormatter: (name, index) => {
+              if (index !== over)
+                  return name
+              console.warn("marked " + name)
+              return "[" + name + "]"
+          }
       }
       ValueAxis {}
       BarSeries {
@@ -356,9 +361,11 @@ Feature: Axes span the data with round ticks
       """
     And 1 second passes
     When the pointer rests on item 1 of series 0
-    Then the labels of axis "x0" read ["A", "[B]", "C", "D"]
+    Then the log has a warning with "marked B"
+    And the labels of axis "x0" read ["A", "[B]", "C", "D"]
     When the pointer rests on item 2 of series 0
-    Then the labels of axis "x0" read ["A", "B", "[C]", "D"]
+    Then the log has a warning with "marked C"
+    And the labels of axis "x0" read ["A", "B", "[C]", "D"]
 
   Scenario: A chart in motion asks for the ends of an axis, and for every label once at rest
     Given a chart of:
