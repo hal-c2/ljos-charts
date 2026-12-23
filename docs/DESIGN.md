@@ -107,7 +107,9 @@ declared in, which is the legend's order and the palette's.
 its proportion to it: a title is one and a half times it, the tooltip 14/12, a
 gauge's name 16/12 and its number 30/12. An element's own size
 (`Title.textSize`, an axis' `labelSize`, a series' `labelSize`) is in pixels
-and wins.
+and wins. ECharts' default margins are for its 12 pixel text: with a larger
+`fontSize` the plot leaves the title, the legend and the axes' labels as much
+more room as they take. A margin that is set stays as set.
 
 Every series has `name`, `color`, `opacity`, the label properties
 (`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,

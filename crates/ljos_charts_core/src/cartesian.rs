@@ -620,7 +620,18 @@ fn grid<'a>(
     }
 
     // The grid's rectangle, with room for labels when asked.
-    let grid_defaults = json!({"left": "15%", "top": 65, "right": "10%", "bottom": 80});
+    let (top, bottom) = crate::component::margins(ctx, 65.0, 80.0);
+    // Text in the margins of the axes' own: labels under the plot, and a
+    // vertical axis's name over it.
+    let more = f64::from((ctx.theme.font_size - 12.0).max(0.0));
+    let over = |a: &Value| !matches!(text(a, "nameLocation"), Some("start" | "middle" | "center"));
+    let named = ys
+        .iter()
+        .any(|a| text(a.opt, "name").is_some() && over(a.opt));
+    let grid_defaults = json!({
+        "left": "15%", "top": top + if named { more } else { 0.0 },
+        "right": "10%", "bottom": bottom + more,
+    });
     let mut gopt = grid_defaults;
     if let (Value::Object(d), Value::Object(o)) = (&mut gopt, grid_opt) {
         for (k, v) in o {
@@ -857,8 +868,9 @@ fn grid<'a>(
     let grow = ctx.grow();
     let reveal = reveal_rect(rect, &laid, grow);
     let mut tracks = Vec::new();
-    // How the line a stacked one stands on is smoothed: its area's foot is
-    // that line.
+    // An area's foot is smoothed as much as the series before it in the stack,
+    // on whichever side of zero that is, and along the area's own
+    // `smoothMonotone`: ECharts' `stackedOnSeries` and `stackedOnSmooth`.
     let foot = |li: usize| {
         let stack = text(laid[li].s.opt, "stack")?;
         let axes = |l: &Laid| (axis_of(l, true), axis_of(l, false));
@@ -867,7 +879,10 @@ fn grid<'a>(
             .iter()
             .rev()
             .find(|b| b.s.visible && text(b.s.opt, "stack") == Some(stack) && axes(b) == on)?;
-        (below.s.kind == "line").then(|| Smoothing::of(below.s.opt))
+        (below.s.kind == "line").then(|| Smoothing {
+            monotone: Smoothing::of(laid[li].s.opt).monotone,
+            ..Smoothing::of(below.s.opt)
+        })
     };
     for &li in &order {
         let l = &laid[li];

@@ -273,9 +273,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let opt = s.opt;
     let mut tree = root(opt);
     tree.sort(text(opt, "sort"));
+    let (top, bottom) = crate::component::margins(ctx, 50.0, 50.0);
     let b = boxed(
         opt,
-        json!({"left": 20, "top": 50, "right": 20, "bottom": 50}),
+        json!({"left": 20, "top": top, "right": 20, "bottom": bottom + crumb_more(ctx, opt)}),
         area,
     );
     let grow = ctx.grow();
@@ -449,6 +450,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     breadcrumb(ctx, scene, out, area, s, &tree, &root_path, &tail);
 }
 
+/// How much higher than ECharts' the breadcrumb is for the theme's text.
+fn crumb_more(ctx: &Ctx, opt: &Value) -> f64 {
+    let own = at(opt, "breadcrumb.height").is_some()
+        || at(opt, "breadcrumb.itemStyle.textStyle.fontSize").is_some();
+    if own || flag(opt, "breadcrumb.show") == Some(false) {
+        0.0
+    } else {
+        f64::from((ctx.theme.font_size - 12.0).max(0.0))
+    }
+}
+
 /// `Breadcrumb.ts`: the path from the root to `tail` as arrows, centred
 /// at the bottom; a click on one goes up to it (`treemapRootToNode`) or,
 /// when below the view root, zooms to it.
@@ -470,7 +482,7 @@ fn breadcrumb(
     if flag(opt, "breadcrumb.show") == Some(false) {
         return;
     }
-    let height = num(opt, "breadcrumb.height").unwrap_or(22.0);
+    let height = num(opt, "breadcrumb.height").unwrap_or_else(|| 22.0 + crumb_more(ctx, opt));
     let empty = num(opt, "breadcrumb.emptyItemWidth").unwrap_or(25.0);
     let size = ctx.font(
         at(opt, "breadcrumb.itemStyle.textStyle"),

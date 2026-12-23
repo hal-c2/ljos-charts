@@ -56,6 +56,96 @@ pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
     }
 }
 
+/// How far an arc goes from `start` to `end` (radians, screen angles) in the
+/// direction it is drawn: at most once round, and never the short way back.
+/// zrender's `normalizeArcAngles`.
+pub fn sweep(start: f64, end: f64, clockwise: bool) -> f64 {
+    let dir = if clockwise { 1.0 } else { -1.0 };
+    let ahead = (end - start) * dir;
+    let ahead = if ahead >= TAU {
+        TAU
+    } else if ahead < 0.0 {
+        // To eight places, so that a whole turn back is a whole turn on.
+        let turns = (-ahead / PI * 1e8).round() / 1e8;
+        TAU - turns % 2.0 * PI
+    } else {
+        ahead
+    };
+    ahead * dir
+}
+
+/// The angles a pie shares among its items: `pieLayout`.
+struct Shares {
+    start: f64,
+    /// Negative against the clock.
+    sweep: f64,
+    /// `minAngle` and `padAngle`.
+    least: f64,
+    pad: f64,
+    /// `roseType: 'area'`: every item as wide as the next.
+    even: bool,
+    zero_sum: bool,
+}
+
+/// An item that takes a share: its value, and whether it is on its way out,
+/// which is owed no least angle.
+#[derive(Clone, Copy)]
+struct Share {
+    value: f64,
+    leaving: bool,
+}
+
+impl Shares {
+    /// Where each item starts and ends, in the direction of the sweep.
+    fn of(&self, items: &[Option<Share>]) -> Vec<Option<(f64, f64)>> {
+        let (range, dir) = (self.sweep.abs(), if self.sweep < 0.0 { -1.0 } else { 1.0 });
+        let count = items.iter().flatten().count() as f64;
+        let sum: f64 = items.iter().flatten().map(|s| s.value).sum();
+        let even = self.even || (sum == 0.0 && self.zero_sum);
+        // What an item weighs, and the angle of one unit of it.
+        let weight = |s: &Share| if even { 1.0 } else { s.value };
+        let total = if even { count } else { sum };
+        // Of a value the whole circle's share, whatever the range: the test
+        // for the least angle is made on that.
+        let whole = if self.even { range } else { TAU };
+        let unit = if total > 0.0 { whole / total } else { 0.0 };
+        let least = self.least + self.pad;
+        let held = |s: &Share| !s.leaving && weight(s) * unit < least;
+        let (mut rest, mut free) = (range, 0.0);
+        for s in items.iter().flatten() {
+            if held(s) {
+                rest -= least;
+            } else {
+                free += weight(s);
+            }
+        }
+        // Once: one that gave can end below the least angle, as in ECharts.
+        let unit = if free > 0.0 { rest / free } else { 0.0 };
+        let mut from = self.start;
+        items
+            .iter()
+            .map(|s| {
+                let s = s.as_ref()?;
+                let angle = if rest <= 1e-3 {
+                    range / count
+                } else if held(s) {
+                    least
+                } else {
+                    weight(s) * unit
+                };
+                let to = from + dir * angle;
+                let ends = if self.pad > angle {
+                    ((from + to) / 2.0, (from + to) / 2.0)
+                } else {
+                    (from + dir * self.pad / 2.0, to - dir * self.pad / 2.0)
+                };
+                from = to;
+                Some(ends)
+            })
+            .collect()
+    }
+}
+
 struct Laid {
     k: usize,
     a0: f64,
@@ -100,92 +190,61 @@ fn pie(
         std::mem::swap(&mut r0, &mut r1);
     }
     let clockwise = flag(opt, "clockwise").unwrap_or(true);
-    let dir = if clockwise { 1.0 } else { -1.0 };
     let start = -num(opt, "startAngle").unwrap_or(90.0).to_radians();
-    let end_angle = match opt.get("endAngle") {
-        Some(Value::Number(n)) => Some(-n.as_f64().unwrap_or(0.0).to_radians()),
-        _ => None,
-    };
-    let total_angle = end_angle.map_or(TAU, |e| (e - start).abs().min(TAU));
-    let min_angle = num(opt, "minAngle").unwrap_or(0.0).to_radians();
+    // `'auto'` is once round.
+    let end = num(opt, "endAngle").map_or(start - TAU, |e| -e.to_radians());
     let pad = num(opt, "padAngle").unwrap_or(0.0).to_radians();
     let rose = text(opt, "roseType");
 
-    // Values, tweened; hidden ones count as nothing.
+    // Values, tweened; hidden ones count as nothing, and are gone once there.
+    let off = |s: &Slice| ctx.hidden.contains(&s.name) || !s.value.is_finite();
     let values: Vec<f64> = items
         .iter()
         .enumerate()
         .map(|(k, s)| {
-            let v = if ctx.hidden.contains(&s.name) || !s.value.is_finite() {
-                0.0
-            } else {
-                s.value.max(0.0)
-            };
+            let v = if off(s) { 0.0 } else { s.value.max(0.0) };
             ctx.tween_value(si, k, 0, v)
         })
         .collect();
-    let sum: f64 = values.iter().sum();
-    let shown = values.iter().filter(|v| **v > 0.0).count().max(1) as f64;
     let max = values.iter().copied().fold(0.0, f64::max);
     let grow = ctx.grow();
-    let sweep_total = total_angle * grow;
-    let pad_total = pad * shown;
-    let available = (sweep_total - pad_total).max(0.0);
-    // minAngle takes from the others.
-    let mut angles: Vec<f64> = values
+    let shares: Vec<Option<Share>> = items
         .iter()
-        .map(|v| {
-            if sum == 0.0 {
-                if *v == 0.0 && sum == 0.0 {
-                    available / items.len().max(1) as f64
-                } else {
-                    0.0
-                }
-            } else if rose == Some("area") {
-                if *v > 0.0 { available / shown } else { 0.0 }
-            } else {
-                v / sum * available
-            }
+        .zip(&values)
+        .map(|(s, &value)| {
+            let leaving = off(s);
+            (!leaving || value > 0.0).then_some(Share { value, leaving })
         })
         .collect();
-    if min_angle > 0.0 {
-        let small: f64 = angles
-            .iter()
-            .filter(|a| **a > 0.0 && **a < min_angle)
-            .map(|a| min_angle - a)
-            .sum();
-        let big: f64 = angles.iter().filter(|a| **a >= min_angle).sum();
-        if big > 0.0 && small < big {
-            for a in &mut angles {
-                if *a > 0.0 && *a < min_angle {
-                    *a = min_angle;
-                } else if *a >= min_angle {
-                    *a -= small * (*a / big);
-                }
-            }
-        }
+    let ends = Shares {
+        start,
+        sweep: sweep(start, end, clockwise),
+        least: num(opt, "minAngle").unwrap_or(0.0).to_radians(),
+        pad,
+        even: rose == Some("area"),
+        zero_sum: flag(opt, "stillShowZeroSum").unwrap_or(true),
     }
-    let mut laid = Vec::new();
-    let mut a = start;
-    for (k, ang) in angles.iter().enumerate() {
-        if *ang <= 0.0 && values[k] <= 0.0 {
-            continue;
-        }
-        let a0 = a;
-        let a1 = a + dir * ang;
-        a = a1 + dir * pad;
-        let rr = match rose {
-            Some(_) if max > 0.0 => r0 + (r1 - r0) * (values[k] / max),
-            _ => r1,
-        };
-        laid.push(Laid {
-            k,
-            a0: a0.min(a1),
-            a1: a0.max(a1),
-            r0,
-            r1: rr,
-        });
-    }
+    .of(&shares);
+    // It appears by sweeping open, every sector keeping its proportion.
+    let swept = |a: f64| start + (a - start) * grow;
+    let laid: Vec<Laid> = ends
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, ends)| {
+            let (from, to) = ends.map(|(a, b)| (swept(a), swept(b)))?;
+            Some(Laid {
+                k,
+                a0: from.min(to),
+                a1: from.max(to),
+                r0,
+                r1: match rose {
+                    Some(_) if max > 0.0 => r0 + (r1 - r0) * (values[k] / max),
+                    Some(_) => (r0 + r1) / 2.0,
+                    None => r1,
+                },
+            })
+        })
+        .collect();
 
     let border_w =
         num(opt, "itemStyle.borderWidth").unwrap_or(if r0 > 0.0 || pad > 0.0 { 0.0 } else { 1.0 });
@@ -431,5 +490,121 @@ mod tests {
     fn a_sector_is_closed_round_its_centre() {
         let p = sector(Point::new(0.0, 0.0), 0.0, 10.0, 0.0, PI / 2.0, 0.0);
         assert!(p.segs.len() >= 3);
+    }
+
+    /// The start and end of each item in ECharts' degrees less the turns its
+    /// layout adds, from a pie over the whole of `option`.
+    fn degrees(
+        values: &[f64],
+        least: f64,
+        pad: f64,
+        start: f64,
+        end: Option<f64>,
+        clockwise: bool,
+    ) -> Vec<(f64, f64)> {
+        let start = -start.to_radians();
+        let end = end.map_or(start - TAU, |e| -e.to_radians());
+        let shares: Vec<Option<Share>> = values
+            .iter()
+            .map(|&value| {
+                value.is_finite().then_some(Share {
+                    value,
+                    leaving: false,
+                })
+            })
+            .collect();
+        Shares {
+            start,
+            sweep: sweep(start, end, clockwise),
+            least: least.to_radians(),
+            pad: pad.to_radians(),
+            even: false,
+            zero_sum: true,
+        }
+        .of(&shares)
+        .into_iter()
+        .flatten()
+        .map(|(a, b)| ((a - start).to_degrees(), (b - start).to_degrees()))
+        .collect()
+    }
+
+    fn same(got: Vec<(f64, f64)>, want: &[(f64, f64)]) {
+        let near = got.len() == want.len()
+            && got
+                .iter()
+                .zip(want)
+                .all(|(g, w)| (g.0 - w.0).abs() < 1e-3 && (g.1 - w.1).abs() < 1e-3);
+        assert!(near, "{got:?} is not {want:?}");
+    }
+
+    /// The numbers are what ECharts lays the same series out with.
+    #[test]
+    fn a_pie_sweeps_the_way_it_is_drawn() {
+        let whole = |start, end, clockwise| degrees(&[1.0], 0.0, 0.0, start, Some(end), clockwise);
+        same(whole(90.0, 180.0, true), &[(0.0, 270.0)]);
+        same(whole(90.0, 180.0, false), &[(0.0, -90.0)]);
+        same(whole(180.0, 360.0, true), &[(0.0, 180.0)]);
+        same(whole(180.0, 0.0, true), &[(0.0, 180.0)]);
+        same(whole(0.0, 180.0, false), &[(0.0, -180.0)]);
+        same(whole(90.0, 90.0, true), &[(0.0, 0.0)]);
+        same(whole(90.0, -270.0, true), &[(0.0, 360.0)]);
+        same(whole(90.0, 450.0, false), &[(0.0, -360.0)]);
+        same(whole(90.0, -400.0, true), &[(0.0, 360.0)]);
+        same(
+            degrees(&[1.0], 0.0, 0.0, 90.0, None, false),
+            &[(0.0, -360.0)],
+        );
+    }
+
+    #[test]
+    fn a_least_angle_is_taken_from_the_others_once() {
+        let least = |values: &[f64], least| degrees(values, least, 0.0, 90.0, None, true);
+        same(
+            least(&[10.0, 17.0, 73.0], 60.0),
+            &[(0.0, 60.0), (60.0, 116.6667), (116.6667, 360.0)],
+        );
+        same(
+            least(&[0.0, 1.0, 9.0], 20.0),
+            &[(0.0, 20.0), (20.0, 54.0), (54.0, 360.0)],
+        );
+        // Not enough for all of them: each has the same.
+        same(
+            least(&[1.0, 1.0, 1.0, 97.0], 130.0),
+            &[(0.0, 90.0), (90.0, 180.0), (180.0, 270.0), (270.0, 360.0)],
+        );
+        same(
+            least(&[0.0, 0.0, 0.0], 0.0),
+            &[(0.0, 120.0), (120.0, 240.0), (240.0, 360.0)],
+        );
+        // Beside half a circle, a value is measured against the whole one.
+        same(
+            degrees(&[1.0, 9.0], 30.0, 0.0, 180.0, Some(0.0), true),
+            &[(0.0, 18.0), (18.0, 180.0)],
+        );
+    }
+
+    #[test]
+    fn a_gap_is_half_on_each_side() {
+        let pad =
+            |values: &[f64], least, clockwise| degrees(values, least, 5.0, 90.0, None, clockwise);
+        same(pad(&[10.0, 90.0], 0.0, true), &[(2.5, 33.5), (38.5, 357.5)]);
+        same(
+            pad(&[10.0, 90.0], 0.0, false),
+            &[(-2.5, -33.5), (-38.5, -357.5)],
+        );
+        same(
+            pad(&[10.0, 90.0], 60.0, true),
+            &[(2.5, 62.5), (67.5, 357.5)],
+        );
+        // An item narrower than the gap takes the gap and shows none of itself.
+        same(pad(&[1.0, 99.0], 0.0, true), &[(2.5, 2.5), (7.5, 357.5)]);
+        same(
+            pad(&[1.0, f64::NAN, 3.0], 0.0, true),
+            &[(2.5, 87.5), (92.5, 357.5)],
+        );
+        same(
+            degrees(&[1.0, 1.0, 1.0], 0.0, 150.0, 90.0, None, true),
+            &[(60.0, 60.0), (180.0, 180.0), (300.0, 300.0)],
+        );
     }
 }

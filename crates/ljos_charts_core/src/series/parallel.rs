@@ -89,9 +89,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             .or_else(|| defaults.and_then(|d| at(d, p)))
             .cloned()
     };
+    let (top, bottom) = crate::component::margins(ctx, 60.0, 60.0);
+    // The axes' names are over them.
+    let named = f64::from((ctx.theme.font_size - 12.0).max(0.0));
     let b = boxed(
         coord,
-        json!({"left": 80, "top": 60, "right": 80, "bottom": 60}),
+        json!({"left": 80, "top": top + named, "right": 80, "bottom": bottom}),
         area,
     );
     let vertical = text(coord, "layout") == Some("vertical");

@@ -89,3 +89,47 @@ Feature: A chart follows the app's palette, light or dark
     And 1 second passes
     Then the chart describes "fontSize" as 12
     And the chart describes "axes.0.labels.0.size" as 12
+
+  Scenario: Large text keeps its room beside the plot
+    The margins ECharts leaves are for its 12 pixel text. A person who reads larger text still
+    sees the title, the subtitle and the axis' labels whole.
+
+    Given a chart of:
+      """qml
+      fontSize: 24
+      Title {
+          text: "Visitors"
+          subtext: "By weekday"
+      }
+      CategoryAxis {
+          categories: ["A"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "grids.0.y" as 95
+
+  Scenario: A plot whose edges are set keeps them at any text size
+    Given a chart of:
+      """qml
+      fontSize: 24
+      Title {
+          text: "Visitors"
+          subtext: "By weekday"
+      }
+      PlotArea {
+          top: "40"
+      }
+      CategoryAxis {
+          categories: ["A"]
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [1]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "grids.0.y" as 40

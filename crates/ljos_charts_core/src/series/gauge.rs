@@ -74,25 +74,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let a0 = -num(opt, "startAngle").unwrap_or(225.0).to_radians();
     let a1 = -num(opt, "endAngle").unwrap_or(-45.0).to_radians();
     let clockwise = flag(opt, "clockwise").unwrap_or(true);
-    let (a0, a1) = if clockwise {
-        (
-            a0,
-            if a1 < a0 {
-                a1 + std::f64::consts::TAU
-            } else {
-                a1
-            },
-        )
-    } else {
-        (
-            a0,
-            if a1 > a0 {
-                a1 - std::f64::consts::TAU
-            } else {
-                a1
-            },
-        )
-    };
+    let a1 = a0 + crate::pie::sweep(a0, a1, clockwise);
     let min = num(opt, "min").unwrap_or(0.0);
     let max = num(opt, "max").unwrap_or(100.0);
     let span = if max == min { 1.0 } else { max - min };

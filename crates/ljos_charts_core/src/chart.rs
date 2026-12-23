@@ -3163,6 +3163,43 @@ mod tests {
         );
     }
 
+    /// Where the first grid's top and bottom are in a chart 400 pixels high.
+    fn plot(option: &Value, font_size: f64) -> [f64; 2] {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(option, true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let r = c.layout().grids[0].rect;
+        [r.y, r.bottom()]
+    }
+
+    #[test]
+    fn a_plot_leaves_larger_text_its_room() {
+        let mut option = bars();
+        option["legend"] = json!({"show": false});
+        // ECharts' own margins, whatever the title.
+        assert_eq!(plot(&option, 12.0), [65.0, 320.0]);
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        assert_eq!(plot(&option, 12.0), [65.0, 320.0]);
+        assert_eq!(plot(&option, 9.0), [65.0, 320.0]);
+        // Title and subtitle are 30 pixels higher, the labels 12.
+        assert_eq!(plot(&option, 24.0), [95.0, 308.0]);
+        option["yAxis"] = json!({"name": "Amount"});
+        assert_eq!(plot(&option, 24.0), [107.0, 308.0]);
+        option["yAxis"]["nameLocation"] = json!("middle");
+        assert_eq!(plot(&option, 24.0), [95.0, 308.0]);
+        // A title of its own size takes what it takes at any font size.
+        option["title"] = json!({"text": "Heading", "textStyle": {"fontSize": 18}});
+        assert_eq!(plot(&option, 24.0), [65.0, 308.0]);
+        // A legend under the plot is 10 pixels higher.
+        option["legend"] = json!({"bottom": 0});
+        assert_eq!(plot(&option, 24.0), [65.0, 298.0]);
+        // One that is set stays as set.
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        option["grid"] = json!({"top": 40, "bottom": 30});
+        assert_eq!(plot(&option, 24.0), [40.0, 370.0]);
+    }
+
     #[test]
     fn the_readout_follows_the_theme_s_font_size() {
         let readout = |font_size: f64| {
@@ -3230,6 +3267,57 @@ mod tests {
         let half = least_bar(1.0, false, false, 0.5);
         near(half.h, 2.0);
         near(half.bottom(), up.bottom());
+    }
+
+    /// Where ECharts draws them: each from its own value's start, so the
+    /// second covers the first.
+    #[test]
+    fn stacked_bars_at_the_least_height_start_at_their_values() {
+        let mut c = Chart::new();
+        let bar = |v: f64| json!({"type": "bar", "stack": "s", "barMinHeight": 4, "data": [v]});
+        c.set_option(
+            &json!({
+                "grid": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+                "xAxis": {"type": "category", "data": ["a"]},
+                "yAxis": {"min": 0, "max": 400},
+                "series": [bar(1.0), bar(2.0)]
+            }),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let ends: Vec<[f64; 2]> = c
+            .layout()
+            .hits
+            .iter()
+            .map(|h| match &h.shape {
+                HitShape::Rect(r) => [r.y, r.bottom()],
+                other => panic!("a bar is {other:?}"),
+            })
+            .collect();
+        assert_eq!(ends, [[396.0, 400.0], [395.0, 399.0]]);
+    }
+
+    #[test]
+    fn a_gauge_s_arc_goes_the_way_it_is_drawn() {
+        // How far from the arc's start a pointer at `value` stands, in degrees.
+        let along = |start: f64, end: f64, clockwise: bool, value: f64| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({"series": [{"type": "gauge", "startAngle": start, "endAngle": end,
+                    "clockwise": clockwise, "data": [{"value": 0}, {"value": value}]}]}),
+                true,
+            );
+            c.build((400.0, 400.0), &Estimate, Anim::default());
+            let at = |k: usize| match &c.layout().hits[k].shape {
+                HitShape::Sector { a0, a1, .. } => (a0 + a1) / 2.0,
+                other => panic!("a pointer is {other:?}"),
+            };
+            (at(1) - at(0)).to_degrees().round()
+        };
+        assert_eq!(along(90.0, 180.0, true, 100.0), 270.0);
+        assert_eq!(along(90.0, 180.0, false, 100.0), -90.0);
+        assert_eq!(along(0.0, 450.0, true, 100.0), 270.0);
+        assert_eq!(along(0.0, -720.0, true, 50.0), 180.0);
     }
 
     #[test]

@@ -17,9 +17,10 @@ use serde_json::{Value, json};
 pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
     let opt = s.opt;
     let theme = ctx.theme;
+    let (top, bottom) = crate::component::margins(ctx, 60.0, 65.0);
     let b = boxed(
         opt,
-        json!({"left": 80, "top": 60, "right": 80, "bottom": 65}),
+        json!({"left": 80, "top": top, "right": 80, "bottom": bottom}),
         area,
     );
     let all = list(opt, "data");

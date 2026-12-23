@@ -16,48 +16,122 @@ use crate::scale::Scale;
 use crate::scene::{Align, Baseline, Fill, Mark, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::{Value, json};
 
-/// How much room the title takes at the top.
+/// A title's texts, their sizes and the box they take, with ECharts' text
+/// sizes put through `scaled`.
+struct TitleLook<'a> {
+    main: &'a str,
+    sub: &'a str,
+    size: f32,
+    sub_size: f32,
+    rect: Rect,
+}
+
+const TITLE_PAD: f64 = 5.0;
+
+fn title_look<'a>(
+    ctx: &Ctx,
+    t: &'a Value,
+    area: Rect,
+    scaled: impl Fn(f32) -> f32,
+) -> Option<TitleLook<'a>> {
+    if !flag(t, "show").unwrap_or(true) {
+        return None;
+    }
+    let main = text(t, "text").unwrap_or("");
+    let sub = text(t, "subtext").unwrap_or("");
+    if main.is_empty() && sub.is_empty() {
+        return None;
+    }
+    let size = ctx.font(at(t, "textStyle"), scaled(18.0));
+    let sub_size = ctx.font(at(t, "subtextStyle"), scaled(12.0));
+    let w = ctx
+        .measure
+        .width(main, size, true)
+        .max(ctx.measure.width(sub, sub_size, false))
+        + TITLE_PAD * 2.0;
+    let h = f64::from(size)
+        + if sub.is_empty() {
+            0.0
+        } else {
+            title_gap(t) + f64::from(sub_size)
+        }
+        + TITLE_PAD * 2.0;
+    let mut opt = json!({"left": 0, "top": 0});
+    if let (Value::Object(d), Value::Object(o)) = (&mut opt, t) {
+        for k in ["left", "top", "right", "bottom"] {
+            if let Some(v) = o.get(k) {
+                d.insert(k.to_owned(), v.clone());
+            }
+        }
+        if o.contains_key("right") && !o.contains_key("left") {
+            d.remove("left");
+        }
+        if o.contains_key("bottom") && !o.contains_key("top") {
+            d.remove("top");
+        }
+    }
+    Some(TitleLook {
+        main,
+        sub,
+        size,
+        sub_size,
+        rect: place(&opt, area, (w, h)),
+    })
+}
+
+fn title_gap(t: &Value) -> f64 {
+    num(t, "itemGap").unwrap_or(10.0)
+}
+
+/// The margins a plot keeps by default, `top` and `bottom` with ECharts'
+/// 12 pixel text, with the room its titles and legend take beyond that in
+/// the theme's size. ECharts does not scale a chart's text, so its own
+/// margins are fixed.
+pub fn margins(ctx: &Ctx, top: f64, bottom: f64) -> (f64, f64) {
+    if ctx.theme.font_size <= 12.0 {
+        return (top, bottom);
+    }
+    let area = Rect::new(0.0, 0.0, ctx.size.0, ctx.size.1);
+    let mut more = (0f64, 0f64);
+    // One that has the margin to itself at 12 pixels; not, say, a title in
+    // the middle of a ring.
+    let mut grown = |plain: Rect, now: Rect| {
+        if plain.bottom() <= top {
+            more.0 = more.0.max(now.bottom() - plain.bottom());
+        } else if plain.y >= area.bottom() - bottom {
+            more.1 = more.1.max(plain.y - now.y);
+        }
+    };
+    for t in list(ctx.option, "title") {
+        if let (Some(plain), Some(now)) = (
+            title_look(ctx, t, area, |s| s),
+            title_look(ctx, t, area, |s| ctx.theme.sized(s)),
+        ) {
+            grown(plain.rect, now.rect);
+        }
+    }
+    if let Some((lg, names)) = legend_shown(ctx) {
+        grown(
+            legend_look(ctx, lg, &names, area, 12.0).rect,
+            legend_look(ctx, lg, &names, area, ctx.theme.font_size).rect,
+        );
+    }
+    (top + more.0, bottom + more.1)
+}
+
 pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
     for t in list(ctx.option, "title") {
-        if !flag(t, "show").unwrap_or(true) {
+        let Some(TitleLook {
+            main,
+            sub,
+            size,
+            sub_size,
+            rect: r,
+        }) = title_look(ctx, t, area, |s| ctx.theme.sized(s))
+        else {
             continue;
-        }
-        let main = text(t, "text").unwrap_or("");
-        let sub = text(t, "subtext").unwrap_or("");
-        if main.is_empty() && sub.is_empty() {
-            continue;
-        }
-        let size = ctx.font(at(t, "textStyle"), ctx.theme.sized(18.0));
-        let sub_size = ctx.font(at(t, "subtextStyle"), ctx.theme.sized(12.0));
-        let pad = 5.0;
-        let gap = num(t, "itemGap").unwrap_or(10.0);
-        let w = ctx
-            .measure
-            .width(main, size, true)
-            .max(ctx.measure.width(sub, sub_size, false))
-            + pad * 2.0;
-        let h = f64::from(size)
-            + if sub.is_empty() {
-                0.0
-            } else {
-                gap + f64::from(sub_size)
-            }
-            + pad * 2.0;
-        let mut opt = json!({"left": 0, "top": 0});
-        if let (Value::Object(d), Value::Object(o)) = (&mut opt, t) {
-            for k in ["left", "top", "right", "bottom"] {
-                if let Some(v) = o.get(k) {
-                    d.insert(k.to_owned(), v.clone());
-                }
-            }
-            if o.contains_key("right") && !o.contains_key("left") {
-                d.remove("left");
-            }
-            if o.contains_key("bottom") && !o.contains_key("top") {
-                d.remove("top");
-            }
-        }
-        let r = place(&opt, area, (w, h));
+        };
+        let (pad, gap) = (TITLE_PAD, title_gap(t));
         let align = match text(t, "textAlign").or(text(t, "left")) {
             Some("center") => Align::Center,
             Some("right") => Align::Right,
@@ -149,12 +223,12 @@ fn nth_dataset(ctx: &Ctx, index: usize) -> usize {
         .count()
 }
 
-pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
-    let Some(lg) = list(ctx.option, "legend").into_iter().next() else {
-        return;
-    };
+/// The legend and the names it shows, unless there are none.
+#[allow(clippy::type_complexity)]
+fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'static str)>)> {
+    let lg = list(ctx.option, "legend").into_iter().next()?;
     if !flag(lg, "show").unwrap_or(true) {
-        return;
+        return None;
     }
     let mut names = legend_names(ctx);
     if let Some(Value::Array(only)) = lg.get("data") {
@@ -173,40 +247,49 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
             .filter_map(|w| names.iter().find(|n| n.0 == w).cloned())
             .collect();
     }
-    if names.is_empty() {
-        return;
-    }
-    let size = ctx.font(at(lg, "textStyle"), ctx.theme.font_size);
+    (!names.is_empty()).then_some((lg, names))
+}
+
+/// How a legend's names lie: the size of their text, each one's width, the
+/// rows they are in and the box around them.
+struct LegendLook {
+    size: f32,
+    row_h: f64,
+    widths: Vec<f64>,
+    rows: Vec<Vec<usize>>,
+    rect: Rect,
+}
+
+const LEGEND_TEXT_GAP: f64 = 5.0;
+
+fn legend_scrolls(lg: &Value) -> bool {
+    text(lg, "type") == Some("scroll") && text(lg, "orient") != Some("vertical")
+}
+
+fn legend_look(
+    ctx: &Ctx,
+    lg: &Value,
+    names: &[(String, Color, &'static str)],
+    area: Rect,
+    font_size: f32,
+) -> LegendLook {
+    let size = ctx.font(at(lg, "textStyle"), font_size);
     let iw = num(lg, "itemWidth").unwrap_or(25.0);
-    let ih = num(lg, "itemHeight").unwrap_or(14.0);
+    let row_h = num(lg, "itemHeight").unwrap_or(14.0).max(f64::from(size));
     let gap = num(lg, "itemGap").unwrap_or(8.0);
     let pad = num(lg, "padding").unwrap_or(5.0);
     let vertical = text(lg, "orient") == Some("vertical");
-    let text_gap = 5.0;
-    let row_h = ih.max(f64::from(size));
     let widths: Vec<f64> = names
         .iter()
-        .map(|n| iw + text_gap + ctx.measure.width(&n.0, size, false))
+        .map(|n| iw + LEGEND_TEXT_GAP + ctx.measure.width(&n.0, size, false))
         .collect();
-    let text_color =
-        crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary);
-    let look = Look {
-        ctx,
-        lg,
-        iw,
-        ih,
-        row_h,
-        text_gap,
-        size,
-        text_color,
+    // Lay items in rows (or columns), wrapping at the area's edge; one that
+    // scrolls has them all on one.
+    let max_w = if legend_scrolls(lg) {
+        f64::INFINITY
+    } else {
+        area.w - pad * 2.0
     };
-    if text(lg, "type") == Some("scroll") && !vertical {
-        let place = Placing { area, pad, gap };
-        scroll(&look, scene, out, &place, &names, &widths);
-        return;
-    }
-    // Lay items in rows (or columns), wrapping at the area's edge.
-    let max_w = area.w - pad * 2.0;
     let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
     let mut x = 0.0;
     for (i, w) in widths.iter().enumerate() {
@@ -228,7 +311,47 @@ pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
     let total_w = rows.iter().map(row_w).fold(0.0, f64::max) + pad * 2.0;
     let total_h =
         rows.len() as f64 * row_h + (rows.len().saturating_sub(1)) as f64 * gap + pad * 2.0;
-    let r = place(&where_of(lg), area, (total_w, total_h));
+    LegendLook {
+        size,
+        row_h,
+        widths,
+        rows,
+        rect: place(&where_of(lg), area, (total_w, total_h)),
+    }
+}
+
+pub fn legend(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
+    let Some((lg, names)) = legend_shown(ctx) else {
+        return;
+    };
+    let LegendLook {
+        size,
+        row_h,
+        widths,
+        rows,
+        rect: r,
+    } = legend_look(ctx, lg, &names, area, ctx.theme.font_size);
+    let gap = num(lg, "itemGap").unwrap_or(8.0);
+    let pad = num(lg, "padding").unwrap_or(5.0);
+    let vertical = text(lg, "orient") == Some("vertical");
+    let look = Look {
+        ctx,
+        lg,
+        iw: num(lg, "itemWidth").unwrap_or(25.0),
+        ih: num(lg, "itemHeight").unwrap_or(14.0),
+        row_h,
+        text_gap: LEGEND_TEXT_GAP,
+        size,
+        text_color: crate::option::color(lg, "textStyle.color").unwrap_or(ctx.theme.text_secondary),
+    };
+    if legend_scrolls(lg) {
+        let place = Placing { area, pad, gap };
+        scroll(&look, scene, out, &place, &names, &widths);
+        return;
+    }
+    let row_w = |r: &Vec<usize>| {
+        r.iter().map(|i| widths[*i]).sum::<f64>() + gap * (r.len().saturating_sub(1)) as f64
+    };
     for (ri, row) in rows.iter().enumerate() {
         let y = r.y + pad + ri as f64 * (row_h + gap);
         let mut x = r.x
