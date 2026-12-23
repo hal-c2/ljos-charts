@@ -166,8 +166,13 @@ class Web {
     // Time on the page moves only when a step says so, as the native driver
     // steps it: a real wait would read the frame a loaded machine reached.
     const q = new URLSearchParams({ scene, ...settings, clock: "manual" });
+    const lost = [];
+    page.on("requestfailed", (r) => lost.push(`${r.url()}: ${r.failure()?.errorText}`));
     await page.goto(`${env.url}/?${q}`);
-    await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.ready, null, { timeout: 30000 }).catch((e) => {
+      // A module that did not arrive leaves the page waiting for good.
+      throw new Error([`the page did not get ready: ${e.message}`, ...d.problems, ...lost.slice(0, 5)].join("\n"));
+    });
     d.box = await page.locator("#app").boundingBox();
     return d;
   }
