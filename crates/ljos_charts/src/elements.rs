@@ -614,9 +614,19 @@ macro_rules! series {
                 label_rotate: Option<f64> => "label.rotate",
                 label_color: Option<String> => "label.color",
                 label_size: Option<f64> => "label.fontSize",
-                /// `self`, `series`, `adjacency`, `ancestor`, `descendant`, `none`.
+                /// What stays as it is while an item is hovered, and the rest
+                /// blurs: `self` (the item), `series`, `adjacency` (a node's
+                /// links and the nodes at their ends), `trajectory` (all that
+                /// flows through a sankey's node), `ancestor`, `descendant`,
+                /// `relative` (both, in a tree), or `none`.
                 emphasis_focus: Option<String> => "emphasis.focus",
+                /// How far the blur goes: `series`, `coordinateSystem` (the
+                /// series in the same plot area, the default) or `global`.
+                emphasis_blur_scope: Option<String> => "emphasis.blurScope",
                 animation: Option<bool> => "animation",
+                /// How many values a series moves with; one with more is
+                /// changed at once (2000).
+                animation_threshold: Option<f64> => "animationThreshold",
                 /// The values: y on a cartesian chart, the size of a slice.
                 /// A `null` among them is no value: a gap in a line (which
                 /// `connectNulls` closes), a bar that is not there.
@@ -639,6 +649,12 @@ macro_rules! series {
                 source: Option<ObjectId> => "@",
                 /// A `Dataset` whose columns `xRole` and `valueRole` name.
                 dataset: Option<ObjectId> => "@",
+                /// ECharts' `{ x, y, itemName, tooltip, … }`: which columns of
+                /// the dataset each is read from, by name or index. The roles
+                /// say the same of the three they are for, and win.
+                encode: Data => "encode",
+                /// `column` (a series is a column of the dataset) or `row`.
+                series_layout_by: Option<String> => "seriesLayoutBy",
                 /// The axis this series is on; the first x axis by default.
                 x_axis: Option<ObjectId> => "@",
                 /// The axis this series is on; the first y axis by default.
@@ -849,7 +865,10 @@ axis! {
     ValueAxis as "ValueAxis" = "value" {
         /// The least a step between ticks is: 1 keeps a count's ticks whole.
         min_interval: Option<f64> => "minInterval",
-        boundary_gap: Vec<f64> => "boundaryGap",
+        /// The room beyond the data at the low and the high end, as parts of
+        /// its extent: `[0.1, 0.1]`, or `["10%", "10%"]`. An end that `min`
+        /// or `max` sets has none.
+        boundary_gap: Data => "boundaryGap",
     }
 }
 
@@ -866,13 +885,19 @@ axis! {
 
 axis! {
     /// An axis of times, in milliseconds since 1970 (`type: "time"`).
-    TimeAxis as "TimeAxis" = "time" {}
+    TimeAxis as "TimeAxis" = "time" {
+        /// As a `ValueAxis`' `boundaryGap`.
+        boundary_gap: Data => "boundaryGap",
+    }
 }
 
 axis! {
     /// An axis of numbers on a log scale (`type: "log"`).
     LogAxis as "LogAxis" = "log" {
+        /// What each tick is a power of (10).
         log_base: Option<f64> => "logBase",
+        /// As a `ValueAxis`' `boundaryGap`, of the values' exponents.
+        boundary_gap: Data => "boundaryGap",
     }
 }
 
@@ -895,11 +920,40 @@ element! {
         end_category: Option<String> => "endValue",
         /// `filter`, `weakFilter`, `empty`, `none`.
         filter_mode: Option<String> => "filterMode",
+        /// The narrowest and the widest the window can be made, in percent.
+        min_span: Option<f64> => "minSpan",
+        max_span: Option<f64> => "maxSpan",
+        /// The window moves and keeps its width.
+        zoom_lock: Option<bool> => "zoomLock",
+        /// An `inside` zoom that answers no wheel or drag.
+        disabled: Option<bool> => "disabled",
+        /// Whether the wheel zooms (true), of an `inside` zoom.
+        zoom_on_mouse_wheel: Option<bool> => "zoomOnMouseWheel",
+        /// Whether a `slider` is drawn; its window holds without it.
+        visible: Option<bool> => "show",
+        /// `horizontal` or `vertical`; as the axis it windows by default.
+        orient: Option<String> => "orient",
         left: Option<String> => "left",
         right: Option<String> => "right",
         top: Option<String> => "top",
         bottom: Option<String> => "bottom",
+        width: Option<String> => "width",
         height: Option<String> => "height",
+        /// The slider's colours: its box, its border and its window.
+        background_color: Option<String> => "backgroundColor",
+        border_color: Option<String> => "borderColor",
+        filler_color: Option<String> => "fillerColor",
+        handle_color: Option<String> => "handleStyle.color",
+        handle_border_color: Option<String> => "handleStyle.borderColor",
+        /// The height of the strip over the slider that moves its window
+        /// (7); 0 leaves it out.
+        move_handle_size: Option<f64> => "moveHandleSize",
+        /// The data's outline in the slider (true).
+        data_shadow: Option<bool> => "showDataShadow",
+        /// The values at the window's ends while it is dragged (true).
+        details: Option<bool> => "showDetail",
+        text_size: Option<f64> => "textStyle.fontSize",
+        text_color: Option<String> => "textStyle.color",
     }
 }
 
@@ -941,6 +995,15 @@ macro_rules! visual_map {
                 inactive_color: Option<String> => "inactiveColor",
                 item_width: Option<f64> => "itemWidth",
                 item_height: Option<f64> => "itemHeight",
+                /// The side the labels are on: `left`, `right`, `top`,
+                /// `bottom`; `auto` takes the one with the chart on it.
+                align: Option<String> => "align",
+                /// The room about the map, inside its place (15).
+                padding: Option<f64> => "padding",
+                /// How far a text is from the bar or its symbol (10).
+                text_gap: Option<f64> => "textGap",
+                text_size: Option<f64> => "textStyle.fontSize",
+                text_color: Option<String> => "textStyle.color",
                 $( $(#[$fdoc])* $field : $ty => $path ),*
             }
         }
@@ -956,6 +1019,11 @@ visual_map! {
         /// Whether the range is told while a handle moves (true), or once
         /// it is let go.
         realtime: Option<bool> => "realtime",
+        /// How long the handles are, in pixels or percent of the bar's
+        /// width (`120%`).
+        handle_size: Option<String> => "handleSize",
+        handle_border_color: Option<String> => "handleStyle.borderColor",
+        handle_border_width: Option<f64> => "handleStyle.borderWidth",
     }
 }
 
@@ -972,6 +1040,10 @@ visual_map! {
         /// time) or `none` (clicks do nothing).
         selected_mode: Option<String> => "selectedMode",
         item_gap: Option<f64> => "itemGap",
+        /// `{ "0": false }`: the pieces that start switched off, by index.
+        selected: Data => "selected",
+        /// The pieces' labels; without `text`, they are shown.
+        show_label: Option<bool> => "showLabel",
     }
 }
 
@@ -983,6 +1055,9 @@ element! {
         /// An item model to read the rows from, one column per role.
         model: Value => "@",
         dimensions: Vec<String> => "dimensions",
+        /// Whether the first row names the columns, or how many rows do;
+        /// `auto` looks at what is in it.
+        source_header: Data => "sourceHeader",
     }
 }
 
@@ -996,6 +1071,26 @@ element! {
         center: Vec<String> => "center",
         radius: Option<String> => "radius",
         split_number: Option<i32> => "splitNumber",
+        /// Where the first axis points, in degrees against the clock (90).
+        start_angle: Option<f64> => "startAngle",
+        /// Whether the axes go round with the clock (false).
+        clockwise: Option<bool> => "clockwise",
+        names_visible: Option<bool> => "axisName.show",
+        name_color: Option<String> => "axisName.color",
+        name_size: Option<f64> => "axisName.fontSize",
+        /// How far a name is from its axis' end (15).
+        name_gap: Option<f64> => "axisNameGap",
+        lines_visible: Option<bool> => "axisLine.show",
+        line_color: Option<String> => "axisLine.lineStyle.color",
+        line_width: Option<f64> => "axisLine.lineStyle.width",
+        split_lines: Option<bool> => "splitLine.show",
+        /// The rings' colours, taken in turn from the middle out.
+        split_line_colors: Vec<String> => "splitLine.lineStyle.color",
+        split_line_width: Option<f64> => "splitLine.lineStyle.width",
+        split_areas: Option<bool> => "splitArea.show",
+        /// The colours between the rings, taken in turn.
+        split_area_colors: Vec<String> => "splitArea.areaStyle.color",
+        split_area_opacity: Option<f64> => "splitArea.areaStyle.opacity",
     }
 }
 
@@ -1011,6 +1106,9 @@ element! {
         height: Option<String> => "height",
         /// `horizontal` (the axes stand side by side) or `vertical`.
         layout: Option<String> => "layout",
+        /// What its axes have where they do not say: ECharts' axis option,
+        /// `{ type, nameGap, axisLabel, … }`.
+        axis_defaults: Data => "parallelAxisDefault",
     }
 }
 
@@ -1026,8 +1124,23 @@ element! {
         min: Option<f64> => "min",
         max: Option<f64> => "max",
         inverse: Option<bool> => "inverse",
+        /// Fit the values without taking in zero.
+        scale: Option<bool> => "scale",
+        split_number: Option<i32> => "splitNumber",
+        /// How far the name is from the axis (15).
+        name_gap: Option<f64> => "nameGap",
+        labels_visible: Option<bool> => "axisLabel.show",
+        label_color: Option<String> => "axisLabel.color",
+        line_visible: Option<bool> => "axisLine.show",
+        line_color: Option<String> => "axisLine.lineStyle.color",
         /// How wide the band about the axis a drag brushes is (20).
         brush_width: Option<f64> => "areaSelectStyle.width",
+        brush_color: Option<String> => "areaSelectStyle.color",
+        brush_opacity: Option<f64> => "areaSelectStyle.opacity",
+        brush_border_color: Option<String> => "areaSelectStyle.borderColor",
+        brush_border_width: Option<f64> => "areaSelectStyle.borderWidth",
+        /// The `ParallelArea` it stands in; the first by default.
+        parallel_area: Option<ObjectId> => "@",
     }
 }
 
@@ -1055,8 +1168,6 @@ series! {
         connect_nulls: Option<bool> => "connectNulls",
         /// `lttb`, `average`, `min`, `max`, `minmax`, `sum`.
         sampling: Option<String> => "sampling",
-        large: Option<bool> => "large",
-        large_threshold: Option<f64> => "largeThreshold",
         /// Fill the area under the line.
         area: Option<bool> => "@",
         area_color: Option<String> => "areaStyle.color",
@@ -1117,8 +1228,6 @@ series! {
         border_width: Option<f64> => "itemStyle.borderWidth",
         show_background: Option<bool> => "showBackground",
         background_color: Option<String> => "backgroundStyle.color",
-        large: Option<bool> => "large",
-        large_threshold: Option<f64> => "largeThreshold",
         /// The low end of each bar's range, drawn as a whisker to `high`
         /// through the bar's middle; a bar without one has no range.
         low: Numbers => "@",
@@ -1142,6 +1251,8 @@ series! {
         symbol_size: Option<f64> => "symbolSize",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
+        /// Draws all the points as one shape, of one colour, once there are
+        /// `largeThreshold` (2000) of them.
         large: Option<bool> => "large",
         large_threshold: Option<f64> => "largeThreshold",
         z: Option<f64> => "z",
@@ -1213,12 +1324,17 @@ series! {
         box_width: Vec<String> => "boxWidth",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
+        /// As a `LineSeries`' `z`; a box's is 2.
+        z: Option<f64> => "z",
     }
 }
 
 series! {
     /// A cell per x and y, coloured by its value (`type: "heatmap"`).
-    HeatmapSeries as "HeatmapSeries" = "heatmap" {}
+    HeatmapSeries as "HeatmapSeries" = "heatmap" {
+        /// As a `LineSeries`' `z`; a heatmap's is 2.
+        z: Option<f64> => "z",
+    }
 }
 
 series! {
@@ -1231,6 +1347,8 @@ series! {
         line_width: Option<f64> => "lineStyle.width",
         area: Option<bool> => "@",
         area_opacity: Option<f64> => "areaStyle.opacity",
+        /// The `RadarAxes` it is drawn over; the first by default.
+        radar_axes: Option<ObjectId> => "@",
     }
 }
 
@@ -1250,6 +1368,55 @@ series! {
         detail_formatter: Option<String> => "detail.formatter",
         /// The number in the middle counts to a new value.
         detail_animates: Option<bool> => "detail.valueAnimation",
+        detail_visible: Option<bool> => "detail.show",
+        /// A colour, or `inherit` for the item's.
+        detail_color: Option<String> => "detail.color",
+        detail_size: Option<f64> => "detail.fontSize",
+        /// Where the number stands from the centre: `[x, y]`, in pixels or
+        /// percent of the radius.
+        detail_offset: Vec<String> => "detail.offsetCenter",
+        /// The items' names.
+        title_visible: Option<bool> => "title.show",
+        title_color: Option<String> => "title.color",
+        title_size: Option<f64> => "title.fontSize",
+        title_offset: Vec<String> => "title.offsetCenter",
+        /// Whether the dial goes from `startAngle` with the clock (true).
+        clockwise: Option<bool> => "clockwise",
+        pointer_color: Option<String> => "pointer.itemStyle.color",
+        /// In pixels, or percent of the radius (`60%`).
+        pointer_length: Option<String> => "pointer.length",
+        pointer_width: Option<f64> => "pointer.width",
+        /// Whether several values' arcs lie over each other (true) or each
+        /// takes a part of the width.
+        progress_overlap: Option<bool> => "progress.overlap",
+        /// A dot over the pointers' middle.
+        anchor: Option<bool> => "anchor.show",
+        anchor_size: Option<f64> => "anchor.size",
+        anchor_color: Option<String> => "anchor.itemStyle.color",
+        axis_line_visible: Option<bool> => "axisLine.show",
+        axis_line_width: Option<f64> => "axisLine.lineStyle.width",
+        /// `[[0.3, "green"], [1, "red"]]`: each colour and how far round the
+        /// dial it goes, from 0 to 1.
+        axis_line_colors: Data => "axisLine.lineStyle.color",
+        axis_labels_visible: Option<bool> => "axisLabel.show",
+        /// A colour, or `auto` for the arc's at the label's place.
+        axis_label_color: Option<String> => "axisLabel.color",
+        axis_label_size: Option<f64> => "axisLabel.fontSize",
+        axis_label_distance: Option<f64> => "axisLabel.distance",
+        /// ECharts' template: `{value} km/h`.
+        axis_label_formatter: Option<String> => "axisLabel.formatter",
+        split_lines: Option<bool> => "splitLine.show",
+        split_line_color: Option<String> => "splitLine.lineStyle.color",
+        split_line_width: Option<f64> => "splitLine.lineStyle.width",
+        split_line_length: Option<f64> => "splitLine.length",
+        split_line_distance: Option<f64> => "splitLine.distance",
+        ticks_visible: Option<bool> => "axisTick.show",
+        /// The ticks between two split lines (5).
+        tick_split_number: Option<i32> => "axisTick.splitNumber",
+        tick_color: Option<String> => "axisTick.lineStyle.color",
+        tick_width: Option<f64> => "axisTick.lineStyle.width",
+        tick_length: Option<f64> => "axisTick.length",
+        tick_distance: Option<f64> => "axisTick.distance",
     }
 }
 
@@ -1290,17 +1457,20 @@ series! {
         symbol_size: Option<f64> => "symbolSize",
         /// The view pans and zooms by drag and wheel.
         roam: Option<bool> => "roam",
+        /// Where a drag or the wheel moves the view: over the graph's box
+        /// (`selfRect`) or anywhere on the chart (`global`).
+        roam_trigger: Option<String> => "roamTrigger",
         /// How far the view zooms out and in (`scaleLimit`).
         scale_min: Option<f64> => "scaleLimit.min",
         scale_max: Option<f64> => "scaleLimit.max",
         /// How much of the view's zoom the nodes take: 0 keeps their size.
         node_scale_ratio: Option<f64> => "nodeScaleRatio",
-        draggable: Option<bool> => "draggable",
         /// The symbols at a link's two ends: `none`, `arrow`, `circle`, …
         edge_symbols: Vec<String> => "edgeSymbol",
         edge_symbol_size: Vec<f64> => "edgeSymbolSize",
         edge_label_visible: Option<bool> => "edgeLabel.show",
         edge_label_size: Option<f64> => "edgeLabel.fontSize",
+        edge_label_color: Option<String> => "edgeLabel.color",
         edge_label_formatter: Option<String> => "edgeLabel.formatter",
         /// `middle`, `start`, `end`, `insideStart`, `insideEndTop`, …
         edge_label_position: Option<String> => "edgeLabel.position",
@@ -1311,6 +1481,10 @@ series! {
         repulsion: Option<f64> => "force.repulsion",
         edge_length: Option<f64> => "force.edgeLength",
         gravity: Option<f64> => "force.gravity",
+        /// How much of its speed a node keeps from step to step (0.6).
+        friction: Option<f64> => "force.friction",
+        /// The labels of a circular graph point out from its middle.
+        rotate_labels: Option<bool> => "circular.rotateLabel",
         /// The box the graph is laid out in; the whole chart without them.
         left: Option<String> => "left",
         top: Option<String> => "top",
@@ -1329,6 +1503,12 @@ series! {
         /// `LR`, `RL`, `TB`, `BT`.
         orient: Option<String> => "orient",
         initial_tree_depth: Option<i32> => "initialTreeDepth",
+        /// `curve` or `polyline`.
+        edge_shape: Option<String> => "edgeShape",
+        line_color: Option<String> => "lineStyle.color",
+        line_width: Option<f64> => "lineStyle.width",
+        /// How far a curved edge bends (0.5).
+        curveness: Option<f64> => "lineStyle.curveness",
         /// A click on a node folds or unfolds it.
         expand_and_collapse: Option<bool> => "expandAndCollapse",
         symbol: Option<String> => "symbol",
@@ -1345,11 +1525,31 @@ series! {
     TreemapSeries as "TreemapSeries" = "treemap" {
         root: Data => "@",
         leaf_depth: Option<i32> => "leafDepth",
-        roam: Option<bool> => "roam",
         /// `zoomToNode`, `link` or `false`.
         node_click: Option<String> => "nodeClick",
         /// The path from the root to the node shown, to click back up.
         breadcrumb: Option<bool> => "breadcrumb.show",
+        breadcrumb_color: Option<String> => "breadcrumb.itemStyle.color",
+        breadcrumb_text_color: Option<String> => "breadcrumb.itemStyle.textStyle.color",
+        breadcrumb_text_size: Option<f64> => "breadcrumb.itemStyle.textStyle.fontSize",
+        breadcrumb_height: Option<f64> => "breadcrumb.height",
+        /// The width of a step whose node has no name (25).
+        breadcrumb_empty_width: Option<f64> => "breadcrumb.emptyItemWidth",
+        breadcrumb_left: Option<String> => "breadcrumb.left",
+        breadcrumb_top: Option<String> => "breadcrumb.top",
+        breadcrumb_right: Option<String> => "breadcrumb.right",
+        breadcrumb_bottom: Option<String> => "breadcrumb.bottom",
+        /// `[{ itemStyle: { borderWidth, gapWidth, borderColor }, … }]`: the
+        /// style of each depth, from the root down.
+        levels: Data => "levels",
+        /// `desc`, `asc` or `none`: the order the children are laid in.
+        sort: Option<String> => "sort",
+        /// The width to height a rectangle is laid out towards (1.618).
+        square_ratio: Option<f64> => "squareRatio",
+        /// The least area, in square pixels, of a node that is drawn (10).
+        visible_min: Option<f64> => "visibleMin",
+        /// The part of the chart's area a click makes a node take (0.1024).
+        zoom_to_node_ratio: Option<f64> => "zoomToNodeRatio",
         gap_width: Option<f64> => "itemStyle.gapWidth",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
@@ -1399,7 +1599,10 @@ series! {
         rows: Data => "@",
         line_width: Option<f64> => "lineStyle.width",
         line_opacity: Option<f64> => "lineStyle.opacity",
-        smooth: Option<bool> => "smooth",
+        /// Bends the lines: `true`, or how much from 0 to 1 (0.3).
+        smooth: Data => "smooth",
+        /// The `ParallelArea` whose axes it crosses; the first by default.
+        parallel_area: Option<ObjectId> => "@",
         /// A line's opacity while it is inside every brushed interval (1).
         active_opacity: Option<f64> => "activeOpacity",
         /// A line's opacity while it is outside one (0.05).

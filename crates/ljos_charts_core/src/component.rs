@@ -155,7 +155,7 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
             rotate: 0.0,
         });
         let sub_color =
-            crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.text_tertiary);
+            crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.neutral(50));
         scene.text(Text {
             at: Point::new(x, r.y + pad + f64::from(size) + gap),
             text: sub.to_owned(),
@@ -936,7 +936,8 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
     let border = crate::option::color(tip, "borderColor")
         .or(c.border)
         .unwrap_or(ctx.theme.tooltip_border);
-    let text_color = crate::option::color(tip, "textStyle.color").unwrap_or(ctx.theme.text_primary);
+    let text_color =
+        crate::option::color(tip, "textStyle.color").unwrap_or(ctx.theme.text_tertiary);
     scene.marks.push(Mark::Shadow {
         rect: Rect::new(x + 1.0, y + 2.0, bw, bh),
         radius: 4.0,

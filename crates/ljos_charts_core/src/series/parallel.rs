@@ -306,9 +306,15 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     };
 
     // The lines first, under the axes.
+    let lines = scene.len();
     let width = num(opt, "lineStyle.width").unwrap_or(1.0);
     let opacity = num(opt, "lineStyle.opacity").unwrap_or(0.45) as f32;
     let line_color = color(opt, "lineStyle.color").unwrap_or(s.color);
+    let smooth = match opt.get("smooth") {
+        Some(Value::Bool(true)) => 0.3,
+        Some(v) => v.as_f64().unwrap_or(0.0),
+        None => 0.0,
+    };
     let grow = ctx.grow();
     let hover = ctx.hover.filter(|(si, _)| *si == s.index).map(|(_, i)| i);
     for (k, row) in raw.iter().enumerate() {
@@ -329,22 +335,31 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         // The entrance draws the lines from the first axis across, as
         // ParallelView's clip widens.
         let reach = pts[0].x + (pts.last().map_or(0.0, |p| p.x) - pts[0].x) * grow;
-        let mut path = Path::new();
-        path.move_to(pts[0]);
-        for w in pts.windows(2) {
-            let (p, q) = (w[0], w[1]);
-            if vertical || q.x <= reach {
-                path.line_to(q);
-            } else {
-                let t = if q.x > p.x {
-                    ((reach - p.x) / (q.x - p.x)).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                path.line_to(Point::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
-                break;
+        let path = if smooth > 0.0 {
+            let mut curve = crate::curve::bezier(&pts, smooth);
+            if !vertical && grow < 1.0 {
+                curve = crate::curve::up_to(curve, reach);
             }
-        }
+            crate::curve::path(&curve)
+        } else {
+            let mut path = Path::new();
+            path.move_to(pts[0]);
+            for w in pts.windows(2) {
+                let (p, q) = (w[0], w[1]);
+                if vertical || q.x <= reach {
+                    path.line_to(q);
+                } else {
+                    let t = if q.x > p.x {
+                        ((reach - p.x) / (q.x - p.x)).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    path.line_to(Point::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
+                    break;
+                }
+            }
+            path
+        };
         let item_style = if row.is_object() {
             color(row, "lineStyle.color")
         } else {
@@ -362,6 +377,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             opacity
         };
         let lit = hover == Some(k);
+        let first = scene.len();
         scene.stroke_path(
             path,
             Stroke {
@@ -371,6 +387,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 width: if lit { width + 1.0 } else { width },
             },
         );
+        scene.fade_from(first, ctx.blur_item(s, |_, h| h == k));
         let name = if row.is_object() {
             text(row, "name").unwrap_or_default().to_owned()
         } else {
@@ -402,6 +419,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             });
         }
     }
+
+    scene.fade_from(lines, ctx.blur_series(s));
 
     // The axes, once, under the first parallel series of this system.
     if first != Some(s.index) {

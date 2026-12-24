@@ -39,6 +39,10 @@ pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
             _ => continue,
         }
         scene.fade_from(first, ctx.entrance_opacity());
+        // These two draw what their series share, so they fade their own.
+        if !matches!(s.kind, "radar" | "parallel") {
+            scene.fade_from(first, ctx.blur_series(&s));
+        }
     }
     crate::visual_map::draw(ctx, scene, out, area);
 }
@@ -79,9 +83,10 @@ pub(crate) fn number(v: f64) -> String {
     crate::number::add_commas(crate::number::round(v, 10))
 }
 
-/// The value of a tree or graph item: `value`, or its first entry when a list.
+/// An item's one value: its `value` (or the item itself, a plain number),
+/// or the first entry when that is a list.
 pub(crate) fn value_of(item: &Value) -> Option<f64> {
-    match item.get("value")? {
+    match crate::option::item_value(item) {
         Value::Array(a) => a.first()?.as_f64(),
         v => v.as_f64(),
     }
@@ -90,15 +95,20 @@ pub(crate) fn value_of(item: &Value) -> Option<f64> {
 /// A series' box (`left`, `top`, `right`, `bottom`, `width`, `height`) over
 /// the type's own defaults, as `getLayoutRect` places it.
 pub(crate) fn boxed(opt: &Value, defaults: Value, area: Rect) -> Rect {
-    let mut o = defaults;
-    if let Value::Object(d) = &mut o {
-        for k in ["left", "top", "right", "bottom", "width", "height"] {
-            if let Some(v) = opt.get(k) {
-                d.insert(k.to_owned(), v.clone());
-            }
+    let o = crate::layout::merged(&defaults, opt);
+    crate::layout::place(&o, area, (area.w, area.h))
+}
+
+/// [`boxed`] for a series ECharts has no `layoutMode` for, a funnel or a
+/// graph: a default stays beside whatever is set, and `left` counts before
+/// `right`.
+pub(crate) fn boxed_plain(opt: &Value, mut defaults: Value, area: Rect) -> Rect {
+    for k in ["left", "top", "right", "bottom", "width", "height"] {
+        if let Some(v) = opt.get(k) {
+            defaults[k] = v.clone();
         }
     }
-    crate::layout::place(&o, area, (area.w, area.h))
+    crate::layout::place(&defaults, area, (area.w, area.h))
 }
 
 /// `b`, a series' box by ECharts' margins, with room for the names it draws
@@ -246,6 +256,10 @@ impl<'a> Node<'a> {
             None => Some(self),
             Some((first, rest)) => self.children.iter().find(|c| c.at == *first)?.find(rest),
         }
+    }
+    /// It and all below it.
+    pub fn count(&self) -> usize {
+        1 + self.children.iter().map(Node::count).sum::<usize>()
     }
     pub fn height(&self) -> usize {
         1 + self.children.iter().map(Node::height).max().unwrap_or(0)

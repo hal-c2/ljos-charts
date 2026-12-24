@@ -214,6 +214,7 @@ impl Theme {
         if let Some(c) = color("textColor") {
             self.text_primary = c;
             self.text_secondary = c;
+            self.text_tertiary = c;
             self.axis_label = c;
         }
         if let Some(c) = color("axisColor") {

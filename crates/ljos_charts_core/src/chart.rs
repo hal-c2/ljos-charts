@@ -772,8 +772,9 @@ impl Chart {
     ///
     /// With an axis tooltip the keys along the axis go from category to
     /// category as they are drawn, or from value to value on a value or a
-    /// time axis. With an item tooltip left and right go through the items
-    /// in the order written.
+    /// time axis, and those across it to the next plot area that way, at the
+    /// nearest value on its own base axis. With an item tooltip left and
+    /// right go through the items in the order written.
     pub fn step(&mut self, step: Step) -> Option<Response> {
         let tip = list(&self.option, "tooltip").into_iter().next()?;
         if !flag(tip, "show").unwrap_or(true) {
@@ -854,7 +855,15 @@ impl Chart {
             (Step::Left, true) | (Step::Up, false) => -1,
             (Step::Right, true) | (Step::Down, false) => 1,
             (Step::First | Step::Last, _) => 0,
-            _ => return None,
+            // Across the base axis: to the plot area on that side.
+            _ => {
+                let (_, at) = shown?;
+                let at = match at {
+                    At::Value(v) => stops[nearest(&stops, |s| s.1, v)?],
+                    At::Px(px) => stops[nearest(&stops, |s| s.0, px)?],
+                };
+                return self.step_across(g, at, matches!(step, Step::Right | Step::Down));
+            }
         };
         let i = if by == 0 {
             let low_first = stops[0].1 <= stops[last].1;
@@ -876,6 +885,50 @@ impl Chart {
         };
         let (px, value) = stops[i];
         Some((grid.at(px)?, Stepped::Axis { grid: g, value }))
+    }
+
+    /// The plot area next to `from`, on the side after it (below, to the
+    /// right) or before, at the stop nearest to `at` (its pixel and value)
+    /// on its own base axis. `None` at the last one that way, so that the
+    /// key can go on to scroll the page.
+    fn step_across(&self, from: usize, at: (f64, f64), after: bool) -> Option<(Point, Stepped)> {
+        let grids = &self.layout.grids;
+        let here = &grids[from];
+        let base = here.base.as_ref()?;
+        // How far a plot area's middle is that way, across the base axis.
+        let far = |g: &GridInfo| {
+            let d = if base.horizontal {
+                g.rect.y + g.rect.h / 2.0 - (here.rect.y + here.rect.h / 2.0)
+            } else {
+                g.rect.x + g.rect.w / 2.0 - (here.rect.x + here.rect.w / 2.0)
+            };
+            if after { d } else { -d }
+        };
+        let (n, next) = grids
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| !g.tracks.is_empty() && far(g) > 0.5)
+            .filter(|(_, g)| {
+                g.base
+                    .as_ref()
+                    .is_some_and(|b| b.horizontal == base.horizontal)
+            })
+            .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        let kind = |g: &GridInfo| {
+            g.base
+                .as_ref()
+                .is_some_and(|b| matches!(b.scale, Scale::Category { .. }))
+        };
+        let stops = stops(next, self.stops_at_gaps());
+        // Axes of one kind are told apart by their values; a category and a
+        // number only by where they are drawn.
+        let i = if kind(next) == kind(here) {
+            nearest(&stops, |s| s.1, at.1)
+        } else {
+            nearest(&stops, |s| s.0, at.0)
+        }?;
+        let (px, value) = stops[i];
+        Some((next.at(px)?, Stepped::Axis { grid: n, value }))
     }
 
     /// The item `step` goes to from the one a tooltip is on.

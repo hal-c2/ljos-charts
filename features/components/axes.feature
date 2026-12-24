@@ -412,3 +412,42 @@ Feature: Axes span the data with round ticks
     And the demo's "unit" becomes "lb"
     And 1 second passes
     Then the log has 1 warning with "labelFormatter threw"
+
+  Scenario Outline: A log axis starts and ends where the option puts it
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C", "D"]
+      }
+      LogAxis {
+          <option>
+      }
+      LineSeries {
+          values: [3, 20, 300, 9000]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "y0" read <labels>
+
+    Examples:
+      | option             | labels                                  |
+      | min: 2             | ["2", "10", "100", "1,000", "10,000"]   |
+      | max: 2000          | ["1", "10", "100", "1,000", "2,000"]    |
+      | min: 5; max: 20000 | ["5", "10", "100", "1,000", "10,000", "20,000"] |
+
+  Scenario: An axis leaves its data the room it is told to
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          scale: true
+          boundaryGap: ["10%", "20%"]
+      }
+      LineSeries {
+          values: [20, 60]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.1.ticks" as [10, 20, 30, 40, 50, 60, 70]

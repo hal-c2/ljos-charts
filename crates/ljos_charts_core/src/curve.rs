@@ -48,9 +48,14 @@ impl Cubic {
         box_of(points)
     }
 
-    /// Both halves, by de Casteljau.
+    /// Both halves.
     fn halves(&self) -> (Cubic, Cubic) {
-        let mid = |a: Point, b: Point| a.lerp(b, 0.5);
+        self.cut(0.5)
+    }
+
+    /// Both sides of `t`, by de Casteljau.
+    fn cut(&self, t: f64) -> (Cubic, Cubic) {
+        let mid = |a: Point, b: Point| a.lerp(b, t);
         let (a, b, c) = (
             mid(self.from, self.c1),
             mid(self.c1, self.c2),
@@ -289,6 +294,66 @@ pub fn clip(curve: &[Cubic], r: &Rect) -> Vec<Vec<Cubic>> {
         }
     }
     runs
+}
+
+/// The curve through `points` that ZRender's `smoothBezier.ts` draws for a
+/// polyline's `smooth`: each control point along the line between the
+/// points on either side, as far as its share of the way.
+pub fn bezier(points: &[Point], smooth: f64) -> Vec<Cubic> {
+    let far = |a: Point, b: Point| (a.x - b.x).hypot(a.y - b.y);
+    // The controls before and after each point; the ends are their own.
+    let controls: Vec<(Point, Point)> = points
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| {
+            let (Some(&a), Some(&b)) = (
+                i.checked_sub(1).and_then(|i| points.get(i)),
+                points.get(i + 1),
+            ) else {
+                return (p, p);
+            };
+            let (dx, dy) = ((b.x - a.x) * smooth, (b.y - a.y) * smooth);
+            let (d0, d1) = (far(p, a), far(p, b));
+            let sum = if d0 + d1 == 0.0 { 1.0 } else { d0 + d1 };
+            let (t0, t1) = (d0 / sum, d1 / sum);
+            (
+                Point::new(p.x - dx * t0, p.y - dy * t0),
+                Point::new(p.x + dx * t1, p.y + dy * t1),
+            )
+        })
+        .collect();
+    points
+        .windows(2)
+        .zip(controls.windows(2))
+        .map(|(p, c)| Cubic {
+            from: p[0],
+            c1: c[0].1,
+            c2: c[1].0,
+            to: p[1],
+        })
+        .collect()
+}
+
+/// The part of a curve that goes rightwards which is left of `x`.
+pub fn up_to(curve: Vec<Cubic>, x: f64) -> Vec<Cubic> {
+    let mut out = Vec::with_capacity(curve.len());
+    for c in curve {
+        if c.to.x <= x {
+            out.push(c);
+            continue;
+        }
+        if c.from.x < x {
+            // Where the piece crosses `x`, by halves: it goes one way.
+            let (mut lo, mut hi) = (0.0, 1.0);
+            for _ in 0..24 {
+                let t = (lo + hi) / 2.0;
+                if c.at(t).x < x { lo = t } else { hi = t }
+            }
+            out.push(c.cut(lo).0);
+        }
+        break;
+    }
+    out
 }
 
 #[cfg(test)]

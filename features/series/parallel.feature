@@ -72,3 +72,52 @@ Feature: Parallel coordinates draw each row across its axes
       And 1 second passes
       When the point 40, 190 is dragged by 0, -170 pixels
       Then the chart describes "views.0.brush.0.interval" as [10, 20]
+
+    Scenario: Each series is drawn between the axes of its area
+      # https://echarts.apache.org/en/option.html#parallelAxis.parallelIndex
+      Given a chart of:
+        """qml
+        ParallelArea {
+            id: here
+            left: "40"
+            top: "20"
+            right: "360"
+            bottom: "40"
+        }
+        ParallelArea {
+            id: there
+            left: "360"
+            top: "20"
+            right: "40"
+            bottom: "40"
+        }
+        ParallelAxis {
+            parallelArea: here
+            column: 0
+        }
+        ParallelAxis {
+            parallelArea: here
+            column: 1
+        }
+        ParallelAxis {
+            parallelArea: there
+            column: 0
+        }
+        ParallelAxis {
+            parallelArea: there
+            column: 1
+        }
+        ParallelSeries {
+            name: "One"
+            parallelArea: here
+            rows: [[1, 2], [3, 4]]
+        }
+        ParallelSeries {
+            name: "Two"
+            parallelArea: there
+            rows: [[12.99, 100], [9.99, 80], [20, 120]]
+        }
+        """
+      And 1 second passes
+      When the point 360, 190 is dragged by 0, -170 pixels
+      Then the last "navigated" event has "path" "0/10/20"

@@ -475,6 +475,15 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let curve = num(opt, "lineStyle.curveness").unwrap_or(0.5);
     let base_opacity = num(opt, "lineStyle.opacity").unwrap_or(0.2) as f32;
     let hover = ctx.hover.filter(|(si, _)| *si == s.index);
+    // What the focus holds of the nodes and links, when something is hovered.
+    let ends: Vec<(usize, usize)> = edges.iter().map(|e| (e.from, e.to)).collect();
+    let held = |i: usize| {
+        ctx.blur_item(s, |focus, h| match focus {
+            "adjacency" => joined(&ends, nodes.len(), h, false).contains(&i),
+            "trajectory" => joined(&ends, nodes.len(), h, true).contains(&i),
+            _ => h == i,
+        })
+    };
     for (k, e) in edges.iter().enumerate() {
         let (n1, n2) = (&nodes[e.from], &nodes[e.to]);
         let extent = e.dy.max(1.0);
@@ -527,7 +536,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             ),
             None => Fill::Solid(ctx.theme.neutral(50).faded(opacity)),
         };
+        let first = scene.len();
         scene.fill_path(path, fill);
+        scene.fade_from(first, held(nodes.len() + k));
         let mid = to_screen((x1 + x2) / 2.0, (y1 + y2) / 2.0 + extent / 2.0);
         let r = (extent / 2.0).max(3.0);
         out.hits.push(Hit {
@@ -545,10 +556,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let size = ctx.font(label, ctx.theme.font_size);
     for (k, n) in nodes.iter().enumerate() {
         let r = rect_in(b, n);
+        let first = scene.len();
         scene.rect(r, Fill::Solid(colors[k].faded(grow.max(0.0) as f32)));
         if label_show {
             scene.text(name_at(r, &n.name, size));
         }
+        scene.fade_from(first, held(k));
         out.hits.push(Hit {
             series: s.index,
             index: k,
@@ -561,4 +574,61 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             raw: n.item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
+}
+
+/// What touches the node `h`, or the link `h - nodes`, given each link's
+/// ends: its links and their nodes; `far` goes on up its sources and down
+/// its targets (`getAdjacentDataIndices` and `getTrajectoryDataIndices` in
+/// ECharts' `src/data/Graph.ts`).
+fn joined(
+    ends: &[(usize, usize)],
+    nodes: usize,
+    h: usize,
+    far: bool,
+) -> std::collections::BTreeSet<usize> {
+    let mut out = std::collections::BTreeSet::from([h]);
+    let own: Vec<usize> = match h.checked_sub(nodes) {
+        Some(link) => vec![link],
+        None => (0..ends.len())
+            .filter(|&i| ends[i].0 == h || ends[i].1 == h)
+            .collect(),
+    };
+    for &i in &own {
+        let Some(&(from, to)) = ends.get(i) else {
+            continue;
+        };
+        out.extend([nodes + i, from, to]);
+    }
+    if !far {
+        return out;
+    }
+    // Upwards from where the links start, downwards from where they end; a
+    // node goes its own ways only.
+    let (mut up, mut down): (Vec<usize>, Vec<usize>) = if h < nodes {
+        (vec![h], vec![h])
+    } else {
+        own.iter()
+            .filter_map(|&i| ends.get(i))
+            .map(|&(from, to)| (from, to))
+            .unzip()
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(n) = up.pop() {
+        for (i, &(from, to)) in ends.iter().enumerate() {
+            if to == n && seen.insert(i) {
+                out.extend([nodes + i, from]);
+                up.push(from);
+            }
+        }
+    }
+    seen.clear();
+    while let Some(n) = down.pop() {
+        for (i, &(from, to)) in ends.iter().enumerate() {
+            if from == n && seen.insert(i) {
+                out.extend([nodes + i, to]);
+                down.push(to);
+            }
+        }
+    }
+    out
 }

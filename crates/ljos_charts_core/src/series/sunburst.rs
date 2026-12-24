@@ -40,6 +40,7 @@ impl Ring<'_> {
         depth: usize,
         base: Option<Color>,
         k: usize,
+        under: bool,
     ) {
         let ctx = self.ctx;
         let opt = self.s.opt;
@@ -71,6 +72,14 @@ impl Ring<'_> {
             let hovered = ctx
                 .hover
                 .is_some_and(|(si, ii)| si == self.s.index && ii == index);
+            // Items are numbered from each node on through all below it.
+            let over = |h: usize| index <= h && h < index + child.count();
+            let blurred = ctx.blur_item(self.s, |focus, h| {
+                h == index
+                    || (matches!(focus, "descendant" | "relative") && under)
+                    || (matches!(focus, "ancestor" | "relative") && over(h))
+            }) < 1.0;
+            let mark = scene.len();
             if sweep > 0.0 {
                 let path = sector(self.c, ri, if hovered { ro + 4.0 } else { ro }, a0, a1, 0.0);
                 scene.fill_path(path.clone(), Fill::Solid(col));
@@ -85,7 +94,16 @@ impl Ring<'_> {
                         },
                     );
                 }
+                // The series' own `blur`: 0.2 for a ring's piece, 0.1 for
+                // its label.
+                if blurred {
+                    scene.fade_from(mark, 0.2);
+                }
+                let mark = scene.len();
                 self.label(scene, child, ri, ro, a0, a1, col);
+                if blurred {
+                    scene.fade_from(mark, crate::model::BLURRED);
+                }
                 out.hits.push(Hit {
                     series: self.s.index,
                     index,
@@ -117,6 +135,7 @@ impl Ring<'_> {
                 depth + 1,
                 Some(base.unwrap_or(first)),
                 i,
+                under || hovered,
             );
         }
     }
@@ -208,5 +227,5 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         height,
         serial: 0,
     };
-    ring.walk(scene, out, &tree, start, 1, None, 0);
+    ring.walk(scene, out, &tree, start, 1, None, 0, false);
 }

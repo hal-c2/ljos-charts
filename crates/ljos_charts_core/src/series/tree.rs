@@ -398,6 +398,24 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         width: num(opt, "lineStyle.width").unwrap_or(1.5),
     };
     let curve = num(opt, "lineStyle.curveness").unwrap_or(0.5);
+    // Whether the focus holds node `k` when `h` is the one hovered: `h`,
+    // and what `ancestor`, `descendant` or `relative` add.
+    let above = |mut k: usize, h: usize| loop {
+        if k == h {
+            break true;
+        }
+        match t.n[k].parent {
+            Some(p) => k = p,
+            None => break false,
+        }
+    };
+    let held = |k: usize| {
+        ctx.blur_item(s, |focus, h| {
+            k == h
+                || (matches!(focus, "descendant" | "relative") && above(k, h))
+                || (matches!(focus, "ancestor" | "relative") && h < t.n.len() && above(h, k))
+        })
+    };
     let polyline = !radial && text(opt, "edgeShape") == Some("polyline");
     for (k, n) in t.n.iter().enumerate() {
         let Some(p) = n.parent else { continue };
@@ -436,7 +454,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 z,
             );
         }
+        let first = scene.len();
         scene.stroke_path(path, edge);
+        // An edge is held with both its ends.
+        scene.fade_from(first, held(k).min(held(p)));
     }
     let symbol = text(opt, "symbol").unwrap_or("emptyCircle");
     let size = symbol_size;
@@ -451,10 +472,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let sz = if hovered { size * 1.4 } else { size };
         // A folded node with children is filled, an open one empty.
         let surface = if has_hidden { col } else { ctx.theme.surface };
+        let first = scene.len();
         draw_symbol(scene, symbol, p, sz, col, surface);
         if label_show && !n.name.is_empty() {
             scene.text(name_at(k, &pos, sz, label_size));
         }
+        scene.fade_from(first, held(k));
         let shape = HitShape::Circle(p, (size / 2.0).max(6.0));
         if foldable && !list(n.item, "children").is_empty() {
             out.actions.push(ActionArea {

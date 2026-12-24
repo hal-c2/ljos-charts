@@ -18,6 +18,23 @@ pub fn list<'a>(option: &'a Value, key: &str) -> Vec<&'a Value> {
     }
 }
 
+/// The items of a series' list `key`: objects, and the plain numbers and
+/// arrays ECharts takes in an object's place.
+pub fn items<'a>(option: &'a Value, key: &str) -> Vec<&'a Value> {
+    match option.get(key) {
+        Some(Value::Array(items)) => items.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// An item's value: its `value`, or the item itself where it is no object.
+pub fn item_value(item: &Value) -> &Value {
+    match item {
+        Value::Object(o) => o.get("value").unwrap_or(&Value::Null),
+        plain => plain,
+    }
+}
+
 /// The value at a dotted path, as `a.b.c`.
 pub fn at<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     let mut cur = v;

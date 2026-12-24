@@ -43,3 +43,21 @@ Feature: A dataset feeds the series from one table
     And 1 second passes
     Then the chart describes "legend" as [{"name": "sales", "selected": true}, {"name": "returns", "selected": true}]
     And the chart describes "items.1" as {"name": "Cake", "value": 50}
+
+  Scenario: A series takes a row where it is told to go by rows
+    Given a chart of:
+      """qml
+      CategoryAxis {}
+      ValueAxis {}
+      Dataset {
+          id: dataset0
+          rows: [["", "Tea", "Cake", "Milk"], ["sales", 30, 50, 20]]
+      }
+      BarSeries {
+          dataset: dataset0
+          seriesLayoutBy: "row"
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.0.ticks" as ["Tea", "Cake", "Milk"]
+    And the chart describes "items.1.value" as 50

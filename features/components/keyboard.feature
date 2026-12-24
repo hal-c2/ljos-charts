@@ -254,3 +254,69 @@ Feature: A chart's values can be read with the keyboard
     And the Right key is pressed
     When the demo's "chart.focus" becomes false
     Then no tooltip shows
+
+  Scenario Outline: Up and down go to the plot area over and under
+    # Across the axis the keys keep the category; the last plot area does
+    # not take the key, so that it can scroll the page.
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "axis"
+      }
+      PlotArea {
+          id: over
+          bottom: "60%"
+      }
+      PlotArea {
+          id: under
+          top: "60%"
+      }
+      CategoryAxis {
+          id: overX
+          plotArea: over
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {
+          id: overY
+          plotArea: over
+      }
+      CategoryAxis {
+          id: underX
+          plotArea: under
+          dimension: "x"
+          categories: ["A", "B", "C"]
+      }
+      ValueAxis {
+          id: underY
+          plotArea: under
+          dimension: "y"
+      }
+      LineSeries {
+          name: "Price"
+          xAxis: overX
+          yAxis: overY
+          values: [1, 2, 3]
+      }
+      BarSeries {
+          name: "Volume"
+          xAxis: underX
+          yAxis: underY
+          values: [40, 50, 60]
+      }
+      """
+    And 1 second passes
+    And the Tab key is pressed
+    And the Right key is pressed 2 times
+    When the Down key is pressed <down> times
+    And the Up key is pressed <up> times
+    Then the tooltip reads:
+      """
+      B
+      <series>
+      """
+
+    Examples:
+      | down | up | series     |
+      | 1    | 0  | Volume: 50 |
+      | 2    | 0  | Volume: 50 |
+      | 1    | 1  | Price: 2   |

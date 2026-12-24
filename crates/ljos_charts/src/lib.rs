@@ -30,6 +30,8 @@ mod data;
 mod elements;
 mod host;
 pub mod import;
+#[cfg(test)]
+mod properties;
 #[cfg(feature = "workload")]
 mod workload;
 #[cfg(feature = "workload")]
@@ -559,6 +561,8 @@ fn fragment(engine: &Engine, state: &State, id: ObjectId) -> Json {
             "x_axis" => "xAxisIndex",
             "y_axis" => "yAxisIndex",
             "plot_area" => "gridIndex",
+            "radar_axes" => "radarIndex",
+            "parallel_area" => "parallelIndex",
             "dataset" => "datasetIndex",
             "axis" if *slot == "yAxis" => "yAxisIndex",
             "axis" => "xAxisIndex",
@@ -638,7 +642,10 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
         return;
     }
     if p.reference("dataset").is_some() {
-        let mut encode = Map::new();
+        let mut encode = match f.remove("encode") {
+            Some(Json::Object(given)) => given,
+            _ => Map::new(),
+        };
         for (word, key) in [
             ("x_role", "x"),
             ("value_role", "y"),

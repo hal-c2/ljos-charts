@@ -4,9 +4,10 @@
 //! Ported from ECharts `src/scale/Interval.ts` (`getTicks`,
 //! `calcNiceTicks`, `calcNiceExtent`), `src/scale/helper.ts`
 //! (`intervalScaleNiceTicks`, `intervalScaleEnsureValidExtent`),
-//! `src/scale/Ordinal.ts` and `src/coord/axisHelper.ts` (`niceScaleExtent`).
+//! `src/scale/Ordinal.ts`, `src/coord/axisHelper.ts` (`niceScaleExtent`) and
+//! `src/coord/axisNiceTicks.ts` (`logScaleCalcNiceTicks`).
 
-use crate::number::{interval_precision, nice, round};
+use crate::number::{interval_precision, nice, quantity_exponent, round};
 
 /// What an axis's option fixes of its extent.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -33,6 +34,32 @@ impl IntervalScale {
         include_zero: bool,
         split_number: u32,
         min_interval: Option<f64>,
+    ) -> Self {
+        Self::with(data, fixed, include_zero, |span| {
+            let interval = nice(span / f64::from(split_number.max(1)), true);
+            min_interval.map_or(interval, |min| interval.max(min))
+        })
+    }
+
+    /// The scale of a log axis, `data` and `fixed` being exponents of its
+    /// base: a tick at whole exponents, every tenth or hundredth of them
+    /// when that is under half of `split_number`.
+    pub fn log(data: [f64; 2], fixed: Fixed, split_number: u32) -> Self {
+        Self::with(data, fixed, false, |span| {
+            let interval = 10f64.powi(quantity_exponent(span)).max(1.0);
+            if f64::from(split_number.max(1)) / span * interval <= 0.5 {
+                interval * 10.0
+            } else {
+                interval
+            }
+        })
+    }
+
+    fn with(
+        data: [f64; 2],
+        fixed: Fixed,
+        include_zero: bool,
+        interval_of: impl Fn(f64) -> f64,
     ) -> Self {
         let mut extent = data;
         if !extent[0].is_finite() || !extent[1].is_finite() {
@@ -69,13 +96,8 @@ impl IntervalScale {
                 extent[1] = 1.0;
             }
         }
-        let split = f64::from(split_number.max(1));
         let ticks = |extent: [f64; 2]| {
-            let span = extent[1] - extent[0];
-            let mut interval = nice(span / split, true);
-            if let Some(min) = min_interval {
-                interval = interval.max(min);
-            }
+            let interval = interval_of(extent[1] - extent[0]);
             let precision = interval_precision(interval);
             let nice_extent = [
                 round((extent[0] / interval).ceil() * interval, precision),

@@ -349,6 +349,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         Some(Value::String(s)) => Some(s.as_str()),
         _ => Some("zoomToNode"),
     };
+    let held = |index: usize, path: &NodePath| {
+        ctx.blur_item(s, |focus, h| {
+            index == h
+                || placed.get(h).is_some_and(|at| match focus {
+                    "ancestor" => at.path.starts_with(path),
+                    "descendant" => path.starts_with(&at.path),
+                    "relative" => at.path.starts_with(path) || path.starts_with(&at.path),
+                    _ => false,
+                })
+        })
+    };
     let mut drawn: Vec<(Rect, &NodePath)> = Vec::new();
     for (index, p) in placed.iter().enumerate() {
         let mut r = Rect::new(b.x + dx + p.rect.x, b.y + dy + p.rect.y, p.rect.w, p.rect.h);
@@ -365,6 +376,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             continue;
         };
         drawn.push((r, &p.path));
+        let first = scene.len();
         scene.rect(r, Fill::Solid(if p.leaf { p.color } else { p.border }));
         // `findTarget` takes the deepest node under the pointer, so a node
         // pushed later (deeper) is found first.
@@ -384,6 +396,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             });
         }
         if !p.leaf {
+            scene.fade_from(first, held(index, &p.path));
             continue;
         }
         let hovered = ctx
@@ -418,6 +431,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 });
             }
         }
+        scene.fade_from(first, held(index, &p.path));
         out.hits.push(Hit {
             series: s.index,
             index,

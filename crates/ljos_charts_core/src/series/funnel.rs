@@ -7,10 +7,10 @@
 //! descending, labels outside on the right with a guide line, white
 //! borders, one colour per item).
 
-use super::{boxed, item_color, number, value_of};
+use super::{boxed_plain, item_color, number, value_of};
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::parse_percent;
-use crate::option::{at, color, flag, list, num, text};
+use crate::option::{at, color, flag, item_value, items, num, text};
 use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::{Value, json};
 
@@ -18,12 +18,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let opt = s.opt;
     let theme = ctx.theme;
     let (top, bottom) = crate::component::margins(ctx, 60.0, 65.0);
-    let all = list(opt, "data");
+    let all = items(opt, "data");
     let mut items: Vec<(usize, &Value, f64)> = all
         .iter()
         .enumerate()
         .filter(|(_, it)| !ctx.hidden.contains(text(it, "name").unwrap_or_default()))
-        .filter_map(|(k, it)| Some((k, *it, value_of(it).or_else(|| it.as_f64())?)))
+        .filter_map(|(k, it)| Some((k, *it, value_of(it)?)))
         .collect();
     if items.is_empty() {
         return;
@@ -119,7 +119,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         (Point::new(from, y), label)
     };
-    let own = boxed(
+    let own = boxed_plain(
         opt,
         json!({"left": 80, "top": top, "right": 80, "bottom": bottom}),
         area,
@@ -154,6 +154,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             (pts[1].x.max(pts[2].x) - pts[0].x.min(pts[3].x)).max(1.0),
             pts[3].y - y0,
         );
+        let first = scene.len();
         if hovered {
             scene.marks.push(crate::scene::Mark::Shadow {
                 rect: bounds,
@@ -193,6 +194,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             }
             scene.text(t);
         }
+        scene.fade_from(first, ctx.blur_item(s, |_, h| h == k));
         out.hits.push(Hit {
             series: s.index,
             index: k,
@@ -203,7 +205,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             percent: (total > 0.0)
                 .then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2))),
             color: col,
-            raw: item.get("value").cloned().unwrap_or(Value::Null).into(),
+            raw: item_value(item).clone().into(),
         });
     }
 }

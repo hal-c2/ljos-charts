@@ -49,7 +49,9 @@ pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
     let mut nth = 0;
     for s in ctx.series().into_iter().filter(|s| s.kind == "pie") {
         let on_dataset = s.opt.get("data").is_none();
-        pie(ctx, scene, out, area, s.index, s.opt, nth, s.display_name());
+        let first = scene.len();
+        pie(ctx, scene, out, area, &s, nth);
+        scene.fade_from(first, ctx.blur_series(&s));
         if on_dataset {
             nth += 1;
         }
@@ -147,17 +149,15 @@ struct Laid {
     r1: f64,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn pie(
     ctx: &Ctx,
     scene: &mut Scene,
     out: &mut Layout,
     area: Rect,
-    si: usize,
-    opt: &Value,
+    series: &crate::model::SeriesRef,
     nth: usize,
-    series_name: &str,
 ) {
+    let (si, opt, series_name) = (series.index, series.opt, series.display_name());
     let items = slices(ctx, opt, nth);
     let (w, h) = (area.w, area.h);
     let center = match opt.get("center") {
@@ -297,6 +297,8 @@ fn pie(
             fill: Some(fill.faded(opacity)),
             stroke,
         });
+        let mark = scene.len() - 1;
+        scene.fade_from(mark, ctx.blur_item(series, |_, h| h == l.k));
         let pct = if total > 0.0 {
             round(values[l.k] / total * 100.0, 2)
         } else {
@@ -350,6 +352,7 @@ fn pie(
                     color.unwrap_or(ctx.theme.text_on(items[l.k].color)),
                 )
             };
+            let first = scene.len();
             scene.text(Text {
                 at: at_pt,
                 text: label,
@@ -360,6 +363,7 @@ fn pie(
                 bold: false,
                 rotate: 0.0,
             });
+            scene.fade_from(first, ctx.blur_item(series, |_, h| h == l.k));
         }
         return;
     }
@@ -369,6 +373,7 @@ fn pie(
     let line_h = f64::from(size) * 1.3;
     // (side, y, the bend, the edge point, label, colour)
     struct Outer {
+        k: usize,
         right: bool,
         y: f64,
         edge: Point,
@@ -383,6 +388,7 @@ fn pie(
             let edge = Point::new(cc.x + l.r1 * cos, cc.y + l.r1 * sin);
             let bend = Point::new(cc.x + (l.r1 + len1) * cos, cc.y + (l.r1 + len1) * sin);
             Outer {
+                k: l.k,
                 right: cos >= 0.0,
                 y: bend.y,
                 edge,
@@ -420,6 +426,7 @@ fn pie(
         }
     }
     for o in outer {
+        let first = scene.len();
         let bend = Point::new(o.bend.x, o.y);
         let end = Point::new(
             if o.right {
@@ -455,6 +462,7 @@ fn pie(
             bold: false,
             rotate: 0.0,
         });
+        scene.fade_from(first, ctx.blur_item(series, |_, h| h == o.k));
     }
 }
 

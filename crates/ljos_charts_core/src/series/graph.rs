@@ -16,7 +16,7 @@
 //! `graphHelper.ts` (`nodeScaleRatio`: nodes grow more slowly than the
 //! view) and `roamHelper.ts` (the view panned and zoomed by `roam`).
 
-use super::{boxed, item_color, number, value_of};
+use super::{boxed_plain, item_color, number, value_of};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::layout::{Fields, template};
@@ -110,7 +110,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     .into_iter()
     .filter_map(|l| Some((find(l.get("source"))?, find(l.get("target"))?, l)))
     .collect();
-    let b = boxed(opt, json!({"left": "center", "top": "center"}), area);
+    let b = boxed_plain(opt, json!({"left": "center", "top": "center"}), area);
     let b = if opt.get("width").is_none() && opt.get("right").is_none() && opt.get("left").is_none()
     {
         area
@@ -358,6 +358,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         let style = |p: &str| at(l, p).or_else(|| at(opt, p));
         let lit = hover.is_some_and(|h| h == a || h == bb);
+        let first = scene.len();
         let opacity = style("lineStyle.opacity")
             .and_then(Value::as_f64)
             .map_or(base_opacity, |o| o as f32);
@@ -494,7 +495,15 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 });
             }
         }
+        // `adjacency` holds a node's own links and the nodes at their ends.
+        let held = ctx.blur_item(s, |focus, h| focus == "adjacency" && (h == a || h == bb));
+        scene.fade_from(first, held);
     }
+    let joined = |k: usize, h: usize| {
+        links
+            .iter()
+            .any(|&(a, b, _)| (a == k && b == h) || (a == h && b == k))
+    };
     let symbol = text(opt, "symbol").unwrap_or("circle");
     let label_show = flag(opt, "label.show").unwrap_or(false);
     let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
@@ -505,6 +514,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let p = pos[k];
         let sz = symbol_size(it) * node_scale * if hover == Some(k) { 1.2 } else { 1.0 };
         let sym = text(it, "symbol").unwrap_or(symbol);
+        let first = scene.len();
         draw_symbol(scene, sym, p, sz, colors[k], ctx.theme.surface);
         let name = text(it, "name").unwrap_or_default().to_owned();
         let show = flag(it, "label.show").unwrap_or(label_show) || hover == Some(k);
@@ -535,6 +545,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 rotate: rot,
             });
         }
+        let held = ctx.blur_item(s, |focus, h| {
+            h == k || (focus == "adjacency" && joined(k, h))
+        });
+        scene.fade_from(first, held);
         out.hits.push(Hit {
             series: s.index,
             index: k,

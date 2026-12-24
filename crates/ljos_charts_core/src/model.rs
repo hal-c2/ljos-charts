@@ -8,7 +8,7 @@
 
 use crate::color::Color;
 use crate::data::{Dataset, Datum, SeriesColumns, Shape};
-use crate::option::{at, list};
+use crate::option::{at, list, num, text};
 use crate::scale::{IntervalScale, Scale};
 use crate::scene::{Fill, Measure, Point, Rect, Stop};
 use crate::theme::Theme;
@@ -143,6 +143,18 @@ pub struct Ctx<'a> {
     pub legend_scroll: Option<usize>,
     /// What the option's functions make of labels and tooltips.
     pub formatters: &'a crate::formatter::Formatters,
+}
+
+/// What is left of a colour outside the focus (`createBlurDefaultStyle`).
+pub const BLURRED: f32 = 0.1;
+
+/// The series' `emphasis.focus`, when it asks for one. A sunburst has
+/// `descendant` of its own (`SunburstSeries.ts`).
+fn focus_of(opt: &Value) -> Option<&str> {
+    let own = (text(opt, "type") == Some("sunburst")).then_some("descendant");
+    text(opt, "emphasis.focus")
+        .or(own)
+        .filter(|f| !f.is_empty() && *f != "none")
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -434,6 +446,62 @@ impl Ctx<'_> {
             1.0
         } else {
             self.anim.reveal.clamp(0.0, 1.0)
+        }
+    }
+
+    /// How strongly series `s` is drawn beside an item under the pointer or
+    /// the keys that is another series': `emphasis.focus` fades what shares
+    /// its coordinate system, or what `emphasis.blurScope` says
+    /// (`blurSeries` in ECharts' `src/util/states.ts`).
+    pub fn blur_series(&self, s: &SeriesRef) -> f32 {
+        let Some((at, _)) = self.hover.filter(|(at, _)| *at != s.index) else {
+            return 1.0;
+        };
+        let series = list(self.option, "series");
+        let Some(opt) = series.get(at) else {
+            return 1.0;
+        };
+        if focus_of(opt).is_none() {
+            return 1.0;
+        }
+        let blurs = match text(opt, "emphasis.blurScope") {
+            Some("series") => false,
+            Some("global") => true,
+            _ => self
+                .coordinates(opt)
+                .is_some_and(|c| self.coordinates(s.opt) == Some(c)),
+        };
+        if blurs { BLURRED } else { 1.0 }
+    }
+
+    /// How strongly a part of series `s` is drawn beside the series' item
+    /// under the pointer or the keys: `lit` says, of the focus' name and
+    /// that item's index, whether the focus holds the part.
+    pub fn blur_item(&self, s: &SeriesRef, lit: impl FnOnce(&str, usize) -> bool) -> f32 {
+        match (self.hover, focus_of(s.opt)) {
+            (Some((at, index)), Some(focus))
+                if at == s.index && focus != "series" && !lit(focus, index) =>
+            {
+                BLURRED
+            }
+            _ => 1.0,
+        }
+    }
+
+    /// The coordinate system a series is on, which ECharts' blur reaches
+    /// across: a grid, a radar or a parallel. The others stand alone.
+    fn coordinates(&self, opt: &Value) -> Option<(&'static str, usize)> {
+        let index = |o: &Value, key: &str| num(o, key).unwrap_or(0.0) as usize;
+        match text(opt, "type")? {
+            "radar" => Some(("radar", index(opt, "radarIndex"))),
+            "parallel" => Some(("parallel", index(opt, "parallelIndex"))),
+            "line" | "bar" | "scatter" | "effectScatter" | "candlestick" | "boxplot"
+            | "heatmap" => {
+                let axes = list(self.option, "xAxis");
+                let axis = axes.get(index(opt, "xAxisIndex"));
+                Some(("grid", axis.map_or(0, |a| index(a, "gridIndex"))))
+            }
+            _ => None,
         }
     }
 
@@ -927,8 +995,8 @@ pub struct AxisInfo {
     pub end: f64,
     pub categories: Vec<String>,
     pub time: bool,
-    /// Its scale is of the values' logarithms.
-    pub log: bool,
+    /// The base of the logarithms its scale is of, on a log axis.
+    pub log: Option<f64>,
     /// Every category or the whole data extent, before zooming.
     pub full: [f64; 2],
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
@@ -949,6 +1017,20 @@ pub struct AxisLabel {
     pub size: f32,
 }
 
+/// The power of `base` that `v` is. A value of nothing or less has none, and
+/// is far under every other.
+pub fn exponent(v: f64, base: f64) -> f64 {
+    let v = v.max(1e-300);
+    // Whole for a whole power of the usual bases, which `log(base)` may miss.
+    if base == 10.0 {
+        v.log10()
+    } else if base == 2.0 {
+        v.log2()
+    } else {
+        v.ln() / base.ln()
+    }
+}
+
 impl AxisInfo {
     /// Where `v` is, in the scale's own numbers: a tick's, which on a log
     /// axis is an exponent. [`AxisInfo::px_of`] is for a value of the data.
@@ -958,7 +1040,7 @@ impl AxisInfo {
     }
     /// Where a value of the data is.
     pub fn px_of(&self, v: f64) -> f64 {
-        self.to_px(if self.log { v.max(1e-12).log10() } else { v })
+        self.to_px(self.log.map_or(v, |base| exponent(v, base)))
     }
     pub fn from_px(&self, px: f64) -> f64 {
         let span = self.end - self.start;
