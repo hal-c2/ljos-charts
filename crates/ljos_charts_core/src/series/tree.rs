@@ -12,7 +12,7 @@
 //! Not ported: the roam, and folded nodes shrinking into their parent
 //! (they go at once; unfolded ones grow out of it).
 
-use super::{boxed, number, value_of};
+use super::{beside, boxed, number, value_of, widest};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef, path_key};
@@ -255,12 +255,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         max_depth = max_depth.max(n.depth);
     }
-    let b = boxed(
-        opt,
-        json!({"left": "12%", "top": "12%", "right": "12%", "bottom": "12%"}),
-        area,
-    );
     let orient = text(opt, "orient").unwrap_or("LR");
+    let symbol_size = num(opt, "symbolSize").unwrap_or(7.0);
+    let b = boxed(opt, margins(ctx, opt, &t, max_depth, area), area);
     let delta = if left == right {
         1.0
     } else {
@@ -376,7 +373,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         scene.stroke_path(path, edge);
     }
     let symbol = text(opt, "symbol").unwrap_or("emptyCircle");
-    let size = num(opt, "symbolSize").unwrap_or(7.0);
+    let size = symbol_size;
     let fill =
         color(opt, "itemStyle.color").unwrap_or(Color::parse("lightsteelblue").unwrap_or(s.color));
     let label_size = ctx.font(at(opt, "label"), ctx.theme.font_size);
@@ -448,6 +445,47 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             raw: n.item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
+}
+
+/// ECharts' margins of 12 %, with room for the labels past the root and past
+/// the deepest leaves, on whichever sides `orient` puts them; a radial
+/// tree's leaves are on every side.
+fn margins(ctx: &Ctx, opt: &Value, t: &Tidy, max_depth: usize, area: Rect) -> Value {
+    let (w, h) = (area.w * 0.12, area.h * 0.12);
+    let mut m = [w, h, w, h];
+    if flag(opt, "label.show").unwrap_or(true) {
+        let label = at(opt, "label");
+        let gap = num(opt, "symbolSize").unwrap_or(7.0) / 2.0 + 5.0;
+        let line = (
+            f64::from(ctx.font(label, ctx.theme.font_size.min(12.0))),
+            f64::from(ctx.font(label, ctx.theme.font_size)),
+        );
+        let leaves =
+            t.n.iter()
+                .filter(|n| n.depth == max_depth && n.children.is_empty());
+        let leaves = widest(ctx, label, leaves.map(|n| n.name.as_str()));
+        let root = t.n.iter().take(1).filter(|n| !n.children.is_empty());
+        let root = widest(ctx, label, root.map(|n| n.name.as_str()));
+        let more = |margin: f64, (plain, now): (f64, f64), len: f64| {
+            beside(margin, plain + gap, now + gap, len)
+        };
+        m = if text(opt, "layout") == Some("radial") {
+            let (x, y) = (more(w, leaves, area.w), more(h, leaves, area.h));
+            [x, y, x, y]
+        } else {
+            match text(opt, "orient").unwrap_or("LR") {
+                "RL" | "horizontal-reverse" => {
+                    [more(w, leaves, area.w), h, more(w, root, area.w), h]
+                }
+                "TB" | "vertical" | "BT" => {
+                    let y = more(h, line, area.h);
+                    [w, y, w, y]
+                }
+                _ => [more(w, root, area.w), h, more(w, leaves, area.w), h],
+            }
+        };
+    }
+    json!({"left": m[0], "top": m[1], "right": m[2], "bottom": m[3]})
 }
 
 /// Where a radial tree's label goes, as `TreeView.ts` turns it: along the

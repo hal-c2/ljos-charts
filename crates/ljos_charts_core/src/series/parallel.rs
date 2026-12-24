@@ -14,7 +14,7 @@
 //! (`activeOpacity` 1, `inactiveOpacity` 0.05). Expanding axes is not
 //! ported yet.
 
-use super::{boxed, number};
+use super::{beside, boxed, number, widest};
 use crate::model::{BrushArea, BrushScale, Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, list, num, text};
 use crate::scale::{Fixed, IntervalScale};
@@ -89,14 +89,6 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             .or_else(|| defaults.and_then(|d| at(d, p)))
             .cloned()
     };
-    let (top, bottom) = crate::component::margins(ctx, 60.0, 60.0);
-    // The axes' names are over them.
-    let named = f64::from((ctx.theme.font_size - 12.0).max(0.0));
-    let b = boxed(
-        coord,
-        json!({"left": 80, "top": top + named, "right": 80, "bottom": bottom}),
-        area,
-    );
     let vertical = text(coord, "layout") == Some("vertical");
     let raw: Vec<&Value> = opt
         .get("data")
@@ -166,6 +158,70 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             ))
         })
         .collect();
+    let ticks: Vec<Vec<(f64, String)>> = scales
+        .iter()
+        .map(|scale| match scale {
+            AxisScale::Value(sc) => sc
+                .ticks()
+                .into_iter()
+                .map(|t| (sc.normalize(t), number(t)))
+                .collect(),
+            AxisScale::Category(c) => c
+                .iter()
+                .enumerate()
+                .map(|(k, n)| ((k as f64 + 0.5) / c.len().max(1) as f64, n.clone()))
+                .collect(),
+        })
+        .collect();
+    let labelled = |i: usize| {
+        get(axes[i], "axisLabel.show")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    };
+    let b = {
+        let (top, bottom) = crate::component::margins(ctx, 60.0, 60.0);
+        let text_of = |i: usize| ticks[i].iter().map(|t| t.1.as_str());
+        let labels = |i: usize| widest(ctx, None, text_of(i).filter(|_| labelled(i)));
+        let name = |i: usize| widest(ctx, None, text(axes[i], "name").into_iter());
+        let half = |(plain, now): (f64, f64)| (plain / 2.0, now / 2.0);
+        let past = |gap: f64, a: (f64, f64), b: (f64, f64), len: f64| {
+            beside(80.0, a.0.max(b.0) + gap, a.1.max(b.1) + gap, len)
+        };
+        let size = f64::from(ctx.theme.font_size);
+        let last = axes.len() - 1;
+        let none = (0.0, 0.0);
+        boxed(
+            coord,
+            if vertical {
+                // The labels are under each axis, centred on its ticks, and
+                // the names after its end.
+                let all = |of: &dyn Fn(usize) -> (f64, f64)| {
+                    (0..axes.len())
+                        .map(of)
+                        .fold(none, |a, b| (f64::max(a.0, b.0), f64::max(a.1, b.1)))
+                };
+                let gap = axes
+                    .iter()
+                    .filter_map(|a| get(a, "nameGap")?.as_f64())
+                    .fold(15.0, f64::max);
+                json!({
+                    "left": past(0.0, half(all(&labels)), none, area.w),
+                    "top": top,
+                    "right": past(gap, all(&name), none, area.w),
+                    "bottom": beside(bottom, size.min(12.0) + 8.0, size + 8.0, area.h),
+                })
+            } else {
+                // The labels are left of each axis, and the names over it.
+                json!({
+                    "left": past(8.0, labels(0), half(name(0)), area.w),
+                    "top": top + (size - 12.0).max(0.0),
+                    "right": past(0.0, half(name(last)), none, area.w),
+                    "bottom": bottom,
+                })
+            },
+            area,
+        )
+    };
     let n = axes.len();
     let (len, across) = if vertical { (b.w, b.h) } else { (b.h, b.w) };
     let step = if n > 1 { across / (n - 1) as f64 } else { 0.0 };
@@ -389,20 +445,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let label_color = get(a, "axisLabel.color")
             .and_then(|v| v.as_str().and_then(crate::color::Color::parse))
             .unwrap_or(theme.axis_label);
-        let ticks: Vec<(f64, String)> = match &scales[i] {
-            AxisScale::Value(sc) => sc
-                .ticks()
-                .into_iter()
-                .map(|t| (sc.normalize(t), number(t)))
-                .collect(),
-            AxisScale::Category(c) => c
-                .iter()
-                .enumerate()
-                .map(|(k, n)| ((k as f64 + 0.5) / c.len().max(1) as f64, n.clone()))
-                .collect(),
-        };
-        for (t, label) in ticks {
-            let p = point(i, t, inverse[i]);
+        for (t, label) in &ticks[i] {
+            let p = point(i, *t, inverse[i]);
             if vertical {
                 scene.line(
                     p,
@@ -422,17 +466,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                     },
                 );
             }
-            if get(a, "axisLabel.show")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true)
-            {
+            if labelled(i) {
                 scene.text(Text {
                     at: if vertical {
                         Point::new(p.x, p.y + 8.0)
                     } else {
                         Point::new(p.x - 8.0, p.y)
                     },
-                    text: label,
+                    text: label.clone(),
                     size: label_size,
                     color: label_color,
                     align: if vertical {

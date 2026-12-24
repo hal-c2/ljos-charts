@@ -107,9 +107,20 @@ declared in, which is the legend's order and the palette's.
 its proportion to it: a title is one and a half times it, the tooltip 14/12, a
 gauge's name 16/12 and its number 30/12. An element's own size
 (`Title.textSize`, an axis' `labelSize`, a series' `labelSize`) is in pixels
-and wins. ECharts' default margins are for its 12 pixel text: with a larger
-`fontSize` the plot leaves the title, the legend and the axes' labels as much
-more room as they take. A margin that is set stays as set.
+and wins.
+
+ECharts' default margins are for its 12 pixel text. With a larger `fontSize`
+they grow: by what the title, the legend, a treemap's breadcrumb and the
+axes' lines of text are taller, and at the sides of a sankey, tree, parallel
+or funnel chart by what the names there are wider, until the chart has a
+quarter of its room left. A gauge's name and number move down as they grow,
+so they stay apart. At 12 pixels each is where ECharts has it.
+
+A cartesian plot also stays clear of its own text, as ECharts 6's
+`outerBoundsMode: "auto"` keeps it: where an axis' label or name would leave
+the chart, the plot gives that side the room, down to a quarter of its width
+and height. That goes for a margin that is set too, which otherwise stays as
+set.
 
 Every series has `name`, `color`, `opacity`, the label properties
 (`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,

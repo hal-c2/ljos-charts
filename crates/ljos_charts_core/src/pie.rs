@@ -87,36 +87,29 @@ struct Shares {
     zero_sum: bool,
 }
 
-/// An item that takes a share: its value, and whether it is on its way out,
-/// which is owed no least angle.
-#[derive(Clone, Copy)]
-struct Share {
-    value: f64,
-    leaving: bool,
-}
-
 impl Shares {
     /// Where each item starts and ends, in the direction of the sweep.
-    fn of(&self, items: &[Option<Share>]) -> Vec<Option<(f64, f64)>> {
+    /// `None` is an item that takes no share.
+    fn of(&self, items: &[Option<f64>]) -> Vec<Option<(f64, f64)>> {
         let (range, dir) = (self.sweep.abs(), if self.sweep < 0.0 { -1.0 } else { 1.0 });
         let count = items.iter().flatten().count() as f64;
-        let sum: f64 = items.iter().flatten().map(|s| s.value).sum();
+        let sum: f64 = items.iter().flatten().sum();
         let even = self.even || (sum == 0.0 && self.zero_sum);
         // What an item weighs, and the angle of one unit of it.
-        let weight = |s: &Share| if even { 1.0 } else { s.value };
+        let weight = |v: f64| if even { 1.0 } else { v };
         let total = if even { count } else { sum };
         // Of a value the whole circle's share, whatever the range: the test
         // for the least angle is made on that.
         let whole = if self.even { range } else { TAU };
         let unit = if total > 0.0 { whole / total } else { 0.0 };
         let least = self.least + self.pad;
-        let held = |s: &Share| !s.leaving && weight(s) * unit < least;
+        let held = |v: f64| weight(v) * unit < least;
         let (mut rest, mut free) = (range, 0.0);
-        for s in items.iter().flatten() {
-            if held(s) {
+        for &v in items.iter().flatten() {
+            if held(v) {
                 rest -= least;
             } else {
-                free += weight(s);
+                free += weight(v);
             }
         }
         // Once: one that gave can end below the least angle, as in ECharts.
@@ -124,14 +117,14 @@ impl Shares {
         let mut from = self.start;
         items
             .iter()
-            .map(|s| {
-                let s = s.as_ref()?;
+            .map(|v| {
+                let v = (*v)?;
                 let angle = if rest <= 1e-3 {
                     range / count
-                } else if held(s) {
+                } else if held(v) {
                     least
                 } else {
-                    weight(s) * unit
+                    weight(v) * unit
                 };
                 let to = from + dir * angle;
                 let ends = if self.pad > angle {
@@ -196,26 +189,18 @@ fn pie(
     let pad = num(opt, "padAngle").unwrap_or(0.0).to_radians();
     let rose = text(opt, "roseType");
 
-    // Values, tweened; hidden ones count as nothing, and are gone once there.
     let off = |s: &Slice| ctx.hidden.contains(&s.name) || !s.value.is_finite();
-    let values: Vec<f64> = items
+    let targets: Vec<Option<f64>> = items
+        .iter()
+        .map(|s| (!off(s)).then(|| s.value.max(0.0)))
+        .collect();
+    let values: Vec<f64> = targets
         .iter()
         .enumerate()
-        .map(|(k, s)| {
-            let v = if off(s) { 0.0 } else { s.value.max(0.0) };
-            ctx.tween_value(si, k, 0, v)
-        })
+        .map(|(k, v)| ctx.tween_value(si, k, 0, v.unwrap_or(0.0)))
         .collect();
     let max = values.iter().copied().fold(0.0, f64::max);
     let grow = ctx.grow();
-    let shares: Vec<Option<Share>> = items
-        .iter()
-        .zip(&values)
-        .map(|(s, &value)| {
-            let leaving = off(s);
-            (!leaving || value > 0.0).then_some(Share { value, leaving })
-        })
-        .collect();
     let ends = Shares {
         start,
         sweep: sweep(start, end, clockwise),
@@ -224,7 +209,24 @@ fn pie(
         even: rose == Some("area"),
         zero_sum: flag(opt, "stillShowZeroSum").unwrap_or(true),
     }
-    .of(&shares);
+    .of(&targets);
+    // A change moves the angles from where they were to where they will be,
+    // as ECharts does, so that the least angle or an equal share is given
+    // and taken by degrees. An item with no share is no wider than the end
+    // of the one before it: it closes to there, and opens from there.
+    let (mut settled, mut before) = (start, Some(start));
+    let ends: Vec<Option<(f64, f64)>> = ends
+        .into_iter()
+        .enumerate()
+        .map(|(k, ends)| {
+            let to = ends.unwrap_or((settled, settled));
+            settled = to.1;
+            let a0 = ctx.tween_value_from(si, k, 1, to.0, before);
+            let a1 = ctx.tween_value_from(si, k, 2, to.1, before);
+            before = ctx.shown_before(si, k, 2).or(before);
+            (ends.is_some() || a0 != a1).then_some((a0, a1))
+        })
+        .collect();
     // It appears by sweeping open, every sector keeping its proportion.
     let swept = |a: f64| start + (a - start) * grow;
     let laid: Vec<Laid> = ends
@@ -504,14 +506,9 @@ mod tests {
     ) -> Vec<(f64, f64)> {
         let start = -start.to_radians();
         let end = end.map_or(start - TAU, |e| -e.to_radians());
-        let shares: Vec<Option<Share>> = values
+        let shares: Vec<Option<f64>> = values
             .iter()
-            .map(|&value| {
-                value.is_finite().then_some(Share {
-                    value,
-                    leaving: false,
-                })
-            })
+            .map(|&value| value.is_finite().then_some(value))
             .collect();
         Shares {
             start,

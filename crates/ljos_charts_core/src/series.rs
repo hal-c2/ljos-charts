@@ -100,6 +100,37 @@ pub(crate) fn boxed(opt: &Value, defaults: Value, area: Rect) -> Rect {
     crate::layout::place(&o, area, (area.w, area.h))
 }
 
+/// How wide the widest of `names` is at ECharts' 12 pixels and at the size
+/// they are drawn at. A size the option gives is the author's own: both are
+/// that. So is a theme's smaller one.
+pub(crate) fn widest<'a>(
+    ctx: &Ctx,
+    label: Option<&Value>,
+    names: impl Iterator<Item = &'a str>,
+) -> (f64, f64) {
+    let now = ctx.font(label, ctx.theme.font_size);
+    let plain = ctx.font(label, ctx.theme.font_size.min(12.0));
+    if plain == now {
+        return (0.0, 0.0);
+    }
+    names.fold((0.0, 0.0), |(a, b), name| {
+        (
+            f64::max(a, ctx.measure.width(name, plain, false)),
+            f64::max(b, ctx.measure.width(name, now, false)),
+        )
+    })
+}
+
+/// A default margin, `margin` of `len`, with room for text that takes
+/// `plain` of it at ECharts' 12 pixels and `now` at the theme's size: wider
+/// by what the larger text needs more than the margin has, or, where even
+/// the plain text ran out of it, by what it needs more than that. The box
+/// keeps a quarter of `len`, whatever the text on both its sides.
+pub(crate) fn beside(margin: f64, plain: f64, now: f64, len: f64) -> f64 {
+    let most = (len * 0.375).max(margin);
+    (margin + (now - plain.max(margin)).max(0.0)).min(most)
+}
+
 /// A node of a tree, treemap or sunburst's `data`: its value is its own,
 /// else the sum of its children's (ECharts `src/data/Tree.ts`).
 pub(crate) struct Node<'a> {

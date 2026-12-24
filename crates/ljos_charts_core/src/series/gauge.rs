@@ -108,6 +108,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let line_color = |path: &str, default: Color| {
         color(opt, &format!("{path}.lineStyle.color")).unwrap_or(default)
     };
+    let mut dial = Vec::new();
     for i in 0..=split {
         let t = i as f64 / split as f64;
         let a = a0 + (a1 - a0) * t;
@@ -130,7 +131,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             let rr = r - split_len - (label_dist + split_dist) - line_w;
             let (ux, uy) = (a.cos(), a.sin());
-            scene.text(Text {
+            let label = Text {
                 at: at_r(a, rr),
                 text: label,
                 size: label_size,
@@ -155,7 +156,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 },
                 bold: false,
                 rotate: 0.0,
-            });
+            };
+            dial.push(crate::cartesian::label_box(ctx, &label));
+            scene.text(label);
         }
         if i < split && flag(opt, "axisTick.show").unwrap_or(true) {
             for j in 1..sub {
@@ -181,6 +184,46 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let pointer_w = px("pointer.width", 6.0);
     let progress = flag(opt, "progress.show").unwrap_or(false);
     let progress_w = px("progress.width", 10.0);
+    // The name and the score stand below the centre with 7 px between them
+    // at ECharts' sizes. Larger ones by the theme grow downwards from
+    // there, each from where the one above ends.
+    let title_size = font("title", theme.sized(16.0));
+    let detail_size = font("detail", theme.sized(30.0));
+    let title_more = f64::from(title_size - font("title", theme.sized(16.0).min(16.0)));
+    let detail_more = f64::from(detail_size - font("detail", theme.sized(30.0).min(30.0)));
+    let title_show = flag(opt, "title.show").unwrap_or(true);
+    let titled =
+        title_show && (data.iter()).any(|it| text(it, "name").is_some_and(|name| !name.is_empty()));
+    let title_at = (0.0, 0.2 + title_more / 2.0 / r.max(1.0));
+    let over = if titled { title_more } else { 0.0 };
+    let mut detail_y = 0.4 * r + over + detail_more / 2.0;
+    let score = |v: f64| match at(opt, "detail.formatter") {
+        Some(Value::String(f)) => f.replace("{value}", &number(crate::number::round(v, 2))),
+        _ => number(crate::number::round(v, 2)),
+    };
+    if detail_more > 0.0 {
+        // Below the dial's own labels where it would run into them, for the
+        // widest of what it can say, so that it stands still as it counts.
+        let wide = data
+            .iter()
+            .filter_map(|it| super::value_of(it).or_else(|| it.as_f64()))
+            .chain([min, max])
+            .map(|v| ctx.measure.width(&score(v), detail_size, true))
+            .fold(0.0, f64::max);
+        let half = f64::from(detail_size) / 2.0;
+        dial.sort_by(|a, b| a.y.total_cmp(&b.y));
+        for label in &dial {
+            let top = c.y + detail_y - half;
+            if label.x < c.x + wide / 2.0
+                && label.right() > c.x - wide / 2.0
+                && label.y < top + 2.0 * half
+                && label.bottom() > top
+            {
+                detail_y = label.bottom() + half - c.y;
+            }
+        }
+    }
+    let detail_at = (0.0, detail_y / r.max(1.0));
     for (k, item) in data.iter().enumerate() {
         let Some(v) = super::value_of(item).or_else(|| item.as_f64()) else {
             continue;
@@ -231,18 +274,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             let acol = color(opt, "anchor.itemStyle.color").unwrap_or(col);
             scene.fill_path(Path::circle(c, size / 2.0), Fill::Solid(acol));
         }
-        let title_show = flag(opt, "title.show").unwrap_or(true);
         if title_show && !name.is_empty() {
-            let (ox, oy) = offset(item, "title.offsetCenter", r, (0.0, 0.2));
+            let (ox, oy) = offset(item, "title.offsetCenter", r, title_at);
             let (ox, oy) = if item.get("title").is_some() {
                 (ox, oy)
             } else {
-                offset(opt, "title.offsetCenter", r, (0.0, 0.2))
+                offset(opt, "title.offsetCenter", r, title_at)
             };
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
                 text: name.clone(),
-                size: font("title", theme.sized(16.0)),
+                size: title_size,
                 color: color(opt, "title.color").unwrap_or(theme.text_secondary),
                 align: Align::Center,
                 baseline: Baseline::Middle,
@@ -252,15 +294,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         if flag(opt, "detail.show").unwrap_or(true) {
             let (ox, oy) = if item.get("detail").is_some() {
-                offset(item, "detail.offsetCenter", r, (0.0, 0.4))
+                offset(item, "detail.offsetCenter", r, detail_at)
             } else {
-                offset(opt, "detail.offsetCenter", r, (0.0, 0.4))
-            };
-            let label = match at(opt, "detail.formatter") {
-                Some(Value::String(f)) => {
-                    f.replace("{value}", &number(crate::number::round(shown, 2)))
-                }
-                _ => number(crate::number::round(shown, 2)),
+                offset(opt, "detail.offsetCenter", r, detail_at)
             };
             let dcol = match text(opt, "detail.color") {
                 Some("inherit") => col,
@@ -268,8 +304,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
-                text: label,
-                size: font("detail", theme.sized(30.0)),
+                text: score(shown),
+                size: detail_size,
                 color: dcol,
                 align: Align::Center,
                 baseline: Baseline::Middle,

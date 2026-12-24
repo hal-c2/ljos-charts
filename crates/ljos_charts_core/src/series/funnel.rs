@@ -7,7 +7,7 @@
 //! descending, labels outside on the right with a guide line, white
 //! borders, one colour per item).
 
-use super::{boxed, item_color, number, value_of};
+use super::{beside, boxed, item_color, number, value_of, widest};
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::parse_percent;
 use crate::option::{at, color, flag, list, num, text};
@@ -18,11 +18,6 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let opt = s.opt;
     let theme = ctx.theme;
     let (top, bottom) = crate::component::margins(ctx, 60.0, 65.0);
-    let b = boxed(
-        opt,
-        json!({"left": 80, "top": top, "right": 80, "bottom": bottom}),
-        area,
-    );
     let all = list(opt, "data");
     let mut items: Vec<(usize, &Value, f64)> = all
         .iter()
@@ -33,6 +28,25 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     if items.is_empty() {
         return;
     }
+    let label_show = flag(opt, "label.show").unwrap_or(true);
+    let label_pos = text(opt, "label.position").unwrap_or("outer");
+    let label_inside = matches!(label_pos, "inside" | "inner" | "center");
+    let label_left = matches!(label_pos, "left" | "outside-left");
+    let line_len = num(opt, "labelLine.length").unwrap_or(20.0);
+    // Room for the names beside the trapezoids, past their guide lines.
+    let (mut left, mut right) = (80.0, 80.0);
+    if label_show && !label_inside {
+        let names = items.iter().filter_map(|(_, it, _)| text(it, "name"));
+        let (plain, now) = widest(ctx, at(opt, "label"), names);
+        let gap = line_len + 5.0;
+        let side = if label_left { &mut left } else { &mut right };
+        *side = beside(80.0, plain + gap, now + gap, area.w);
+    }
+    let b = boxed(
+        opt,
+        json!({"left": left, "top": top, "right": right, "bottom": bottom}),
+        area,
+    );
     let sort = text(opt, "sort").unwrap_or("descending");
     match sort {
         "ascending" => items.sort_by(|a, b| a.2.total_cmp(&b.2)),
@@ -73,8 +87,6 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let total: f64 = items.iter().map(|i| i.2).sum();
     let border_w = num(opt, "itemStyle.borderWidth").unwrap_or(1.0);
     let border_c = color(opt, "itemStyle.borderColor").unwrap_or(theme.surface);
-    let label_show = flag(opt, "label.show").unwrap_or(true);
-    let label_pos = text(opt, "label.position").unwrap_or("outer");
     let label_size = ctx.font(at(opt, "label"), theme.font_size);
     for (i, &(k, item, v)) in items.iter().enumerate() {
         let v = ctx.tween_value(s.index, k, 0, v);
@@ -143,20 +155,20 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 rotate: 0.0,
             };
             let mut t = text_of(&name);
-            if label_pos == "inside" || label_pos == "inner" || label_pos == "center" {
+            if label_inside {
                 t.at = Point::new(pts.iter().map(|p| p.x).sum::<f64>() / 4.0, (y0 + y1) / 2.0);
                 t.align = Align::Center;
                 t.color = color(opt, "label.color").unwrap_or_else(|| theme.text_on(col));
             } else {
-                let left = label_pos == "left" || label_pos == "outside-left";
+                let left = label_left;
                 let (a, bb) = if left {
                     (pts[0], pts[3])
                 } else {
                     (pts[1], pts[2])
                 };
                 let mid = Point::new((a.x + bb.x) / 2.0, (y0 + y1) / 2.0);
-                let len = num(opt, "labelLine.length").unwrap_or(20.0);
-                let end = Point::new(if left { mid.x - len } else { mid.x + len }, mid.y);
+                let len = if left { -line_len } else { line_len };
+                let end = Point::new(mid.x + len, mid.y);
                 if flag(opt, "labelLine.show").unwrap_or(true) {
                     scene.line(
                         mid,

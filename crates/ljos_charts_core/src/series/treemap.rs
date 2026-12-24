@@ -273,10 +273,15 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let opt = s.opt;
     let mut tree = root(opt);
     tree.sort(text(opt, "sort"));
-    let (top, bottom) = crate::component::margins(ctx, 50.0, 50.0);
+    let (mut top, mut bottom) = crate::component::margins(ctx, 50.0, 50.0);
+    if at(opt, "breadcrumb.top").is_some_and(|v| !v.is_null()) {
+        top += crumb_more(ctx, opt);
+    } else {
+        bottom += crumb_more(ctx, opt);
+    }
     let b = boxed(
         opt,
-        json!({"left": 20, "top": top, "right": 20, "bottom": bottom + crumb_more(ctx, opt)}),
+        json!({"left": 20, "top": top, "right": 20, "bottom": bottom}),
         area,
     );
     let grow = ctx.grow();
@@ -396,8 +401,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             );
         }
         let name = &p.node.name;
-        if flag(opt, "label.show").unwrap_or(true) && r.w > 20.0 && r.h > 16.0 {
-            let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
+        let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
+        let line = f64::from(size) + 4.0;
+        if flag(opt, "label.show").unwrap_or(true) && r.w > 20.0 && r.h > line {
             let text_w = ctx.measure.width(name, size, false);
             if text_w + 10.0 <= r.w {
                 scene.text(Text {

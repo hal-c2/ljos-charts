@@ -133,3 +133,24 @@ Feature: A chart follows the app's palette, light or dark
       """
     And 1 second passes
     Then the chart describes "grids.0.y" as 40
+
+  Scenario: A long category stays in the chart at any text size
+    As ECharts 6 does it: a plot whose labels would leave the chart gives them the room, and one
+    whose labels fit stays where it is.
+    Given a chart of:
+      """qml
+      fontSize: 24
+      CategoryAxis {
+          dimension: "y"
+          categories: ["Reykjanesbær", "Akureyri"]
+      }
+      ValueAxis {
+          dimension: "x"
+      }
+      BarSeries {
+          values: [1, 2]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "y0" read ["Reykjanesbær", "Akureyri"]
+    And every label of axis "y0" lies between x 0 and 640

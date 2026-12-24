@@ -1460,8 +1460,9 @@ mod tests {
             .collect()
     }
 
-    fn gauge_texts(size: (f64, f64)) -> Vec<(String, Rect)> {
+    fn gauge_texts(size: (f64, f64), font_size: f64) -> Vec<(String, Rect)> {
         let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
         c.set_option(
             &json!({"series": [{"type": "gauge", "progress": {"show": true},
                 "data": [{"value": 50, "name": "Score"}]}]}),
@@ -1470,11 +1471,7 @@ mod tests {
         text_boxes(&c.build(size, &Estimate, Anim::default()))
     }
 
-    #[test]
-    fn a_small_gauge_draws_its_texts_smaller_and_none_on_another() {
-        // A phone's tile: ECharts' sizes are drawn for a bigger dial, and on
-        // this one the labels run into the score.
-        let texts = gauge_texts((318.0, 223.0));
+    fn none_on_another(texts: &[(String, Rect)]) {
         for (i, (a, ra)) in texts.iter().enumerate() {
             for (b, rb) in &texts[i + 1..] {
                 let apart = ra.x + ra.w <= rb.x
@@ -1487,8 +1484,38 @@ mod tests {
     }
 
     #[test]
+    fn a_small_gauge_draws_its_texts_smaller_and_none_on_another() {
+        // A phone's tile: ECharts' sizes are drawn for a bigger dial, and on
+        // this one the labels run into the score.
+        none_on_another(&gauge_texts((318.0, 223.0), 12.0));
+    }
+
+    #[test]
+    fn a_gauge_s_name_and_score_stay_apart_in_larger_text() {
+        for size in [12.0, 16.0, 20.0, 24.0] {
+            let texts = gauge_texts((600.0, 400.0), size);
+            none_on_another(&texts);
+            let name = texts.iter().find(|(t, _)| t == "Score").unwrap().1;
+            let score = texts.iter().rfind(|(t, _)| t == "50").unwrap().1;
+            let gap = score.y - name.bottom();
+            assert!(gap >= 7.0 - 1e-3, "{gap} between them at {size}");
+        }
+        // One that is placed stays where it is placed.
+        let mut c = Chart::new();
+        c.set_theme(json!({"fontSize": 24}), false);
+        c.set_option(
+            &json!({"series": [{"type": "gauge", "detail": {"offsetCenter": [0, "40%"]},
+                "data": [{"value": 50}]}]}),
+            true,
+        );
+        let texts = text_boxes(&c.build((600.0, 400.0), &Estimate, Anim::default()));
+        let score = texts.iter().rfind(|(t, _)| t == "50").unwrap().1;
+        assert!((score.y + score.h / 2.0 - 260.0).abs() < 1e-3, "{score:?}");
+    }
+
+    #[test]
     fn a_gauge_of_the_size_its_defaults_are_for_keeps_them() {
-        let texts = gauge_texts((600.0, 400.0));
+        let texts = gauge_texts((600.0, 400.0), 12.0);
         // The largest of a name: the score's "50" is also a label's.
         let size = |name: &str| {
             texts
@@ -3194,10 +3221,242 @@ mod tests {
         // A legend under the plot is 10 pixels higher.
         option["legend"] = json!({"bottom": 0});
         assert_eq!(plot(&option, 24.0), [65.0, 298.0]);
+        // Labels over the plot take their line there.
+        option["legend"] = json!({"show": false});
+        option["xAxis"]["position"] = json!("top");
+        assert_eq!(plot(&option, 24.0), [77.0, 308.0]);
+        option["xAxis"]["position"] = json!("bottom");
         // One that is set stays as set.
         option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        option["grid"] = json!({"top": 40, "bottom": 60});
+        assert_eq!(plot(&option, 24.0), [40.0, 340.0]);
+        // But the labels under it are kept in the chart, 8 pixels off it.
         option["grid"] = json!({"top": 40, "bottom": 30});
-        assert_eq!(plot(&option, 24.0), [40.0, 370.0]);
+        assert_eq!(plot(&option, 24.0), [40.0, 368.0]);
+    }
+
+    /// The texts of `option` that leave a chart of 600 by 400 pixels, each
+    /// with its box as it is drawn, turned ones too.
+    fn cut_off(option: &Value, font_size: f64) -> Vec<(String, Rect)> {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(option, true);
+        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        scene
+            .marks
+            .iter()
+            .filter_map(|m| {
+                let Mark::Text(t) = m else { return None };
+                let (w, h) = (Estimate.width(&t.text, t.size, t.bold), f64::from(t.size));
+                let x = match t.align {
+                    Align::Left => 0.0,
+                    Align::Center => -w / 2.0,
+                    Align::Right => -w,
+                };
+                let y = match t.baseline {
+                    Baseline::Top => 0.0,
+                    Baseline::Middle => -h / 2.0,
+                    _ => -h,
+                };
+                let (sin, cos) = t.rotate.sin_cos();
+                let corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+                    .map(|(a, b)| (t.at.x + a * cos - b * sin, t.at.y + a * sin + b * cos));
+                let low =
+                    |f: fn((f64, f64)) -> f64| corners.map(f).into_iter().fold(f64::MAX, f64::min);
+                let high =
+                    |f: fn((f64, f64)) -> f64| corners.map(f).into_iter().fold(f64::MIN, f64::max);
+                let (x, y) = (low(|p| p.0), low(|p| p.1));
+                Some((
+                    t.text.clone(),
+                    Rect::new(x, y, high(|p| p.0) - x, high(|p| p.1) - y),
+                ))
+            })
+            .filter(|(_, r)| {
+                r.x < -1e-3 || r.y < -1e-3 || r.right() > 600.001 || r.bottom() > 400.001
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_axis_s_larger_text_stays_in_the_chart() {
+        let long = json!(["Copenhagen", "Reykjavik!"]);
+        let categories = json!({"type": "category", "data": long});
+        let bar = json!([{"type": "bar", "data": [1, 2]}]);
+        let turned = json!({"type": "category", "data": long, "axisLabel": {"rotate": 90}});
+        for (what, option) in [
+            (
+                "long categories",
+                json!({"xAxis": {"type": "value"}, "yAxis": categories, "series": bar}),
+            ),
+            (
+                "turned labels",
+                json!({"xAxis": turned, "yAxis": {}, "series": bar}),
+            ),
+            (
+                "a name after the axis",
+                json!({"xAxis": {"type": "category", "data": ["a", "b"], "name": "Where"}, "yAxis": {}, "series": bar}),
+            ),
+            (
+                "a name beside long categories",
+                json!({"xAxis": {"type": "value"}, "series": bar,
+                    "yAxis": {"type": "category", "data": long, "name": "City", "nameLocation": "middle"}}),
+            ),
+            (
+                "an edge that is set",
+                json!({"grid": {"left": 10}, "xAxis": {"type": "value"}, "yAxis": categories, "series": bar}),
+            ),
+        ] {
+            assert_eq!(cut_off(&option, 24.0), [], "{what}");
+        }
+    }
+
+    #[test]
+    fn a_plot_gives_text_it_has_no_room_for_three_quarters_of_itself() {
+        let mut c = Chart::new();
+        c.set_theme(json!({"fontSize": 24}), false);
+        c.set_option(
+            &json!({"xAxis": {"type": "value"}, "series": [{"type": "bar", "data": [1]}],
+                "yAxis": {"type": "category", "data": ["x".repeat(60)]}}),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let r = c.layout().grids[0].rect;
+        assert!((r.w - 450.0 / 4.0).abs() < 1e-6 && r.x > 90.0, "{r:?}");
+    }
+
+    #[test]
+    fn a_series_larger_labels_stay_in_the_chart() {
+        let tree = |name: &str, extra: Value| {
+            let mut s = json!({"type": "tree", "data": [{"name": name, "children": [
+                {"name": name, "children": [{"name": name}, {"name": name}]},
+                {"name": name, "children": [{"name": name}, {"name": name}]}]}]});
+            s.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            json!({"series": [s]})
+        };
+        let funnel = |position: &str| {
+            json!({"series": [{"type": "funnel", "label": {"position": position}, "data": [
+                {"name": "Visited", "value": 100}, {"name": "Ordered", "value": 40}]}]})
+        };
+        let sankey = |orient: &str, position: &str| {
+            json!({"series": [{"type": "sankey", "orient": orient, "label": {"position": position},
+                "data": [{"name": "From"}, {"name": "Transportation"}],
+                "links": [{"source": "From", "target": "Transportation", "value": 1}]}]})
+        };
+        let parallel = |layout: &str| {
+            json!({"parallel": {"layout": layout},
+                "parallelAxis": [{"dim": 0, "name": "First"}, {"dim": 1, "name": "Last name"}],
+                "series": [{"type": "parallel", "data": [[10000000, 1], [20000000, 2]]}]})
+        };
+        for (what, option) in [
+            ("funnel", funnel("outer")),
+            ("funnel, left", funnel("left")),
+            ("sankey", sankey("horizontal", "right")),
+            ("sankey, downwards", sankey("vertical", "bottom")),
+            ("tree", tree("Leaf name", json!({}))),
+            (
+                "tree, leftwards",
+                tree("Leaf name", json!({"orient": "RL"})),
+            ),
+            ("tree, downwards", tree("Leaf", json!({"orient": "TB"}))),
+            ("tree, upwards", tree("Leaf", json!({"orient": "BT"}))),
+            ("tree, round", tree("Leafs", json!({"layout": "radial"}))),
+            ("parallel", parallel("horizontal")),
+            ("parallel, downwards", parallel("vertical")),
+        ] {
+            assert_eq!(cut_off(&option, 12.0), [], "{what} at 12 pixels");
+            assert_eq!(cut_off(&option, 24.0), [], "{what}");
+        }
+    }
+
+    #[test]
+    fn a_treemap_s_breadcrumb_takes_its_room_where_it_is() {
+        // The top and bottom of the nodes under a breadcrumb.
+        let nodes = |font_size: f64, breadcrumb: Value| {
+            let mut c = Chart::new();
+            c.set_theme(json!({ "fontSize": font_size }), false);
+            c.set_option(&treemap(json!({ "breadcrumb": breadcrumb })), true);
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            let all = c.layout().hits.iter().map(|h| match &h.shape {
+                HitShape::Rect(r) => *r,
+                other => panic!("a node is {other:?}"),
+            });
+            all.fold([f64::MAX, f64::MIN], |[y, end], r| {
+                [y.min(r.y), end.max(r.bottom())]
+            })
+        };
+        let (top, bottom) = (json!({"top": 20}), json!({}));
+        assert_eq!(nodes(12.0, top.clone()), nodes(12.0, bottom.clone()));
+        let [y, end] = nodes(12.0, bottom.clone());
+        assert_eq!(nodes(24.0, bottom), [y, end - 12.0]);
+        assert_eq!(nodes(24.0, top), [y + 12.0, end]);
+    }
+
+    #[test]
+    fn a_pie_s_items_meet_all_the_way_through_a_change() {
+        let mut c = Chart::new();
+        let data = |values: &[f64]| -> Value {
+            let named = values.iter().zip(["a", "b", "c", "d", "e"]);
+            named
+                .map(|(v, name)| json!({"name": name, "value": v}))
+                .collect()
+        };
+        // Too much of a least angle for four: they are as wide as each other.
+        c.set_option(
+            &json!({"legend": {}, "series": [{"type": "pie", "minAngle": 130, "data": data(&[1.0, 1.0, 1.0, 97.0])}]}),
+            true,
+        );
+        // How wide each item is, in degrees, having checked that they meet.
+        let widths = |c: &mut Chart, morph: f64| -> Vec<f64> {
+            let anim = Anim {
+                morph,
+                ..Anim::default()
+            };
+            c.build((400.0, 400.0), &Estimate, anim);
+            let mut last = -90f64.to_radians();
+            let mut out = Vec::new();
+            for h in &c.layout().hits {
+                let HitShape::Sector { a0, a1, .. } = h.shape else {
+                    panic!("an item is {:?}", h.shape)
+                };
+                assert!(
+                    (a0 - last).abs() < 1e-9,
+                    "{} starts at {a0}, not {last}",
+                    h.name
+                );
+                last = a1;
+                out.push((a1 - a0).to_degrees());
+            }
+            assert!(
+                (last - 270f64.to_radians()).abs() < 1e-9,
+                "{last} is not once round"
+            );
+            out
+        };
+        let near = |got: Vec<f64>, want: &[f64]| {
+            let same =
+                got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6);
+            assert!(same, "{got:?} is not {want:?}");
+        };
+        near(widths(&mut c, 1.0), &[90.0; 4]);
+        // One goes: the others take its place as it closes.
+        c.toggle_legend("d");
+        near(widths(&mut c, 0.0), &[90.0; 4]);
+        near(widths(&mut c, 0.5), &[105.0, 105.0, 105.0, 45.0]);
+        near(widths(&mut c, 0.999), &[119.97, 119.97, 119.97, 0.09]);
+        near(widths(&mut c, 1.0), &[120.0; 3]);
+        // And comes back as it went.
+        c.toggle_legend("d");
+        near(widths(&mut c, 0.5), &[105.0, 105.0, 105.0, 45.0]);
+        near(widths(&mut c, 1.0), &[90.0; 4]);
+        // One that is new opens where the others make room.
+        c.set_option(
+            &json!({"series": [{"minAngle": 0, "data": data(&[1.0, 1.0, 1.0, 1.0, 4.0])}]}),
+            false,
+        );
+        near(widths(&mut c, 0.5), &[67.5, 67.5, 67.5, 67.5, 90.0]);
+        near(widths(&mut c, 1.0), &[45.0, 45.0, 45.0, 45.0, 180.0]);
     }
 
     #[test]

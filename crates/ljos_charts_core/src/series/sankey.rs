@@ -9,7 +9,7 @@
 //! `SankeyView.ts` (the ribbons) and `sankeyVisual.ts` (node colours along
 //! the palette by value).
 
-use super::{boxed, item_color, number};
+use super::{beside, boxed, item_color, number, widest};
 use crate::color::Color;
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, flag, list, num, text};
@@ -41,16 +41,9 @@ struct E<'a> {
 
 pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
     let opt = s.opt;
-    let b = boxed(
-        opt,
-        json!({"left": "5%", "top": "5%", "right": "20%", "bottom": "5%"}),
-        area,
-    );
     let vertical = text(opt, "orient") == Some("vertical");
     let node_w = num(opt, "nodeWidth").unwrap_or(20.0);
     let gap = num(opt, "nodeGap").unwrap_or(8.0);
-    let (width, height) = if vertical { (b.h, b.w) } else { (b.w, b.h) };
-
     let items = if opt.get("data").is_some() {
         list(opt, "data")
     } else {
@@ -195,6 +188,48 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             }
         }
     }
+    // Room for the names of the column at the edge they are drawn past.
+    let label = at(opt, "label");
+    let label_pos =
+        text(opt, "label.position").unwrap_or(if vertical { "bottom" } else { "right" });
+    let past = |side: &str, column: usize, margin: f64, len: f64| {
+        if side != label_pos || flag(opt, "label.show") == Some(false) {
+            return margin;
+        }
+        let (plain, now) = if vertical {
+            (
+                f64::from(ctx.font(label, ctx.theme.font_size.min(12.0))),
+                f64::from(ctx.font(label, ctx.theme.font_size)),
+            )
+        } else {
+            let names = nodes.iter().filter(|n| n.depth == column);
+            widest(ctx, label, names.map(|n| n.name.as_str()))
+        };
+        beside(margin, plain + 5.0, now + 5.0, len)
+    };
+    let (first, last) = if vertical {
+        ("top", "bottom")
+    } else {
+        ("left", "right")
+    };
+    let along = if vertical { area.h } else { area.w };
+    let start = past(first, 0, along * 0.05, along);
+    let end = past(
+        last,
+        max_depth,
+        along * if vertical { 0.05 } else { 0.2 },
+        along,
+    );
+    let b = boxed(
+        opt,
+        if vertical {
+            json!({"left": "5%", "top": start, "right": "20%", "bottom": end})
+        } else {
+            json!({"left": start, "top": "5%", "right": end, "bottom": "5%"})
+        },
+        area,
+    );
+    let (width, height) = if vertical { (b.h, b.w) } else { (b.w, b.h) };
     let kx = if max_depth > 0 {
         (width - node_w) / max_depth as f64
     } else {
@@ -440,7 +475,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         });
     }
     let label_show = flag(opt, "label.show").unwrap_or(true);
-    let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
+    let size = ctx.font(label, ctx.theme.font_size);
     for (k, n) in nodes.iter().enumerate() {
         let r = if vertical {
             Rect::new(b.x + n.y, b.y + n.x, n.dy, node_w)
@@ -449,9 +484,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         scene.rect(r, Fill::Solid(colors[k].faded(grow.max(0.0) as f32)));
         if label_show {
-            let pos =
-                text(opt, "label.position").unwrap_or(if vertical { "bottom" } else { "right" });
-            let (at_p, align, baseline) = match pos {
+            let (at_p, align, baseline) = match label_pos {
                 "left" => (
                     Point::new(r.x - 5.0, r.y + r.h / 2.0),
                     Align::Right,
