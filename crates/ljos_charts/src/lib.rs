@@ -328,10 +328,12 @@ struct State {
     /// The chart had the focus as it was last read with a tooltip the
     /// keyboard put there.
     focused: bool,
-    /// The chart in words, until what it says changes.
-    spoken: Option<Spoken>,
-    /// What the item's element on the page was last told.
-    #[cfg(target_arch = "wasm32")]
+    /// What the chart says may be other than it was last told to.
+    stale: bool,
+    /// The chart was painted before.
+    #[cfg(not(target_arch = "wasm32"))]
+    painted: bool,
+    /// What a screen reader was last told of it.
     told: access::Told,
 }
 
@@ -376,7 +378,7 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
             Some("click" | "mouseover" | "mouseout")
         )
     }) {
-        core_of(engine, chart).0.borrow_mut().spoken = None;
+        core_of(engine, chart).0.borrow_mut().stale = true;
         access::reword(engine, chart);
     }
     let cx = Cx::new(engine, chart);
@@ -463,7 +465,8 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
 /// What the chart draws this frame.
 #[derive(Debug)]
 struct Face {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(not(target_arch = "wasm32"))]
+    engine: ljos::ljos_engine::WeakEngine,
     chart: ObjectId,
     core: Core,
     anim: Anim,
@@ -786,7 +789,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
     state.placed = placed;
     if structural || !dirty.is_empty() {
         state.changed = true;
-        state.spoken = None;
+        state.stale = true;
     }
     for e in &order {
         if structural || dirty.contains(e) {
@@ -843,7 +846,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             continue;
         }
         state.changed = true;
-        state.spoken = None;
+        state.stale = true;
         if let Some(c) = columns_of(engine, state, *e, &mut shared) {
             // Columns grow by being handed over again: a copy of numbers,
             // not rows of JSON added to.
@@ -1054,7 +1057,8 @@ fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
         ask(engine, chart, &core, anim, &family, restyled);
     }
     Rc::new(Face {
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(not(target_arch = "wasm32"))]
+        engine: engine.downgrade(),
         chart,
         core,
         anim,
@@ -1128,6 +1132,8 @@ impl ItemPaint for Face {
                 .chart
                 .build((size.width, size.height), &measure, self.anim)
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        access::tell(&self.engine, self.chart, &self.core, self.anim);
         #[cfg(target_arch = "wasm32")]
         access::tell(self.chart, &self.core, self.anim);
         out.reserve(scene.marks.len());

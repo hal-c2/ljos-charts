@@ -345,8 +345,11 @@ gauge's, a `ColorScale`'s) are templates.
   `Title`, or "Chart", and described in the words of ECharts' `aria`: its
   series, and the first ten values of the first ten. `Accessible.name` and
   `Accessible.description` replace them; an app in another language than
-  English gives its own. Natively the words are made only when an assistive
-  technology asks, on the web when a drawing changed what they say.
+  English gives its own. The words are taken from the drawing a paint has
+  made, when it changed what they say, so a change costs no layout for them;
+  natively they are made only once an assistive technology asks. There a
+  chart that is asked about before it was painted, or that changes out of
+  view, is laid out for its words alone, at most once in 100 ms.
 - With the focus, Left and Right (Up and Down where the categories go up)
   move the axis pointer and its tooltip from category to category, Home and
   End to the first and the last, and Escape takes them away; so does the
@@ -654,6 +657,8 @@ way on every platform and every run, which a scenario or a picture test can rely
 
 - `cargo test -p ljos_charts_core`: the option model, scales, layout and
   interaction, with no window.
+- `cargo test -p ljos_charts --features picture,drive`: how the item paints
+  text, and what it tells a screen reader and when, in a window off-screen.
 - `features/`: Gherkin scenarios per behaviour, run against the native
   picture and the core's events, and in Chromium against ljos-web
   (`mise run features`).
