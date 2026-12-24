@@ -3230,9 +3230,10 @@ mod tests {
         option["title"] = json!({"text": "Heading", "subtext": "Under it"});
         option["grid"] = json!({"top": 40, "bottom": 60});
         assert_eq!(plot(&option, 24.0), [40.0, 340.0]);
-        // But the labels under it are kept in the chart, 8 pixels off it.
+        // But the labels under it are kept in the chart, 8 pixels off a line
+        // that is drawn on half a pixel.
         option["grid"] = json!({"top": 40, "bottom": 30});
-        assert_eq!(plot(&option, 24.0), [40.0, 368.0]);
+        assert_eq!(plot(&option, 24.0), [40.0, 367.5]);
     }
 
     /// The texts of `option` that leave a chart of 600 by 400 pixels, each
@@ -3537,8 +3538,8 @@ mod tests {
         c.set_option(
             &json!({
                 "grid": {"left": 0, "top": 0, "right": 0, "bottom": 0},
-                "xAxis": {"type": "category", "data": ["a"]},
-                "yAxis": {"min": 0, "max": 400},
+                "xAxis": {"type": "category", "data": ["a"], "show": false},
+                "yAxis": {"min": 0, "max": 400, "show": false},
                 "series": [bar(1.0), bar(2.0)]
             }),
             true,
