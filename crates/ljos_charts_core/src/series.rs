@@ -13,10 +13,11 @@ mod sunburst;
 mod tree;
 mod treemap;
 
+use crate::cartesian::{CLAMP, Reach, hold, label_box};
 use crate::color::Color;
 use crate::model::{Ctx, Layout};
 use crate::number::parse_percent;
-use crate::scene::{Point, Rect, Scene};
+use crate::scene::{Point, Rect, Scene, Text};
 use serde_json::Value;
 
 pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
@@ -100,35 +101,114 @@ pub(crate) fn boxed(opt: &Value, defaults: Value, area: Rect) -> Rect {
     crate::layout::place(&o, area, (area.w, area.h))
 }
 
-/// How wide the widest of `names` is at ECharts' 12 pixels and at the size
-/// they are drawn at. A size the option gives is the author's own: both are
-/// that. So is a theme's smaller one.
-pub(crate) fn widest<'a>(
+/// `b`, a series' box by ECharts' margins, with room for the names it draws
+/// in a theme's text larger than the 12 pixels those margins are for.
+///
+/// `names` gives every name as it is drawn in a box at a size, each with the
+/// point the box carries it by (its node, its tick): the name keeps its
+/// distance in pixels to that, wherever it is in the box. The box draws in
+/// from the sides `opt` leaves to the defaults until each name is in `area`,
+/// or no further out of it than ECharts lets it run at 12 pixels, down to a
+/// quarter of its own length as a plot does.
+pub(crate) fn room(
     ctx: &Ctx,
+    opt: &Value,
     label: Option<&Value>,
-    names: impl Iterator<Item = &'a str>,
-) -> (f64, f64) {
+    area: Rect,
+    b: Rect,
+    mut names: impl FnMut(Rect, f32) -> Vec<(Point, Text)>,
+) -> Rect {
     let now = ctx.font(label, ctx.theme.font_size);
     let plain = ctx.font(label, ctx.theme.font_size.min(12.0));
-    if plain == now {
-        return (0.0, 0.0);
+    // A size the option gives is the author's own, and so are its margins.
+    if plain == now || b.w <= 0.0 || b.h <= 0.0 {
+        return b;
     }
-    names.fold((0.0, 0.0), |(a, b), name| {
-        (
-            f64::max(a, ctx.measure.width(name, plain, false)),
-            f64::max(b, ctx.measure.width(name, now, false)),
-        )
-    })
+    // How far each name is out of the chart: left, top, right and bottom.
+    let out = |t: &Text| {
+        let r = label_box(ctx, t);
+        [
+            area.x - r.x,
+            area.y - r.y,
+            r.right() - area.right(),
+            r.bottom() - area.bottom(),
+        ]
+    };
+    let let_out: Vec<[f64; 4]> = (names(b, plain).iter())
+        .map(|(_, t)| out(t).map(|by| by.max(0.0)))
+        .collect();
+    let set = |keys: [&str; 3]| keys.map(|k| opt.get(k).is_some());
+    let (across, down) = (
+        set(["left", "right", "width"]),
+        set(["top", "bottom", "height"]),
+    );
+    let mut fitted = b;
+    // One round does where a name's place is a share of the box. A sankey's
+    // nodes keep their gaps and a circle its shorter side, so what is left
+    // of those takes another.
+    for _ in 0..6 {
+        let named = names(fitted, now);
+        let held = |((_, t), let_out): (&(Point, Text), &[f64; 4])| {
+            out(t).iter().zip(let_out).all(|(by, ok)| by - ok < 0.01)
+        };
+        if named.iter().zip(&let_out).all(held) {
+            break;
+        }
+        let (mut x, mut y) = (Vec::new(), Vec::new());
+        for ((at, t), let_out) in named.iter().zip(&let_out) {
+            let r = label_box(ctx, t);
+            let (lo, hi) = (r.x + let_out[0], r.right() - let_out[2]);
+            let share = (at.x - fitted.x) / fitted.w;
+            x.push(Reach::at(share, fitted.x, fitted.w, lo, hi));
+            let (lo, hi) = (r.y + let_out[1], r.bottom() - let_out[3]);
+            let share = (at.y - fitted.y) / fitted.h;
+            y.push(Reach::at(share, fitted.y, fitted.h, lo, hi));
+        }
+        let (x, w) = draw_in(&x, across, (b.x, b.w), (area.x, area.w));
+        let (y, h) = draw_in(&y, down, (b.y, b.h), (area.y, area.h));
+        fitted = Rect::new(x, y, w, h);
+    }
+    fitted
 }
 
-/// A default margin, `margin` of `len`, with room for text that takes
-/// `plain` of it at ECharts' 12 pixels and `now` at the theme's size: wider
-/// by what the larger text needs more than the margin has, or, where even
-/// the plain text ran out of it, by what it needs more than that. The box
-/// keeps a quarter of `len`, whatever the text on both its sides.
-pub(crate) fn beside(margin: f64, plain: f64, now: f64, len: f64) -> f64 {
-    let most = (len * 0.375).max(margin);
-    (margin + (now - plain.max(margin)).max(0.0)).min(most)
+/// One direction of [`room`]: `own` (the box's start and length) drawn in to
+/// hold every reach inside `chart`, off the sides that are not `set`: its
+/// start, its end, its length.
+fn draw_in(reaches: &[Reach], set: [bool; 3], own: (f64, f64), chart: (f64, f64)) -> (f64, f64) {
+    let (start, len) = own;
+    let (from, to) = (chart.0, chart.0 + chart.1);
+    let least = CLAMP * len;
+    match set {
+        [true, true, _] | [true, _, true] | [_, true, true] => own,
+        [false, false, false] => hold(reaches, own, chart),
+        // Its length is set: it moves.
+        [false, false, true] => {
+            let low = (reaches.iter())
+                .filter_map(|r| Some(from + r.before? - r.share * len))
+                .fold(f64::MIN, f64::max);
+            let high = (reaches.iter())
+                .filter_map(|r| Some(to - r.after? - r.share * len))
+                .fold(f64::MAX, f64::min);
+            (start.min(high).max(low), len)
+        }
+        // Its start is set: the end draws in.
+        [true, ..] => {
+            let most = (reaches.iter())
+                .filter(|r| r.share > 1e-4)
+                .filter_map(|r| Some((to - r.after? - start) / r.share))
+                .fold(len, f64::min);
+            (start, most.max(least))
+        }
+        [_, true, _] => {
+            let end = start + len;
+            let most = (reaches.iter())
+                .filter(|r| 1.0 - r.share > 1e-4)
+                .filter_map(|r| Some((end - from - r.before?) / (1.0 - r.share)))
+                .fold(len, f64::min);
+            let w = most.max(least);
+            (end - w, w)
+        }
+    }
 }
 
 /// A node of a tree, treemap or sunburst's `data`: its value is its own,

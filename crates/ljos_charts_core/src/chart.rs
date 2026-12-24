@@ -1474,10 +1474,12 @@ mod tests {
     fn none_on_another(texts: &[(String, Rect)]) {
         for (i, (a, ra)) in texts.iter().enumerate() {
             for (b, rb) in &texts[i + 1..] {
-                let apart = ra.x + ra.w <= rb.x
-                    || rb.x + rb.w <= ra.x
-                    || ra.y + ra.h <= rb.y
-                    || rb.y + rb.h <= ra.y;
+                // A text's size is an `f32`, so boxes that touch are not
+                // always on the same number.
+                let apart = ra.x + ra.w <= rb.x + 1e-3
+                    || rb.x + rb.w <= ra.x + 1e-3
+                    || ra.y + ra.h <= rb.y + 1e-3
+                    || rb.y + rb.h <= ra.y + 1e-3;
                 assert!(apart, "{a} at {ra:?} runs into {b} at {rb:?}");
             }
         }
@@ -3236,13 +3238,13 @@ mod tests {
         assert_eq!(plot(&option, 24.0), [40.0, 367.5]);
     }
 
-    /// The texts of `option` that leave a chart of 600 by 400 pixels, each
-    /// with its box as it is drawn, turned ones too.
-    fn cut_off(option: &Value, font_size: f64) -> Vec<(String, Rect)> {
+    /// The texts of `option` in a chart of this size, each with its box as it
+    /// is drawn, turned ones too.
+    fn drawn(option: &Value, size: (f64, f64), font_size: f64) -> Vec<(String, Rect)> {
         let mut c = Chart::new();
         c.set_theme(json!({ "fontSize": font_size }), false);
         c.set_option(option, true);
-        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let scene = c.build(size, &Estimate, Anim::default());
         scene
             .marks
             .iter()
@@ -3272,10 +3274,38 @@ mod tests {
                     Rect::new(x, y, high(|p| p.0) - x, high(|p| p.1) - y),
                 ))
             })
-            .filter(|(_, r)| {
-                r.x < -1e-3 || r.y < -1e-3 || r.right() > 600.001 || r.bottom() > 400.001
-            })
             .collect()
+    }
+
+    /// Those of a chart of 600 by 400 pixels that leave it.
+    fn cut_off(option: &Value, font_size: f64) -> Vec<(String, Rect)> {
+        let mut texts = drawn(option, (600.0, 400.0), font_size);
+        texts.retain(|(_, r)| {
+            r.x < -1e-3 || r.y < -1e-3 || r.right() > 600.001 || r.bottom() > 400.001
+        });
+        texts
+    }
+
+    /// How far a box is out of the chart: left, top, right and bottom.
+    fn past(r: &Rect, size: (f64, f64)) -> [f64; 4] {
+        [-r.x, -r.y, r.right() - size.0, r.bottom() - size.1].map(|by| by.max(0.0))
+    }
+
+    /// Checks every text of `option` in larger text: in the chart, or no
+    /// further out of it than ECharts lets the same one run at 12 pixels.
+    fn stays_in(what: &str, option: &Value, size: (f64, f64)) {
+        let plain = drawn(option, size, 12.0);
+        for font_size in [14.0, 18.0, 24.0, 30.0] {
+            let now = drawn(option, size, font_size);
+            assert_eq!(now.len(), plain.len(), "{what} at {font_size}");
+            for ((name, r), (_, was)) in now.iter().zip(&plain) {
+                let (by, ok) = (past(r, size), past(was, size));
+                assert!(
+                    by.iter().zip(ok).all(|(by, ok)| *by < ok + 0.02),
+                    "{what} at {font_size}: {name} at {r:?} is out by {by:?}, {ok:?} at 12"
+                );
+            }
+        }
     }
 
     #[test]
@@ -3325,50 +3355,257 @@ mod tests {
         assert!((r.w - 450.0 / 4.0).abs() < 1e-6 && r.x > 90.0, "{r:?}");
     }
 
-    #[test]
-    fn a_series_larger_labels_stay_in_the_chart() {
-        let tree = |name: &str, extra: Value| {
-            let mut s = json!({"type": "tree", "data": [{"name": name, "children": [
-                {"name": name, "children": [{"name": name}, {"name": name}]},
-                {"name": name, "children": [{"name": name}, {"name": name}]}]}]});
-            s.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            json!({"series": [s]})
-        };
-        let funnel = |position: &str| {
-            json!({"series": [{"type": "funnel", "label": {"position": position}, "data": [
-                {"name": "Visited", "value": 100}, {"name": "Ordered", "value": 40}]}]})
-        };
-        let sankey = |orient: &str, position: &str| {
-            json!({"series": [{"type": "sankey", "orient": orient, "label": {"position": position},
-                "data": [{"name": "From"}, {"name": "Transportation"}],
-                "links": [{"source": "From", "target": "Transportation", "value": 1}]}]})
-        };
-        let parallel = |layout: &str| {
-            json!({"parallel": {"layout": layout},
-                "parallelAxis": [{"dim": 0, "name": "First"}, {"dim": 1, "name": "Last name"}],
-                "series": [{"type": "parallel", "data": [[10000000, 1], [20000000, 2]]}]})
-        };
-        for (what, option) in [
-            ("funnel", funnel("outer")),
-            ("funnel, left", funnel("left")),
-            ("sankey", sankey("horizontal", "right")),
-            ("sankey, downwards", sankey("vertical", "bottom")),
-            ("tree", tree("Leaf name", json!({}))),
-            (
-                "tree, leftwards",
-                tree("Leaf name", json!({"orient": "RL"})),
-            ),
-            ("tree, downwards", tree("Leaf", json!({"orient": "TB"}))),
-            ("tree, upwards", tree("Leaf", json!({"orient": "BT"}))),
-            ("tree, round", tree("Leafs", json!({"layout": "radial"}))),
-            ("parallel", parallel("horizontal")),
-            ("parallel, downwards", parallel("vertical")),
-        ] {
-            assert_eq!(cut_off(&option, 12.0), [], "{what} at 12 pixels");
-            assert_eq!(cut_off(&option, 24.0), [], "{what}");
+    /// A series of `kind` with `extra` set over what `series` has.
+    fn series_of(kind: &str, series: Value, extra: &Value) -> Value {
+        let mut s = series;
+        s["type"] = json!(kind);
+        for (k, v) in extra.as_object().unwrap() {
+            s[k] = v.clone();
         }
+        json!({"series": [s]})
+    }
+
+    /// The names of `n` things, the one at `k` being `long`.
+    fn names(n: usize, k: usize, long: &str) -> Vec<String> {
+        let name = |i: usize| {
+            if i == k {
+                long.to_owned()
+            } else {
+                format!("n{i}")
+            }
+        };
+        (0..n).map(name).collect()
+    }
+
+    const LONG: &str = "A name this long";
+    const CHART: (f64, f64) = (600.0, 400.0);
+
+    #[test]
+    fn a_tree_s_larger_names_stay_in_the_chart() {
+        // Leaves at every depth: `n6` is the deepest, `n5` right under the root.
+        let tree = |n: &[String], extra: &Value| {
+            let data = json!([{"name": n[0], "children": [
+                {"name": n[1], "children": [{"name": n[2]}, {"name": n[3], "children": [{"name": n[6]}]}]},
+                {"name": n[5]},
+                {"name": n[4], "children": [{"name": n[7]}]}]}]);
+            series_of("tree", json!({"initialTreeDepth": -1, "data": data}), extra)
+        };
+        for k in 0..8 {
+            for extra in [
+                json!({}),
+                json!({"orient": "RL"}),
+                json!({"orient": "TB"}),
+                json!({"orient": "BT"}),
+            ] {
+                stays_in(
+                    &format!("tree {extra}, {k}"),
+                    &tree(&names(8, k, LONG), &extra),
+                    CHART,
+                );
+            }
+            for extra in [
+                json!({"layout": "radial"}),
+                json!({"layout": "radial", "label": {"rotate": 0}}),
+            ] {
+                stays_in(
+                    &format!("tree {extra}, {k}"),
+                    &tree(&names(8, k, "Long one"), &extra),
+                    CHART,
+                );
+            }
+        }
+        // A short name at the deepest leaf, a long one by itself on the way.
+        let shallow = json!({"series": [{"type": "tree", "data": [{"name": "Everything", "children": [
+            {"name": "A leaf with a long name"}, {"name": "b", "children": [{"name": "c"}]}]}]}]});
+        stays_in("a shallow leaf", &shallow, (640.0, 400.0));
+        for (name, r) in drawn(&shallow, (640.0, 400.0), 24.0) {
+            let by = past(&r, (640.0, 400.0));
+            assert!(by.iter().all(|by| *by < 0.02), "{name} at {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_sankey_s_larger_names_stay_in_the_chart() {
+        // `n3` ends early and `n4` starts late, as `nodeAlign` has them.
+        let sankey = |n: &[String], extra: &Value| {
+            let data: Vec<Value> = n.iter().map(|name| json!({"name": name})).collect();
+            let link =
+                |a: usize, b: usize, v: f64| json!({"source": n[a], "target": n[b], "value": v});
+            let links = [
+                link(0, 1, 5.0),
+                link(1, 2, 3.0),
+                link(0, 3, 2.0),
+                link(4, 2, 1.0),
+                link(2, 5, 4.0),
+            ];
+            series_of("sankey", json!({"data": data, "links": links}), extra)
+        };
+        for k in 0..6 {
+            for orient in ["horizontal", "vertical"] {
+                for position in ["left", "right", "top", "bottom", "inside"] {
+                    for align in ["justify", "left", "right"] {
+                        let extra = json!({"orient": orient, "label": {"position": position}, "nodeAlign": align});
+                        stays_in(
+                            &format!("sankey {extra}, {k}"),
+                            &sankey(&names(6, k, LONG), &extra),
+                            CHART,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_funnel_s_larger_names_stay_in_the_chart() {
+        for k in 0..3 {
+            for position in ["outer", "left", "right", "inside"] {
+                for align in ["left", "center", "right"] {
+                    for sort in ["descending", "ascending", "none"] {
+                        let n = names(3, k, LONG);
+                        let data = json!([{"name": n[0], "value": 100}, {"name": n[1], "value": 40}, {"name": n[2], "value": 70}]);
+                        let extra = json!({"label": {"position": position}, "funnelAlign": align, "sort": sort});
+                        let option = series_of("funnel", json!({ "data": data }), &extra);
+                        stays_in(&format!("funnel {extra}, {k}"), &option, CHART);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_parallel_s_larger_names_stay_in_the_chart() {
+        let parallel = |layout: &str, axes: Vec<Value>| {
+            json!({"parallel": {"layout": layout}, "parallelAxis": axes,
+                "series": [{"type": "parallel", "data": [["Low", "Low", "Low", "Low"], ["High", "High", "High", "High"]]}]})
+        };
+        for layout in ["horizontal", "vertical"] {
+            for k in 0..4 {
+                // The long text is the axis' name, then a label on it.
+                for on_it in [false, true] {
+                    let axis = |i: usize| {
+                        let long = |here: bool, short: &str| {
+                            if i == k && here { LONG } else { short }.to_owned()
+                        };
+                        json!({"dim": i, "type": "category", "name": long(!on_it, "axis"),
+                            "data": ["Low", long(on_it, "Middle"), "High"], "inverse": i % 2 == 1})
+                    };
+                    let option = parallel(layout, (0..4).map(axis).collect());
+                    stays_in(&format!("parallel {layout}, {k}, {on_it}"), &option, CHART);
+                }
+            }
+        }
+        // Long categories at the first axis take the plot to the right, and
+        // with it a long name on an axis in between.
+        let axis = |i: usize| {
+            let name = if i == 2 {
+                "x".repeat(32)
+            } else {
+                "axis".into()
+            };
+            let first = if i == 0 { "Categories" } else { "Low" };
+            json!({"dim": i, "type": "category", "name": name, "data": [first, "High"]})
+        };
+        let option = parallel("horizontal", (0..4).map(axis).collect());
+        stays_in("a name in between", &option, CHART);
+        assert_eq!(cut_off(&option, 24.0), []);
+    }
+
+    #[test]
+    fn a_treemap_s_larger_names_stay_in_the_chart() {
+        for k in 0..6 {
+            let n = names(6, k, LONG);
+            let option = json!({"series": [{"type": "treemap", "name": "All", "upperLabel": {"show": true}, "data": [
+                {"name": n[0], "children": [{"name": n[1], "value": 6}, {"name": n[2], "value": 4}]},
+                {"name": n[3], "children": [{"name": n[4], "value": 3}, {"name": n[5], "value": 1}]}]}]});
+            for font_size in [12.0, 14.0, 18.0, 24.0, 30.0] {
+                assert_eq!(
+                    cut_off(&option, font_size),
+                    [],
+                    "treemap, {k} at {font_size}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_series_box_draws_in_from_the_sides_that_are_not_set() {
+        // Where the root and the deepest leaf of a tree are.
+        let ends = |extra: Value| {
+            let mut c = Chart::new();
+            c.set_theme(json!({"fontSize": 24}), false);
+            // In the chart at 12 pixels, by ECharts' margins.
+            let data = json!([{"name": "Node name", "children": [{"name": "Node name"}]}]);
+            c.set_option(&series_of("tree", json!({ "data": data }), &extra), true);
+            c.build(CHART, &Estimate, Anim::default());
+            let xs = c.layout().hits.iter().map(|h| centre_of(&h.shape).x);
+            xs.collect::<Vec<_>>()
+        };
+        // 9 letters of 24 pixels, and a symbol of 7 with 5 beside it.
+        let name = 9.0 * 24.0 * 0.56 + 8.5;
+        let near = |got: Vec<f64>, want: [f64; 2]| {
+            let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+            assert!(same, "{got:?} is not {want:?}");
+        };
+        near(ends(json!({})), [name, 600.0 - name]);
+        near(ends(json!({"left": 50})), [50.0, 600.0 - name]);
+        near(ends(json!({"right": 50})), [name, 550.0]);
+        near(ends(json!({"width": 100})), [name, name + 100.0]);
+        near(ends(json!({"left": 50, "right": 50})), [50.0, 550.0]);
+        near(ends(json!({"left": 50, "width": 450})), [50.0, 500.0]);
+    }
+
+    #[test]
+    fn a_gauge_s_larger_texts_are_in_the_chart_and_none_on_another() {
+        let gauge = |extra: &Value, data: Value| series_of("gauge", json!({ "data": data }), extra);
+        let sizes = [12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 30.0, 36.0, 48.0];
+        for size in [
+            (600.0, 400.0),
+            (318.0, 223.0),
+            (300.0, 300.0),
+            (900.0, 700.0),
+        ] {
+            for value in [0.0, 50.0, 100.0] {
+                let option = gauge(&json!({}), json!([{"value": value, "name": "Score"}]));
+                for font_size in sizes {
+                    let texts = drawn(&option, size, font_size);
+                    none_on_another(&texts);
+                    for (name, r) in &texts {
+                        assert_eq!(past(r, size), [0.0; 4], "{name} at {font_size} in {size:?}");
+                    }
+                }
+            }
+        }
+        // They grow while there is room for it.
+        let tall = |font_size: f64| {
+            let texts = drawn(&gauge(&json!({}), json!([{"value": 50}])), CHART, font_size);
+            texts.last().unwrap().1.h
+        };
+        assert_eq!([tall(12.0), tall(24.0)], [30.0, 60.0]);
+        assert!(
+            tall(30.0) > 60.0 && tall(48.0) >= tall(30.0) * 0.95,
+            "{} {}",
+            tall(30.0),
+            tall(48.0)
+        );
+        // A name that is placed is where it is placed, and the number under
+        // it grows no further than to it.
+        let placed = gauge(
+            &json!({"title": {"offsetCenter": [0, "70%"]}}),
+            json!([{"value": 50, "name": "Score"}]),
+        );
+        for font_size in sizes {
+            let texts = drawn(&placed, CHART, font_size);
+            none_on_another(&texts);
+            let name = texts.iter().find(|(t, _)| t == "Score").unwrap().1;
+            assert!((name.y + name.h / 2.0 - 305.0).abs() < 1e-3, "{name:?}");
+        }
+        // A size of its own is the author's.
+        let own = gauge(
+            &json!({"detail": {"fontSize": 20}}),
+            json!([{"value": 50, "name": "Score"}]),
+        );
+        assert_eq!(drawn(&own, CHART, 24.0).last().unwrap().1.h, 20.0);
     }
 
     #[test]

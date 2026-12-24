@@ -14,7 +14,8 @@
 //! (`activeOpacity` 1, `inactiveOpacity` 0.05). Expanding axes is not
 //! ported yet.
 
-use super::{beside, boxed, number, widest};
+use super::{boxed, number};
+use crate::color::Color;
 use crate::model::{BrushArea, BrushScale, Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, list, num, text};
 use crate::scale::{Fixed, IntervalScale};
@@ -178,62 +179,99 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
     };
-    let b = {
-        let (top, bottom) = crate::component::margins(ctx, 60.0, 60.0);
-        let text_of = |i: usize| ticks[i].iter().map(|t| t.1.as_str());
-        let labels = |i: usize| widest(ctx, None, text_of(i).filter(|_| labelled(i)));
-        let name = |i: usize| widest(ctx, None, text(axes[i], "name").into_iter());
-        let half = |(plain, now): (f64, f64)| (plain / 2.0, now / 2.0);
-        let past = |gap: f64, a: (f64, f64), b: (f64, f64), len: f64| {
-            beside(80.0, a.0.max(b.0) + gap, a.1.max(b.1) + gap, len)
-        };
-        let size = f64::from(ctx.theme.font_size);
-        let last = axes.len() - 1;
-        let none = (0.0, 0.0);
-        boxed(
-            coord,
-            if vertical {
-                // The labels are under each axis, centred on its ticks, and
-                // the names after its end.
-                let all = |of: &dyn Fn(usize) -> (f64, f64)| {
-                    (0..axes.len())
-                        .map(of)
-                        .fold(none, |a, b| (f64::max(a.0, b.0), f64::max(a.1, b.1)))
-                };
-                let gap = axes
-                    .iter()
-                    .filter_map(|a| get(a, "nameGap")?.as_f64())
-                    .fold(15.0, f64::max);
-                json!({
-                    "left": past(0.0, half(all(&labels)), none, area.w),
-                    "top": top,
-                    "right": past(gap, all(&name), none, area.w),
-                    "bottom": beside(bottom, size.min(12.0) + 8.0, size + 8.0, area.h),
-                })
-            } else {
-                // The labels are left of each axis, and the names over it.
-                json!({
-                    "left": past(8.0, labels(0), half(name(0)), area.w),
-                    "top": top + (size - 12.0).max(0.0),
-                    "right": past(0.0, half(name(last)), none, area.w),
-                    "bottom": bottom,
-                })
-            },
-            area,
-        )
-    };
     let n = axes.len();
-    let (len, across) = if vertical { (b.w, b.h) } else { (b.h, b.w) };
-    let step = if n > 1 { across / (n - 1) as f64 } else { 0.0 };
     // Horizontal: the axes stand upright, low at the bottom.
-    let point = |i: usize, t: f64, inverse: bool| {
+    let point_in = |b: Rect, i: usize, t: f64, inverse: bool| {
         let t = if inverse { 1.0 - t } else { t };
-        if vertical {
-            Point::new(b.x + t * len, b.y + step * i as f64)
+        let along = if n > 1 {
+            i as f64 / (n - 1) as f64
         } else {
-            Point::new(b.x + step * i as f64, b.y + b.h - t * len)
+            0.0
+        };
+        if vertical {
+            Point::new(b.x + t * b.w, b.y + b.h * along)
+        } else {
+            Point::new(b.x + b.w * along, b.y + b.h - t * b.h)
         }
     };
+    // A tick's label at `p`: under the axis, or left of an upright one.
+    let label_at = |p: Point, label: &str, size: f32, color: Color| Text {
+        at: if vertical {
+            Point::new(p.x, p.y + 8.0)
+        } else {
+            Point::new(p.x - 8.0, p.y)
+        },
+        text: label.to_owned(),
+        size,
+        color,
+        align: if vertical {
+            Align::Center
+        } else {
+            Align::Right
+        },
+        baseline: if vertical {
+            Baseline::Top
+        } else {
+            Baseline::Middle
+        },
+        bold: false,
+        rotate: 0.0,
+    };
+    // An axis' name past its high end: after it, or over an upright one.
+    let name_at = |i: usize, end: Point, size: f32| {
+        let gap = get(axes[i], "nameGap")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(15.0);
+        text(axes[i], "name").map(|name| Text {
+            at: if vertical {
+                Point::new(end.x + gap, end.y)
+            } else {
+                Point::new(end.x, end.y - gap)
+            },
+            text: name.to_owned(),
+            size,
+            color: ctx.theme.axis_label,
+            align: if vertical { Align::Left } else { Align::Center },
+            baseline: if vertical {
+                Baseline::Middle
+            } else {
+                Baseline::Bottom
+            },
+            bold: false,
+            rotate: 0.0,
+        })
+    };
+    let b = {
+        let (top, bottom) = crate::component::margins(ctx, 60.0, 60.0);
+        // The names over upright axes are a line taller, under the title.
+        let line = if vertical {
+            0.0
+        } else {
+            f64::from(ctx.theme.font_size - 12.0).max(0.0)
+        };
+        let own = boxed(
+            coord,
+            json!({"left": 80, "top": top + line, "right": 80, "bottom": bottom}),
+            area,
+        );
+        super::room(ctx, coord, None, area, own, |b, size| {
+            let mut names = Vec::new();
+            for i in 0..n {
+                let inverse = get(axes[i], "inverse").and_then(|v| v.as_bool()) == Some(true);
+                if labelled(i) {
+                    names.extend(ticks[i].iter().map(|(t, label)| {
+                        let p = point_in(b, i, *t, inverse);
+                        (p, label_at(p, label, size, ctx.theme.axis_label))
+                    }));
+                }
+                let end = point_in(b, i, 1.0, false);
+                names.extend(name_at(i, end, size).map(|name| (end, name)));
+            }
+            names
+        })
+    };
+    let len = if vertical { b.w } else { b.h };
+    let point = |i: usize, t: f64, inverse: bool| point_in(b, i, t, inverse);
     let inverse: Vec<bool> = axes
         .iter()
         .map(|a| get(a, "inverse").and_then(|v| v.as_bool()).unwrap_or(false))
@@ -467,51 +505,11 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 );
             }
             if labelled(i) {
-                scene.text(Text {
-                    at: if vertical {
-                        Point::new(p.x, p.y + 8.0)
-                    } else {
-                        Point::new(p.x - 8.0, p.y)
-                    },
-                    text: label.clone(),
-                    size: label_size,
-                    color: label_color,
-                    align: if vertical {
-                        Align::Center
-                    } else {
-                        Align::Right
-                    },
-                    baseline: if vertical {
-                        Baseline::Top
-                    } else {
-                        Baseline::Middle
-                    },
-                    bold: false,
-                    rotate: 0.0,
-                });
+                scene.text(label_at(p, label, label_size, label_color));
             }
         }
-        if let Some(name) = text(a, "name") {
-            let gap = get(a, "nameGap").and_then(|v| v.as_f64()).unwrap_or(15.0);
-            let end = point(i, 1.0, false);
-            scene.text(Text {
-                at: if vertical {
-                    Point::new(end.x + gap, end.y)
-                } else {
-                    Point::new(end.x, end.y - gap)
-                },
-                text: name.to_owned(),
-                size: theme.font_size,
-                color: theme.axis_label,
-                align: if vertical { Align::Left } else { Align::Center },
-                baseline: if vertical {
-                    Baseline::Middle
-                } else {
-                    Baseline::Bottom
-                },
-                bold: false,
-                rotate: 0.0,
-            });
+        if let Some(name) = name_at(i, a1, theme.font_size) {
+            scene.text(name);
         }
     }
 }

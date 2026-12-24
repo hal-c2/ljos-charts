@@ -110,11 +110,14 @@ gauge's name 16/12 and its number 30/12. An element's own size
 and wins.
 
 ECharts' default margins are for its 12 pixel text. With a larger `fontSize`
-they grow: by what the title, the legend, a treemap's breadcrumb and the
-axes' lines of text are taller, and at the sides of a sankey, tree, parallel
-or funnel chart by what the names there are wider, until the chart has a
-quarter of its room left. A gauge's name and number move down as they grow,
-so they stay apart. At 12 pixels each is where ECharts has it.
+they grow, by what the title, the legend, a treemap's breadcrumb and the axes'
+lines of text are taller. The box of a sankey, tree, parallel or funnel chart
+draws in until every name it draws, at whichever node or axis, is in the
+chart, or no further out of it than ECharts lets the same name run at 12
+pixels. It keeps a quarter of its width and height, and a side that is set
+stays where it is set. A gauge's name and number move down as they grow, clear
+of each other and of the dial's labels, and all three grow together only as
+far as they have the room. At 12 pixels each is where ECharts has it.
 
 A cartesian plot also stays clear of its own text, as ECharts 6's
 `outerBoundsMode: "auto"` keeps it: where an axis' label or name would leave

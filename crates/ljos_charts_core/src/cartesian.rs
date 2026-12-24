@@ -1502,10 +1502,10 @@ fn axis_labels(
 /// its base, at a fixed `share` of the grid's length, by `before` towards
 /// the start and `after` towards the end. `None` holds that edge free.
 #[derive(Clone, Copy, Debug)]
-struct Reach {
-    share: f64,
-    before: Option<f64>,
-    after: Option<f64>,
+pub(crate) struct Reach {
+    pub share: f64,
+    pub before: Option<f64>,
+    pub after: Option<f64>,
 }
 
 impl Reach {
@@ -1513,7 +1513,7 @@ impl Reach {
     /// `share` of a grid running `len` from `start`. A box set off from its
     /// base by a fixed distance (an axis's offset, a label's margin) reaches
     /// that much further on one side and less on the other.
-    fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+    pub fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
         let base = start + share * len;
         Reach {
             share,
@@ -1543,13 +1543,13 @@ fn fit(reaches: &[Reach], start: f64, len: f64) -> (f64, f64) {
 
 /// The least part of its own length [`hold`] leaves a grid, ECharts'
 /// `outerBoundsClampWidth` and `outerBoundsClampHeight`.
-const CLAMP: f64 = 0.25;
+pub(crate) const CLAMP: f64 = 0.25;
 
 /// The longest part of `grid` (its start and length) that keeps every reach
 /// inside `chart`, and `grid` itself where all of them are already. Text
 /// the chart has no room for leaves a quarter of the grid, off the sides it
 /// reaches past, as `expandOrShrinkRect` does.
-fn hold(reaches: &[Reach], grid: (f64, f64), chart: (f64, f64)) -> (f64, f64) {
+pub(crate) fn hold(reaches: &[Reach], grid: (f64, f64), chart: (f64, f64)) -> (f64, f64) {
     let (start, len) = grid;
     let before = start - chart.0;
     let after = chart.0 + chart.1 - (start + len);

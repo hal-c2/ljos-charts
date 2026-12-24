@@ -200,6 +200,7 @@ fn pie(
         .map(|(k, v)| ctx.tween_value(si, k, 0, v.unwrap_or(0.0)))
         .collect();
     let max = values.iter().copied().fold(0.0, f64::max);
+    let total: f64 = values.iter().sum();
     let grow = ctx.grow();
     let ends = Shares {
         start,
@@ -257,7 +258,7 @@ fn pie(
     let label_pos = text(opt, "label.position").unwrap_or("outside");
     let fmt = text(opt, "label.formatter").unwrap_or("{b}");
     let first = scene.len();
-    let mut labels: Vec<(usize, Point, f64, String)> = Vec::new();
+    let mut labels: Vec<(&Laid, Point, f64, String)> = Vec::new();
     for l in &laid {
         let s = &items[l.k];
         let hovered = ctx.hover == Some((si, l.k));
@@ -296,7 +297,6 @@ fn pie(
             fill: Some(fill.faded(opacity)),
             stroke,
         });
-        let total: f64 = values.iter().sum();
         let pct = if total > 0.0 {
             round(values[l.k] / total * 100.0, 2)
         } else {
@@ -331,7 +331,7 @@ fn pie(
                     percent: &pct_text,
                 },
             );
-            labels.push((l.k, cc, mid, label));
+            labels.push((l, cc, mid, label));
         }
     }
     scene.fade_from(first, ctx.entrance_opacity());
@@ -340,15 +340,14 @@ fn pie(
     let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
     let color = crate::option::color(opt, "label.color");
     if label_pos == "inside" || label_pos == "inner" || label_pos == "center" {
-        for (k, cc, mid, label) in labels {
-            let l = laid.iter().find(|l| l.k == k).unwrap();
+        for (l, cc, mid, label) in labels {
             let (at_pt, text_color) = if label_pos == "center" {
                 (c, color.unwrap_or(ctx.theme.text_primary))
             } else {
                 let r = (l.r0 + l.r1) / 2.0;
                 (
                     Point::new(cc.x + r * mid.cos(), cc.y + r * mid.sin()),
-                    color.unwrap_or(ctx.theme.text_on(items[k].color)),
+                    color.unwrap_or(ctx.theme.text_on(items[l.k].color)),
                 )
             };
             scene.text(Text {
@@ -379,8 +378,7 @@ fn pie(
     }
     let mut outer: Vec<Outer> = labels
         .into_iter()
-        .map(|(k, cc, mid, label)| {
-            let l = laid.iter().find(|l| l.k == k).unwrap();
+        .map(|(l, cc, mid, label)| {
             let (cos, sin) = (mid.cos(), mid.sin());
             let edge = Point::new(cc.x + l.r1 * cos, cc.y + l.r1 * sin);
             let bend = Point::new(cc.x + (l.r1 + len1) * cos, cc.y + (l.r1 + len1) * sin);
@@ -390,7 +388,7 @@ fn pie(
                 edge,
                 bend,
                 label,
-                color: items[k].color,
+                color: items[l.k].color,
             }
         })
         .collect();
