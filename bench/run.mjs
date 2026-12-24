@@ -27,6 +27,8 @@ const rounds = Number(opt("rounds", 3));
 const only = opt("only", "lines,scatter,append").split(",");
 const impls = opt("impl", "native,ljos-web,echarts-canvas,echarts-svg").split(",");
 const web = process.env.CHARTS_WEB_URL ?? "http://127.0.0.1:4391";
+// `ljos-web-before`: the page of another tree's `mise run web:dev`.
+const webBefore = process.env.BENCH_BEFORE_URL;
 const target = process.env.CARGO_TARGET_DIR ?? resolve(here, "../target");
 // Release, as an application would ship; BENCH_PROFILE=debug for a quick look.
 const benchBin = resolve(target, process.env.BENCH_PROFILE ?? "release", "bench");
@@ -163,7 +165,8 @@ async function runNative(c, { bin, qml }) {
   };
 }
 
-async function runWeb(c, lib) {
+async function runWeb(c, lib, url) {
+  if (!url) return { error: "no page: set BENCH_BEFORE_URL" };
   // A server, so that its process (and the renderer and GPU processes under
   // it) can be measured.
   const server = await chromium.launchServer();
@@ -178,7 +181,7 @@ async function runWeb(c, lib) {
     const problems = [];
     page.on("pageerror", (e) => problems.push(e.message));
     const q = new URLSearchParams({ lib, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, String(v)])), duration: String(duration) });
-    await page.goto(`${web}/bench.html?${q}`);
+    await page.goto(`${url}/bench.html?${q}`);
     const handle = await page.waitForFunction(() => window.result, null, { timeout: timeoutMs, polling: 250 }).catch((e) => {
       problems.push(String(e).split("\n")[0]);
       return null;
@@ -207,7 +210,7 @@ for (let round = 0; round < rounds; round++) {
     const order = impls.map((_, i) => impls[(i + round + ci) % impls.length]);
     for (const impl of order) {
       const loadBefore = load();
-      const r = natives[impl] ? await runNative(c, natives[impl]) : await runWeb(c, impl === "ljos-web" ? "ljos" : impl);
+      const r = natives[impl] ? await runNative(c, natives[impl]) : await runWeb(c, impl.startsWith("ljos-web") ? "ljos" : impl, impl === "ljos-web-before" ? webBefore : web);
       const run = { round, case: label(c), impl, loadBefore, ...r };
       runs.push(run);
       console.log(JSON.stringify(run, (k, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v)));
