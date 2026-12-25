@@ -106,8 +106,6 @@ Rectangle {
                 symbol: "none"
                 lineWidth: 2
                 lineColor: "hsl(" + ((index * 360 / root.m) % 360) + ", 70%, 50%)"
-                large: true
-                largeThreshold: 100
                 animation: false
             }
         }
@@ -132,8 +130,6 @@ Rectangle {
                 xRole: "x"
                 valueRole: "y0"
                 symbol: "none"
-                large: true
-                largeThreshold: 100
                 animation: false
             }
         }

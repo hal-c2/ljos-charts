@@ -181,8 +181,12 @@ async function runWeb(c, lib, url) {
     const problems = [];
     page.on("pageerror", (e) => problems.push(e.message));
     const q = new URLSearchParams({ lib, ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, String(v)])), duration: String(duration) });
-    await page.goto(`${url}/bench.html?${q}`);
-    const handle = await page.waitForFunction(() => window.result, null, { timeout: timeoutMs, polling: 250 }).catch((e) => {
+    // A page that is not there is this run's result, and not the end of all.
+    const measured = async () => {
+      await page.goto(`${url}/bench.html?${q}`);
+      return page.waitForFunction(() => window.result, null, { timeout: timeoutMs, polling: 250 });
+    };
+    const handle = await measured().catch((e) => {
       problems.push(String(e).split("\n")[0]);
       return null;
     });

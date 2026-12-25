@@ -1,39 +1,60 @@
 #!/usr/bin/env bash
 # web/prebuilt holds the faces that pages load without a Rust toolchain, built
-# from crates/ and committed. `prebuilt.sh write` puts the ones web:faces built
-# there, with a digest of the sources beside them; `prebuilt.sh check` fails
-# when the sources or ljos-web's pin have changed since, so that a change to the
-# core does not leave the pages on the old one.
+# from crates/ and committed. `prebuilt.sh faces` builds them into pkg/ and
+# says beside them what they were built from; `prebuilt.sh write` puts those in
+# web/prebuilt; `prebuilt.sh check` fails when the sources or ljos-web's pin
+# have changed since, or when the files are not the ones that were written, so
+# that a change to the core does not leave the pages on the old one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=web/prebuilt
+pkg=crates/ljos_charts/pkg
+# The one checkout there is to build with: `mise run setup` makes it, or links
+# it to LJOS_WEB_DIR.
+web=.deps/ljos-web
 
+digest() { LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1; }
 # The files' contents and not a commit: a rebase or a squash merge gives the
 # same sources another commit. Tests and the desktop's programs are not in it.
 sources() {
   git ls-files -z --cached --others --exclude-standard -- crates Cargo.toml Cargo.lock |
-    grep -zvE '^crates/[^/]+/(tests|examples|src/bin)/|/properties\.(rs|json)$' |
-    LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+    grep -zvE '^crates/[^/]+/(tests|examples|src/bin)/|/properties\.(rs|json)$' | digest
 }
-built() { sed -n "s/^ *\"$1\": \"\([^\"]*\)\".*/\1/p" "$out/BUILT.json"; }
+# What the pages load, by name and contents.
+bundle() { (cd "$1" && find ljos_charts.js ljos_charts_bg.wasm faces -type f -print0 | digest); }
+built() { sed -n "s/^ *\"$2\": \"\([^\"]*\)\".*/\1/p" "$1/BUILT.json"; }
 
 case "${1:-}" in
+faces)
+  rm -f "$pkg/BUILT.json"
+  before="$(sources)"
+  WASM_BINDGEN="$(realpath "$("$web/mise-tasks/tool/wasm-bindgen")")" \
+    node "$web/packages/runtime/bin/ljos-web.js" faces crates/ljos_charts --features workload
+  [ "$before" = "$(sources)" ] || {
+    echo "crates/ changed during the build: run it again." >&2
+    exit 1
+  }
+  printf '{\n  "ljos-charts": "%s",\n  "sources": "%s",\n  "ljos-web": "%s",\n  "bundle": "%s",\n  "features": ["workload"]\n}\n' \
+    "$(git rev-parse HEAD)" "$before" "$(git -C "$web" rev-parse HEAD)" "$(bundle "$pkg")" >"$pkg/BUILT.json"
+  ;;
 write)
-  pkg=crates/ljos_charts/pkg
-  web="${LJOS_WEB_DIR:-.deps/ljos-web}"
+  [ -f "$pkg/BUILT.json" ] && [ "$(built "$pkg" sources)" = "$(sources)" ] &&
+    [ "$(built "$pkg" bundle)" = "$(bundle "$pkg")" ] || {
+    echo "$pkg was not built from these sources. Run \`mise run web:prebuilt\`." >&2
+    exit 1
+  }
   rm -rf "$out"
   mkdir -p "$out"
-  cp "$pkg/ljos_charts.js" "$pkg/ljos_charts_bg.wasm" "$out/"
+  cp "$pkg/ljos_charts.js" "$pkg/ljos_charts_bg.wasm" "$pkg/BUILT.json" "$out/"
   cp -r "$pkg/faces" "$out/faces"
-  printf '{\n  "ljos-charts": "%s",\n  "sources": "%s",\n  "ljos-web": "%s",\n  "features": ["workload"]\n}\n' \
-    "$(git rev-parse HEAD)" "$(sources)" "$(git -C "$web" rev-parse HEAD)" >"$out/BUILT.json"
   ;;
 check)
   why=
-  [ "$(built sources)" = "$(sources)" ] || why="crates/ has changed since ${out}'s faces were built, at $(built ljos-charts)"
-  case "$(built ljos-web)" in
+  [ "$(built "$out" sources)" = "$(sources)" ] || why="crates/ has changed since ${out}'s faces were built, at $(built "$out" ljos-charts)"
+  [ "$(built "$out" bundle)" = "$(bundle "$out")" ] || why="${why:+$why; }its files are not the ones BUILT.json was written for"
+  case "$(built "$out" ljos-web)" in
   "${LJOS_WEB_REV:?}"*) ;;
-  *) why="${why:+$why; }they were built with ljos-web $(built ljos-web), and mise.toml pins $LJOS_WEB_REV" ;;
+  *) why="${why:+$why; }they were built with ljos-web $(built "$out" ljos-web), and mise.toml pins $LJOS_WEB_REV" ;;
   esac
   [ -z "$why" ] || {
     echo "stale: $why. Run \`mise run web:prebuilt\` and commit $out." >&2
@@ -41,7 +62,7 @@ check)
   }
   ;;
 *)
-  echo "usage: web/prebuilt.sh write|check" >&2
+  echo "usage: web/prebuilt.sh faces|write|check" >&2
   exit 2
   ;;
 esac
