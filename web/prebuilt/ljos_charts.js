@@ -30,6 +30,16 @@ export class AreaSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.areaseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get areaColor() {
         const ret = wasm.areaseries___get_area_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -90,8 +100,28 @@ export class AreaSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.areaseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.areaseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.areaseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -262,6 +292,16 @@ export class AreaSeries {
      */
     get sampling() {
         const ret = wasm.areaseries___get_sampling(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.areaseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -542,6 +582,15 @@ export class AreaSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.areaseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set areaColor(value) {
         const ret = wasm.areaseries___set_area_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -596,8 +645,26 @@ export class AreaSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.areaseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.areaseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.areaseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -751,6 +818,15 @@ export class AreaSeries {
      */
     set sampling(value) {
         const ret = wasm.areaseries___set_sampling(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.areaseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -950,8 +1026,28 @@ export class BarSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.barseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get backgroundColor() {
         const ret = wasm.barseries___get_background_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get backgroundRadius() {
+        const ret = wasm.barseries___get_background_radius(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -1080,8 +1176,28 @@ export class BarSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.barseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.barseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.barseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -1180,26 +1296,6 @@ export class BarSeries {
     /**
      * @returns {any}
      */
-    get large() {
-        const ret = wasm.barseries___get_large(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get largeThreshold() {
-        const ret = wasm.barseries___get_large_threshold(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get low() {
         const ret = wasm.barseries___get_low(this.__wbg_ptr);
         if (ret[2]) {
@@ -1282,6 +1378,16 @@ export class BarSeries {
      */
     get rangeWidth() {
         const ret = wasm.barseries___get_range_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.barseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -1502,8 +1608,26 @@ export class BarSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.barseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set backgroundColor(value) {
         const ret = wasm.barseries___set_background_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set backgroundRadius(value) {
+        const ret = wasm.barseries___set_background_radius(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -1619,8 +1743,26 @@ export class BarSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.barseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.barseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.barseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -1709,24 +1851,6 @@ export class BarSeries {
     /**
      * @param {any} value
      */
-    set large(value) {
-        const ret = wasm.barseries___set_large(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set largeThreshold(value) {
-        const ret = wasm.barseries___set_large_threshold(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set low(value) {
         const ret = wasm.barseries___set_low(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -1801,6 +1925,15 @@ export class BarSeries {
      */
     set rangeWidth(value) {
         const ret = wasm.barseries___set_range_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.barseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -1946,6 +2079,16 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.boxplotseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get borderColor() {
         const ret = wasm.boxplotseries___get_border_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -1996,8 +2139,28 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.boxplotseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.boxplotseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.boxplotseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2176,6 +2339,16 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.boxplotseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.boxplotseries___get_source(this.__wbg_ptr);
         if (ret[2]) {
@@ -2258,6 +2431,16 @@ export class BoxplotSeries {
      */
     get yValues() {
         const ret = wasm.boxplotseries___get_y_values(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get z() {
+        const ret = wasm.boxplotseries___get_z(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2358,6 +2541,15 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.boxplotseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set borderColor(value) {
         const ret = wasm.boxplotseries___set_border_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -2403,8 +2595,26 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.boxplotseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.boxplotseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.boxplotseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2565,6 +2775,15 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.boxplotseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set source(value) {
         const ret = wasm.boxplotseries___set_source(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -2643,6 +2862,15 @@ export class BoxplotSeries {
             throw takeFromExternrefTable0(ret[0]);
         }
     }
+    /**
+     * @param {any} value
+     */
+    set z(value) {
+        const ret = wasm.boxplotseries___set_z(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
 }
 if (Symbol.dispose) BoxplotSeries.prototype[Symbol.dispose] = BoxplotSeries.prototype.free;
 
@@ -2668,6 +2896,16 @@ export class CandlestickSeries {
      */
     get animation() {
         const ret = wasm.candlestickseries___get_animation(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get animationThreshold() {
+        const ret = wasm.candlestickseries___get_animation_threshold(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2766,8 +3004,28 @@ export class CandlestickSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.candlestickseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.candlestickseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.candlestickseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2948,6 +3206,16 @@ export class CandlestickSeries {
      */
     get openRole() {
         const ret = wasm.candlestickseries___get_open_role(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.candlestickseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -3168,6 +3436,15 @@ export class CandlestickSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.candlestickseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set barMaxWidth(value) {
         const ret = wasm.candlestickseries___set_bar_max_width(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -3249,8 +3526,26 @@ export class CandlestickSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.candlestickseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.candlestickseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.candlestickseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -3413,6 +3708,15 @@ export class CandlestickSeries {
      */
     set openRole(value) {
         const ret = wasm.candlestickseries___set_open_role(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.candlestickseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -5067,6 +5371,16 @@ export class ColorScale {
     /**
      * @returns {any}
      */
+    get align() {
+        const ret = wasm.colorscale___get_align(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.colorscale___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -5109,6 +5423,36 @@ export class ColorScale {
      */
     get formatter() {
         const ret = wasm.colorscale___get_formatter(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get handleBorderColor() {
+        const ret = wasm.colorscale___get_handle_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get handleBorderWidth() {
+        const ret = wasm.colorscale___get_handle_border_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get handleSize() {
+        const ret = wasm.colorscale___get_handle_size(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -5187,6 +5531,16 @@ export class ColorScale {
     /**
      * @returns {any}
      */
+    get padding() {
+        const ret = wasm.colorscale___get_padding(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get precision() {
         const ret = wasm.colorscale___get_precision(this.__wbg_ptr);
         if (ret[2]) {
@@ -5239,6 +5593,36 @@ export class ColorScale {
      */
     get text() {
         const ret = wasm.colorscale___get_text(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textColor() {
+        const ret = wasm.colorscale___get_text_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textGap() {
+        const ret = wasm.colorscale___get_text_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textSize() {
+        const ret = wasm.colorscale___get_text_size(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -5350,6 +5734,15 @@ export class ColorScale {
     /**
      * @param {any} value
      */
+    set align(value) {
+        const ret = wasm.colorscale___set_align(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.colorscale___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -5388,6 +5781,33 @@ export class ColorScale {
      */
     set formatter(value) {
         const ret = wasm.colorscale___set_formatter(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set handleBorderColor(value) {
+        const ret = wasm.colorscale___set_handle_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set handleBorderWidth(value) {
+        const ret = wasm.colorscale___set_handle_border_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set handleSize(value) {
+        const ret = wasm.colorscale___set_handle_size(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -5458,6 +5878,15 @@ export class ColorScale {
     /**
      * @param {any} value
      */
+    set padding(value) {
+        const ret = wasm.colorscale___set_padding(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set precision(value) {
         const ret = wasm.colorscale___set_precision(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -5512,6 +5941,33 @@ export class ColorScale {
     /**
      * @param {any} value
      */
+    set textColor(value) {
+        const ret = wasm.colorscale___set_text_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textGap(value) {
+        const ret = wasm.colorscale___set_text_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textSize(value) {
+        const ret = wasm.colorscale___set_text_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set top(value) {
         const ret = wasm.colorscale___set_top(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -5546,6 +6002,16 @@ export class ColorSteps {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_colorsteps_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    get align() {
+        const ret = wasm.colorsteps___get_align(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
     }
     /**
      * @returns {any}
@@ -5700,6 +6166,16 @@ export class ColorSteps {
     /**
      * @returns {any}
      */
+    get padding() {
+        const ret = wasm.colorsteps___get_padding(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get pieces() {
         const ret = wasm.colorsteps___get_pieces(this.__wbg_ptr);
         if (ret[2]) {
@@ -5730,6 +6206,16 @@ export class ColorSteps {
     /**
      * @returns {any}
      */
+    get selected() {
+        const ret = wasm.colorsteps___get_selected(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get selectedMode() {
         const ret = wasm.colorsteps___get_selected_mode(this.__wbg_ptr);
         if (ret[2]) {
@@ -5750,6 +6236,16 @@ export class ColorSteps {
     /**
      * @returns {any}
      */
+    get showLabel() {
+        const ret = wasm.colorsteps___get_show_label(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get splitNumber() {
         const ret = wasm.colorsteps___get_split_number(this.__wbg_ptr);
         if (ret[2]) {
@@ -5762,6 +6258,36 @@ export class ColorSteps {
      */
     get text() {
         const ret = wasm.colorsteps___get_text(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textColor() {
+        const ret = wasm.colorsteps___get_text_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textGap() {
+        const ret = wasm.colorsteps___get_text_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textSize() {
+        const ret = wasm.colorsteps___get_text_size(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -5869,6 +6395,15 @@ export class ColorSteps {
         this.__wbg_ptr = ret[0];
         ColorStepsFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {any} value
+     */
+    set align(value) {
+        const ret = wasm.colorsteps___set_align(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
     /**
      * @param {any} value
@@ -6008,6 +6543,15 @@ export class ColorSteps {
     /**
      * @param {any} value
      */
+    set padding(value) {
+        const ret = wasm.colorsteps___set_padding(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set pieces(value) {
         const ret = wasm.colorsteps___set_pieces(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -6035,6 +6579,15 @@ export class ColorSteps {
     /**
      * @param {any} value
      */
+    set selected(value) {
+        const ret = wasm.colorsteps___set_selected(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set selectedMode(value) {
         const ret = wasm.colorsteps___set_selected_mode(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -6053,6 +6606,15 @@ export class ColorSteps {
     /**
      * @param {any} value
      */
+    set showLabel(value) {
+        const ret = wasm.colorsteps___set_show_label(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set splitNumber(value) {
         const ret = wasm.colorsteps___set_split_number(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -6064,6 +6626,33 @@ export class ColorSteps {
      */
     set text(value) {
         const ret = wasm.colorsteps___set_text(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textColor(value) {
+        const ret = wasm.colorsteps___set_text_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textGap(value) {
+        const ret = wasm.colorsteps___set_text_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textSize(value) {
+        const ret = wasm.colorsteps___set_text_size(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6119,8 +6708,58 @@ export class DataZoom {
     /**
      * @returns {any}
      */
+    get backgroundColor() {
+        const ret = wasm.datazoom___get_background_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderColor() {
+        const ret = wasm.datazoom___get_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.datazoom___get_bottom(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get dataShadow() {
+        const ret = wasm.datazoom___get_data_shadow(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get details() {
+        const ret = wasm.datazoom___get_details(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get disabled() {
+        const ret = wasm.datazoom___get_disabled(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6159,8 +6798,38 @@ export class DataZoom {
     /**
      * @returns {any}
      */
+    get fillerColor() {
+        const ret = wasm.datazoom___get_filler_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get filterMode() {
         const ret = wasm.datazoom___get_filter_mode(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get handleBorderColor() {
+        const ret = wasm.datazoom___get_handle_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get handleColor() {
+        const ret = wasm.datazoom___get_handle_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6191,6 +6860,46 @@ export class DataZoom {
      */
     get left() {
         const ret = wasm.datazoom___get_left(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get maxSpan() {
+        const ret = wasm.datazoom___get_max_span(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get minSpan() {
+        const ret = wasm.datazoom___get_min_span(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get moveHandleSize() {
+        const ret = wasm.datazoom___get_move_handle_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get orient() {
+        const ret = wasm.datazoom___get_orient(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6239,8 +6948,68 @@ export class DataZoom {
     /**
      * @returns {any}
      */
+    get textColor() {
+        const ret = wasm.datazoom___get_text_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get textSize() {
+        const ret = wasm.datazoom___get_text_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get top() {
         const ret = wasm.datazoom___get_top(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get visible() {
+        const ret = wasm.datazoom___get_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get width() {
+        const ret = wasm.datazoom___get_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get zoomLock() {
+        const ret = wasm.datazoom___get_zoom_lock(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get zoomOnMouseWheel() {
+        const ret = wasm.datazoom___get_zoom_on_mouse_wheel(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6341,8 +7110,53 @@ export class DataZoom {
     /**
      * @param {any} value
      */
+    set backgroundColor(value) {
+        const ret = wasm.datazoom___set_background_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set borderColor(value) {
+        const ret = wasm.datazoom___set_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.datazoom___set_bottom(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set dataShadow(value) {
+        const ret = wasm.datazoom___set_data_shadow(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set details(value) {
+        const ret = wasm.datazoom___set_details(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set disabled(value) {
+        const ret = wasm.datazoom___set_disabled(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6377,8 +7191,35 @@ export class DataZoom {
     /**
      * @param {any} value
      */
+    set fillerColor(value) {
+        const ret = wasm.datazoom___set_filler_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set filterMode(value) {
         const ret = wasm.datazoom___set_filter_mode(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set handleBorderColor(value) {
+        const ret = wasm.datazoom___set_handle_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set handleColor(value) {
+        const ret = wasm.datazoom___set_handle_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6406,6 +7247,42 @@ export class DataZoom {
      */
     set left(value) {
         const ret = wasm.datazoom___set_left(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set maxSpan(value) {
+        const ret = wasm.datazoom___set_max_span(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set minSpan(value) {
+        const ret = wasm.datazoom___set_min_span(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set moveHandleSize(value) {
+        const ret = wasm.datazoom___set_move_handle_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set orient(value) {
+        const ret = wasm.datazoom___set_orient(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6449,8 +7326,62 @@ export class DataZoom {
     /**
      * @param {any} value
      */
+    set textColor(value) {
+        const ret = wasm.datazoom___set_text_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set textSize(value) {
+        const ret = wasm.datazoom___set_text_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set top(value) {
         const ret = wasm.datazoom___set_top(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set visible(value) {
+        const ret = wasm.datazoom___set_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set width(value) {
+        const ret = wasm.datazoom___set_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set zoomLock(value) {
+        const ret = wasm.datazoom___set_zoom_lock(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set zoomOnMouseWheel(value) {
+        const ret = wasm.datazoom___set_zoom_on_mouse_wheel(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6500,6 +7431,16 @@ export class Dataset {
      */
     get rows() {
         const ret = wasm.dataset___get_rows(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get sourceHeader() {
+        const ret = wasm.dataset___get_source_header(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6615,6 +7556,15 @@ export class Dataset {
             throw takeFromExternrefTable0(ret[0]);
         }
     }
+    /**
+     * @param {any} value
+     */
+    set sourceHeader(value) {
+        const ret = wasm.dataset___set_source_header(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
 }
 if (Symbol.dispose) Dataset.prototype[Symbol.dispose] = Dataset.prototype.free;
 
@@ -6640,6 +7590,16 @@ export class FunnelSeries {
      */
     get animation() {
         const ret = wasm.funnelseries___get_animation(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get animationThreshold() {
+        const ret = wasm.funnelseries___get_animation_threshold(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6678,8 +7638,28 @@ export class FunnelSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.funnelseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.funnelseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.funnelseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6928,6 +7908,16 @@ export class FunnelSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.funnelseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get sort() {
         const ret = wasm.funnelseries___get_sort(this.__wbg_ptr);
         if (ret[2]) {
@@ -7140,6 +8130,15 @@ export class FunnelSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.funnelseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.funnelseries___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -7167,8 +8166,26 @@ export class FunnelSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.funnelseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.funnelseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.funnelseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -7392,6 +8409,15 @@ export class FunnelSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.funnelseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set sort(value) {
         const ret = wasm.funnelseries___set_sort(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -7520,6 +8546,36 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get anchor() {
+        const ret = wasm.gaugeseries___get_anchor(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get anchorColor() {
+        const ret = wasm.gaugeseries___get_anchor_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get anchorSize() {
+        const ret = wasm.gaugeseries___get_anchor_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get animation() {
         const ret = wasm.gaugeseries___get_animation(this.__wbg_ptr);
         if (ret[2]) {
@@ -7530,8 +8586,108 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.gaugeseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLabelColor() {
+        const ret = wasm.gaugeseries___get_axis_label_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLabelDistance() {
+        const ret = wasm.gaugeseries___get_axis_label_distance(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLabelFormatter() {
+        const ret = wasm.gaugeseries___get_axis_label_formatter(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLabelSize() {
+        const ret = wasm.gaugeseries___get_axis_label_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLabelsVisible() {
+        const ret = wasm.gaugeseries___get_axis_labels_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLineColors() {
+        const ret = wasm.gaugeseries___get_axis_line_colors(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLineVisible() {
+        const ret = wasm.gaugeseries___get_axis_line_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get axisLineWidth() {
+        const ret = wasm.gaugeseries___get_axis_line_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get center() {
         const ret = wasm.gaugeseries___get_center(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get clockwise() {
+        const ret = wasm.gaugeseries___get_clockwise(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -7570,6 +8726,16 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get detailColor() {
+        const ret = wasm.gaugeseries___get_detail_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get detailFormatter() {
         const ret = wasm.gaugeseries___get_detail_formatter(this.__wbg_ptr);
         if (ret[2]) {
@@ -7580,8 +8746,58 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get detailOffset() {
+        const ret = wasm.gaugeseries___get_detail_offset(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get detailSize() {
+        const ret = wasm.gaugeseries___get_detail_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get detailVisible() {
+        const ret = wasm.gaugeseries___get_detail_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get emphasisBlurScope() {
+        const ret = wasm.gaugeseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.gaugeseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.gaugeseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -7750,8 +8966,48 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get pointerColor() {
+        const ret = wasm.gaugeseries___get_pointer_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get pointerLength() {
+        const ret = wasm.gaugeseries___get_pointer_length(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get pointerWidth() {
+        const ret = wasm.gaugeseries___get_pointer_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get progress() {
         const ret = wasm.gaugeseries___get_progress(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get progressOverlap() {
+        const ret = wasm.gaugeseries___get_progress_overlap(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -7780,8 +9036,68 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.gaugeseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.gaugeseries___get_source(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineColor() {
+        const ret = wasm.gaugeseries___get_split_line_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineDistance() {
+        const ret = wasm.gaugeseries___get_split_line_distance(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineLength() {
+        const ret = wasm.gaugeseries___get_split_line_length(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineWidth() {
+        const ret = wasm.gaugeseries___get_split_line_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLines() {
+        const ret = wasm.gaugeseries___get_split_lines(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -7802,6 +9118,106 @@ export class GaugeSeries {
      */
     get startAngle() {
         const ret = wasm.gaugeseries___get_start_angle(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get tickColor() {
+        const ret = wasm.gaugeseries___get_tick_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get tickDistance() {
+        const ret = wasm.gaugeseries___get_tick_distance(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get tickLength() {
+        const ret = wasm.gaugeseries___get_tick_length(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get tickSplitNumber() {
+        const ret = wasm.gaugeseries___get_tick_split_number(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get tickWidth() {
+        const ret = wasm.gaugeseries___get_tick_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get ticksVisible() {
+        const ret = wasm.gaugeseries___get_ticks_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get titleColor() {
+        const ret = wasm.gaugeseries___get_title_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get titleOffset() {
+        const ret = wasm.gaugeseries___get_title_offset(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get titleSize() {
+        const ret = wasm.gaugeseries___get_title_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get titleVisible() {
+        const ret = wasm.gaugeseries___get_title_visible(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -7973,6 +9389,33 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set anchor(value) {
+        const ret = wasm.gaugeseries___set_anchor(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set anchorColor(value) {
+        const ret = wasm.gaugeseries___set_anchor_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set anchorSize(value) {
+        const ret = wasm.gaugeseries___set_anchor_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set animation(value) {
         const ret = wasm.gaugeseries___set_animation(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -7982,8 +9425,98 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.gaugeseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLabelColor(value) {
+        const ret = wasm.gaugeseries___set_axis_label_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLabelDistance(value) {
+        const ret = wasm.gaugeseries___set_axis_label_distance(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLabelFormatter(value) {
+        const ret = wasm.gaugeseries___set_axis_label_formatter(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLabelSize(value) {
+        const ret = wasm.gaugeseries___set_axis_label_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLabelsVisible(value) {
+        const ret = wasm.gaugeseries___set_axis_labels_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLineColors(value) {
+        const ret = wasm.gaugeseries___set_axis_line_colors(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLineVisible(value) {
+        const ret = wasm.gaugeseries___set_axis_line_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set axisLineWidth(value) {
+        const ret = wasm.gaugeseries___set_axis_line_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set center(value) {
         const ret = wasm.gaugeseries___set_center(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set clockwise(value) {
+        const ret = wasm.gaugeseries___set_clockwise(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8018,6 +9551,15 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set detailColor(value) {
+        const ret = wasm.gaugeseries___set_detail_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set detailFormatter(value) {
         const ret = wasm.gaugeseries___set_detail_formatter(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8027,8 +9569,53 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set detailOffset(value) {
+        const ret = wasm.gaugeseries___set_detail_offset(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set detailSize(value) {
+        const ret = wasm.gaugeseries___set_detail_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set detailVisible(value) {
+        const ret = wasm.gaugeseries___set_detail_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set emphasisBlurScope(value) {
+        const ret = wasm.gaugeseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.gaugeseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.gaugeseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8180,8 +9767,44 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set pointerColor(value) {
+        const ret = wasm.gaugeseries___set_pointer_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set pointerLength(value) {
+        const ret = wasm.gaugeseries___set_pointer_length(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set pointerWidth(value) {
+        const ret = wasm.gaugeseries___set_pointer_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set progress(value) {
         const ret = wasm.gaugeseries___set_progress(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set progressOverlap(value) {
+        const ret = wasm.gaugeseries___set_progress_overlap(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8207,8 +9830,62 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.gaugeseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set source(value) {
         const ret = wasm.gaugeseries___set_source(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineColor(value) {
+        const ret = wasm.gaugeseries___set_split_line_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineDistance(value) {
+        const ret = wasm.gaugeseries___set_split_line_distance(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineLength(value) {
+        const ret = wasm.gaugeseries___set_split_line_length(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineWidth(value) {
+        const ret = wasm.gaugeseries___set_split_line_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLines(value) {
+        const ret = wasm.gaugeseries___set_split_lines(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8227,6 +9904,96 @@ export class GaugeSeries {
      */
     set startAngle(value) {
         const ret = wasm.gaugeseries___set_start_angle(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set tickColor(value) {
+        const ret = wasm.gaugeseries___set_tick_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set tickDistance(value) {
+        const ret = wasm.gaugeseries___set_tick_distance(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set tickLength(value) {
+        const ret = wasm.gaugeseries___set_tick_length(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set tickSplitNumber(value) {
+        const ret = wasm.gaugeseries___set_tick_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set tickWidth(value) {
+        const ret = wasm.gaugeseries___set_tick_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set ticksVisible(value) {
+        const ret = wasm.gaugeseries___set_ticks_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set titleColor(value) {
+        const ret = wasm.gaugeseries___set_title_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set titleOffset(value) {
+        const ret = wasm.gaugeseries___set_title_offset(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set titleSize(value) {
+        const ret = wasm.gaugeseries___set_title_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set titleVisible(value) {
+        const ret = wasm.gaugeseries___set_title_visible(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8336,6 +10103,16 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.graphseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.graphseries___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -8386,8 +10163,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get draggable() {
-        const ret = wasm.graphseries___get_draggable(this.__wbg_ptr);
+    get edgeLabelColor() {
+        const ret = wasm.graphseries___get_edge_label_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8466,8 +10243,38 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.graphseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.graphseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.graphseries___get_encode(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get friction() {
+        const ret = wasm.graphseries___get_friction(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8716,6 +10523,26 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
+    get roamTrigger() {
+        const ret = wasm.graphseries___get_roam_trigger(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get rotateLabels() {
+        const ret = wasm.graphseries___get_rotate_labels(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get scaleMax() {
         const ret = wasm.graphseries___get_scale_max(this.__wbg_ptr);
         if (ret[2]) {
@@ -8728,6 +10555,16 @@ export class GraphSeries {
      */
     get scaleMin() {
         const ret = wasm.graphseries___get_scale_min(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.graphseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8948,6 +10785,15 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.graphseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.graphseries___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8993,8 +10839,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set draggable(value) {
-        const ret = wasm.graphseries___set_draggable(this.__wbg_ptr, value);
+    set edgeLabelColor(value) {
+        const ret = wasm.graphseries___set_edge_label_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -9065,8 +10911,35 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.graphseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.graphseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.graphseries___set_encode(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set friction(value) {
+        const ret = wasm.graphseries___set_friction(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -9290,6 +11163,24 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
+    set roamTrigger(value) {
+        const ret = wasm.graphseries___set_roam_trigger(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set rotateLabels(value) {
+        const ret = wasm.graphseries___set_rotate_labels(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set scaleMax(value) {
         const ret = wasm.graphseries___set_scale_max(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -9301,6 +11192,15 @@ export class GraphSeries {
      */
     set scaleMin(value) {
         const ret = wasm.graphseries___set_scale_min(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.graphseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -9446,6 +11346,16 @@ export class HeatmapSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.heatmapseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get color() {
         const ret = wasm.heatmapseries___get_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -9466,8 +11376,28 @@ export class HeatmapSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.heatmapseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.heatmapseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.heatmapseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -9596,6 +11526,16 @@ export class HeatmapSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.heatmapseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.heatmapseries___get_source(this.__wbg_ptr);
         if (ret[2]) {
@@ -9678,6 +11618,16 @@ export class HeatmapSeries {
      */
     get yValues() {
         const ret = wasm.heatmapseries___get_y_values(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get z() {
+        const ret = wasm.heatmapseries___get_z(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -9778,6 +11728,15 @@ export class HeatmapSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.heatmapseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set color(value) {
         const ret = wasm.heatmapseries___set_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -9796,8 +11755,26 @@ export class HeatmapSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.heatmapseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.heatmapseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.heatmapseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -9913,6 +11890,15 @@ export class HeatmapSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.heatmapseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set source(value) {
         const ret = wasm.heatmapseries___set_source(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -9987,6 +11973,15 @@ export class HeatmapSeries {
      */
     set yValues(value) {
         const ret = wasm.heatmapseries___set_y_values(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set z(value) {
+        const ret = wasm.heatmapseries___set_z(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10507,6 +12502,16 @@ export class LineSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.lineseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get area() {
         const ret = wasm.lineseries___get_area(this.__wbg_ptr);
         if (ret[2]) {
@@ -10577,8 +12582,28 @@ export class LineSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.lineseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.lineseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.lineseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10649,26 +12674,6 @@ export class LineSeries {
      */
     get labelVisible() {
         const ret = wasm.lineseries___get_label_visible(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get large() {
-        const ret = wasm.lineseries___get_large(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get largeThreshold() {
-        const ret = wasm.lineseries___get_large_threshold(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10769,6 +12774,16 @@ export class LineSeries {
      */
     get sampling() {
         const ret = wasm.lineseries___get_sampling(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.lineseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -11049,6 +13064,15 @@ export class LineSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.lineseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set area(value) {
         const ret = wasm.lineseries___set_area(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -11112,8 +13136,26 @@ export class LineSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.lineseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.lineseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.lineseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11177,24 +13219,6 @@ export class LineSeries {
      */
     set labelVisible(value) {
         const ret = wasm.lineseries___set_label_visible(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set large(value) {
-        const ret = wasm.lineseries___set_large(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set largeThreshold(value) {
-        const ret = wasm.lineseries___set_large_threshold(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11285,6 +13309,15 @@ export class LineSeries {
      */
     set sampling(value) {
         const ret = wasm.lineseries___set_sampling(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.lineseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11470,6 +13503,16 @@ export class LogAxis {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_logaxis_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    get boundaryGap() {
+        const ret = wasm.logaxis___get_boundary_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
     }
     /**
      * @returns {any}
@@ -11937,6 +13980,15 @@ export class LogAxis {
     /**
      * @param {any} value
      */
+    set boundaryGap(value) {
+        const ret = wasm.logaxis___set_boundary_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set dimension(value) {
         const ret = wasm.logaxis___set_dimension(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -12299,6 +14351,16 @@ export class ParallelArea {
     /**
      * @returns {any}
      */
+    get axisDefaults() {
+        const ret = wasm.parallelarea___get_axis_defaults(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.parallelarea___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -12452,6 +14514,15 @@ export class ParallelArea {
     /**
      * @param {any} value
      */
+    set axisDefaults(value) {
+        const ret = wasm.parallelarea___set_axis_defaults(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.parallelarea___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -12535,6 +14606,46 @@ export class ParallelAxis {
     /**
      * @returns {any}
      */
+    get brushBorderColor() {
+        const ret = wasm.parallelaxis___get_brush_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get brushBorderWidth() {
+        const ret = wasm.parallelaxis___get_brush_border_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get brushColor() {
+        const ret = wasm.parallelaxis___get_brush_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get brushOpacity() {
+        const ret = wasm.parallelaxis___get_brush_opacity(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get brushWidth() {
         const ret = wasm.parallelaxis___get_brush_width(this.__wbg_ptr);
         if (ret[2]) {
@@ -12585,6 +14696,46 @@ export class ParallelAxis {
     /**
      * @returns {any}
      */
+    get labelColor() {
+        const ret = wasm.parallelaxis___get_label_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get labelsVisible() {
+        const ret = wasm.parallelaxis___get_labels_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineColor() {
+        const ret = wasm.parallelaxis___get_line_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineVisible() {
+        const ret = wasm.parallelaxis___get_line_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get max() {
         const ret = wasm.parallelaxis___get_max(this.__wbg_ptr);
         if (ret[2]) {
@@ -12607,6 +14758,46 @@ export class ParallelAxis {
      */
     get name() {
         const ret = wasm.parallelaxis___get_name(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get nameGap() {
+        const ret = wasm.parallelaxis___get_name_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get parallelArea() {
+        const ret = wasm.parallelaxis___get_parallel_area(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get scale() {
+        const ret = wasm.parallelaxis___get_scale(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitNumber() {
+        const ret = wasm.parallelaxis___get_split_number(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -12698,6 +14889,42 @@ export class ParallelAxis {
     /**
      * @param {any} value
      */
+    set brushBorderColor(value) {
+        const ret = wasm.parallelaxis___set_brush_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set brushBorderWidth(value) {
+        const ret = wasm.parallelaxis___set_brush_border_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set brushColor(value) {
+        const ret = wasm.parallelaxis___set_brush_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set brushOpacity(value) {
+        const ret = wasm.parallelaxis___set_brush_opacity(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set brushWidth(value) {
         const ret = wasm.parallelaxis___set_brush_width(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -12743,6 +14970,42 @@ export class ParallelAxis {
     /**
      * @param {any} value
      */
+    set labelColor(value) {
+        const ret = wasm.parallelaxis___set_label_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set labelsVisible(value) {
+        const ret = wasm.parallelaxis___set_labels_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineColor(value) {
+        const ret = wasm.parallelaxis___set_line_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineVisible(value) {
+        const ret = wasm.parallelaxis___set_line_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set max(value) {
         const ret = wasm.parallelaxis___set_max(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -12763,6 +15026,42 @@ export class ParallelAxis {
      */
     set name(value) {
         const ret = wasm.parallelaxis___set_name(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set nameGap(value) {
+        const ret = wasm.parallelaxis___set_name_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set parallelArea(value) {
+        const ret = wasm.parallelaxis___set_parallel_area(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set scale(value) {
+        const ret = wasm.parallelaxis___set_scale(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitNumber(value) {
+        const ret = wasm.parallelaxis___set_split_number(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -12810,6 +15109,16 @@ export class ParallelSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.parallelseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get color() {
         const ret = wasm.parallelseries___get_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -12830,8 +15139,28 @@ export class ParallelSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.parallelseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.parallelseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.parallelseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -12990,8 +15319,28 @@ export class ParallelSeries {
     /**
      * @returns {any}
      */
+    get parallelArea() {
+        const ret = wasm.parallelseries___get_parallel_area(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get rows() {
         const ret = wasm.parallelseries___get_rows(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.parallelseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -13201,6 +15550,15 @@ export class ParallelSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.parallelseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set color(value) {
         const ret = wasm.parallelseries___set_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -13219,8 +15577,26 @@ export class ParallelSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.parallelseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.parallelseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.parallelseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -13363,8 +15739,26 @@ export class ParallelSeries {
     /**
      * @param {any} value
      */
+    set parallelArea(value) {
+        const ret = wasm.parallelseries___set_parallel_area(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set rows(value) {
         const ret = wasm.parallelseries___set_rows(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.parallelseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -13492,6 +15886,16 @@ export class PieSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.pieseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get avoidLabelOverlap() {
         const ret = wasm.pieseries___get_avoid_label_overlap(this.__wbg_ptr);
         if (ret[2]) {
@@ -13562,8 +15966,28 @@ export class PieSeries {
     /**
      * @returns {any}
      */
+    get cornerRadii() {
+        const ret = wasm.pieseries___get_corner_radii(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get dataset() {
         const ret = wasm.pieseries___get_dataset(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get emphasisBlurScope() {
+        const ret = wasm.pieseries___get_emphasis_blur_scope(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -13584,6 +16008,16 @@ export class PieSeries {
      */
     get emphasisScaleSize() {
         const ret = wasm.pieseries___get_emphasis_scale_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.pieseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -13812,6 +16246,16 @@ export class PieSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.pieseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.pieseries___get_source(this.__wbg_ptr);
         if (ret[2]) {
@@ -14004,6 +16448,15 @@ export class PieSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.pieseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set avoidLabelOverlap(value) {
         const ret = wasm.pieseries___set_avoid_label_overlap(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -14067,8 +16520,26 @@ export class PieSeries {
     /**
      * @param {any} value
      */
+    set cornerRadii(value) {
+        const ret = wasm.pieseries___set_corner_radii(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set dataset(value) {
         const ret = wasm.pieseries___set_dataset(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set emphasisBlurScope(value) {
+        const ret = wasm.pieseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14087,6 +16558,15 @@ export class PieSeries {
      */
     set emphasisScaleSize(value) {
         const ret = wasm.pieseries___set_emphasis_scale_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.pieseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14285,6 +16765,15 @@ export class PieSeries {
      */
     set selectedOffset(value) {
         const ret = wasm.pieseries___set_selected_offset(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.pieseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14648,8 +17137,88 @@ export class RadarAxes {
     /**
      * @returns {any}
      */
+    get clockwise() {
+        const ret = wasm.radaraxes___get_clockwise(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get indicators() {
         const ret = wasm.radaraxes___get_indicators(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineColor() {
+        const ret = wasm.radaraxes___get_line_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineWidth() {
+        const ret = wasm.radaraxes___get_line_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get linesVisible() {
+        const ret = wasm.radaraxes___get_lines_visible(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get nameColor() {
+        const ret = wasm.radaraxes___get_name_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get nameGap() {
+        const ret = wasm.radaraxes___get_name_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get nameSize() {
+        const ret = wasm.radaraxes___get_name_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get namesVisible() {
+        const ret = wasm.radaraxes___get_names_visible(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -14678,8 +17247,78 @@ export class RadarAxes {
     /**
      * @returns {any}
      */
+    get splitAreaColors() {
+        const ret = wasm.radaraxes___get_split_area_colors(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitAreaOpacity() {
+        const ret = wasm.radaraxes___get_split_area_opacity(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitAreas() {
+        const ret = wasm.radaraxes___get_split_areas(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineColors() {
+        const ret = wasm.radaraxes___get_split_line_colors(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLineWidth() {
+        const ret = wasm.radaraxes___get_split_line_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get splitLines() {
+        const ret = wasm.radaraxes___get_split_lines(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get splitNumber() {
         const ret = wasm.radaraxes___get_split_number(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get startAngle() {
+        const ret = wasm.radaraxes___get_start_angle(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -14780,8 +17419,80 @@ export class RadarAxes {
     /**
      * @param {any} value
      */
+    set clockwise(value) {
+        const ret = wasm.radaraxes___set_clockwise(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set indicators(value) {
         const ret = wasm.radaraxes___set_indicators(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineColor(value) {
+        const ret = wasm.radaraxes___set_line_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineWidth(value) {
+        const ret = wasm.radaraxes___set_line_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set linesVisible(value) {
+        const ret = wasm.radaraxes___set_lines_visible(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set nameColor(value) {
+        const ret = wasm.radaraxes___set_name_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set nameGap(value) {
+        const ret = wasm.radaraxes___set_name_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set nameSize(value) {
+        const ret = wasm.radaraxes___set_name_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set namesVisible(value) {
+        const ret = wasm.radaraxes___set_names_visible(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14807,8 +17518,71 @@ export class RadarAxes {
     /**
      * @param {any} value
      */
+    set splitAreaColors(value) {
+        const ret = wasm.radaraxes___set_split_area_colors(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitAreaOpacity(value) {
+        const ret = wasm.radaraxes___set_split_area_opacity(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitAreas(value) {
+        const ret = wasm.radaraxes___set_split_areas(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineColors(value) {
+        const ret = wasm.radaraxes___set_split_line_colors(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLineWidth(value) {
+        const ret = wasm.radaraxes___set_split_line_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set splitLines(value) {
+        const ret = wasm.radaraxes___set_split_lines(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set splitNumber(value) {
         const ret = wasm.radaraxes___set_split_number(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set startAngle(value) {
+        const ret = wasm.radaraxes___set_start_angle(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14838,6 +17612,16 @@ export class RadarSeries {
      */
     get animation() {
         const ret = wasm.radarseries___get_animation(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get animationThreshold() {
+        const ret = wasm.radarseries___get_animation_threshold(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -14886,8 +17670,28 @@ export class RadarSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.radarseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.radarseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.radarseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15026,8 +17830,28 @@ export class RadarSeries {
     /**
      * @returns {any}
      */
+    get radarAxes() {
+        const ret = wasm.radarseries___get_radar_axes(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get rows() {
         const ret = wasm.radarseries___get_rows(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.radarseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15238,6 +18062,15 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.radarseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set area(value) {
         const ret = wasm.radarseries___set_area(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -15274,8 +18107,26 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.radarseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.radarseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.radarseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -15400,8 +18251,26 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
+    set radarAxes(value) {
+        const ret = wasm.radarseries___set_radar_axes(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set rows(value) {
         const ret = wasm.radarseries___set_rows(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.radarseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -15538,6 +18407,16 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.sankeyseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.sankeyseries___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -15578,8 +18457,28 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.sankeyseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.sankeyseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.sankeyseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15798,6 +18697,16 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.sankeyseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.sankeyseries___get_source(this.__wbg_ptr);
         if (ret[2]) {
@@ -15990,6 +18899,15 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.sankeyseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.sankeyseries___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -16026,8 +18944,26 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.sankeyseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.sankeyseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.sankeyseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -16224,6 +19160,15 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.sankeyseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set source(value) {
         const ret = wasm.sankeyseries___set_source(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -16344,6 +19289,16 @@ export class ScatterSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.scatterseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get borderColor() {
         const ret = wasm.scatterseries___get_border_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -16384,8 +19339,28 @@ export class ScatterSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.scatterseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.scatterseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.scatterseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -16526,6 +19501,16 @@ export class ScatterSeries {
      */
     get opacity() {
         const ret = wasm.scatterseries___get_opacity(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.scatterseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -16746,6 +19731,15 @@ export class ScatterSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.scatterseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set borderColor(value) {
         const ret = wasm.scatterseries___set_border_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -16782,8 +19776,26 @@ export class ScatterSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.scatterseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.scatterseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.scatterseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -16910,6 +19922,15 @@ export class ScatterSeries {
      */
     set opacity(value) {
         const ret = wasm.scatterseries___set_opacity(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.scatterseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -17055,6 +20076,16 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.sunburstseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get center() {
         const ret = wasm.sunburstseries___get_center(this.__wbg_ptr);
         if (ret[2]) {
@@ -17085,8 +20116,28 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.sunburstseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.sunburstseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.sunburstseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -17247,6 +20298,16 @@ export class SunburstSeries {
      */
     get root() {
         const ret = wasm.sunburstseries___get_root(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.sunburstseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -17447,6 +20508,15 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.sunburstseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set center(value) {
         const ret = wasm.sunburstseries___set_center(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -17474,8 +20544,26 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.sunburstseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.sunburstseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.sunburstseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -17627,6 +20715,15 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.sunburstseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set sort(value) {
         const ret = wasm.sunburstseries___set_sort(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -17733,6 +20830,16 @@ export class TimeAxis {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_timeaxis_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    get boundaryGap() {
+        const ret = wasm.timeaxis___get_boundary_gap(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
     }
     /**
      * @returns {any}
@@ -18186,6 +21293,15 @@ export class TimeAxis {
         this.__wbg_ptr = ret[0];
         TimeAxisFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {any} value
+     */
+    set boundaryGap(value) {
+        const ret = wasm.timeaxis___set_boundary_gap(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
     /**
      * @param {any} value
@@ -19272,6 +22388,16 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.treeseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.treeseries___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -19292,6 +22418,16 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
+    get curveness() {
+        const ret = wasm.treeseries___get_curveness(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get dataset() {
         const ret = wasm.treeseries___get_dataset(this.__wbg_ptr);
         if (ret[2]) {
@@ -19302,8 +22438,38 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
+    get edgeShape() {
+        const ret = wasm.treeseries___get_edge_shape(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get emphasisBlurScope() {
+        const ret = wasm.treeseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.treeseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.treeseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -19422,6 +22588,26 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
+    get lineColor() {
+        const ret = wasm.treeseries___get_line_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineWidth() {
+        const ret = wasm.treeseries___get_line_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get model() {
         const ret = wasm.treeseries___get_model(this.__wbg_ptr);
         if (ret[2]) {
@@ -19494,6 +22680,16 @@ export class TreeSeries {
      */
     get root() {
         const ret = wasm.treeseries___get_root(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get seriesLayoutBy() {
+        const ret = wasm.treeseries___get_series_layout_by(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -19714,6 +22910,15 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.treeseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set bottom(value) {
         const ret = wasm.treeseries___set_bottom(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -19732,6 +22937,15 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
+    set curveness(value) {
+        const ret = wasm.treeseries___set_curveness(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set dataset(value) {
         const ret = wasm.treeseries___set_dataset(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -19741,8 +22955,35 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
+    set edgeShape(value) {
+        const ret = wasm.treeseries___set_edge_shape(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set emphasisBlurScope(value) {
+        const ret = wasm.treeseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.treeseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.treeseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19849,6 +23090,24 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
+    set lineColor(value) {
+        const ret = wasm.treeseries___set_line_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineWidth(value) {
+        const ret = wasm.treeseries___set_line_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set model(value) {
         const ret = wasm.treeseries___set_model(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -19914,6 +23173,15 @@ export class TreeSeries {
      */
     set root(value) {
         const ret = wasm.treeseries___set_root(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set seriesLayoutBy(value) {
+        const ret = wasm.treeseries___set_series_layout_by(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20059,6 +23327,16 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
+    get animationThreshold() {
+        const ret = wasm.treemapseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get borderColor() {
         const ret = wasm.treemapseries___get_border_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -20099,6 +23377,96 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
+    get breadcrumbBottom() {
+        const ret = wasm.treemapseries___get_breadcrumb_bottom(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbColor() {
+        const ret = wasm.treemapseries___get_breadcrumb_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbEmptyWidth() {
+        const ret = wasm.treemapseries___get_breadcrumb_empty_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbHeight() {
+        const ret = wasm.treemapseries___get_breadcrumb_height(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbLeft() {
+        const ret = wasm.treemapseries___get_breadcrumb_left(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbRight() {
+        const ret = wasm.treemapseries___get_breadcrumb_right(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbTextColor() {
+        const ret = wasm.treemapseries___get_breadcrumb_text_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbTextSize() {
+        const ret = wasm.treemapseries___get_breadcrumb_text_size(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get breadcrumbTop() {
+        const ret = wasm.treemapseries___get_breadcrumb_top(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get color() {
         const ret = wasm.treemapseries___get_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -20119,8 +23487,28 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
+    get emphasisBlurScope() {
+        const ret = wasm.treemapseries___get_emphasis_blur_scope(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get emphasisFocus() {
         const ret = wasm.treemapseries___get_emphasis_focus(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get encode() {
+        const ret = wasm.treemapseries___get_encode(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20229,6 +23617,16 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
+    get levels() {
+        const ret = wasm.treemapseries___get_levels(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get model() {
         const ret = wasm.treemapseries___get_model(this.__wbg_ptr);
         if (ret[2]) {
@@ -20299,16 +23697,6 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get roam() {
-        const ret = wasm.treemapseries___get_roam(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get root() {
         const ret = wasm.treemapseries___get_root(this.__wbg_ptr);
         if (ret[2]) {
@@ -20319,8 +23707,38 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
+    get seriesLayoutBy() {
+        const ret = wasm.treemapseries___get_series_layout_by(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get sort() {
+        const ret = wasm.treemapseries___get_sort(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get source() {
         const ret = wasm.treemapseries___get_source(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get squareRatio() {
+        const ret = wasm.treemapseries___get_square_ratio(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20351,6 +23769,16 @@ export class TreemapSeries {
      */
     get values() {
         const ret = wasm.treemapseries___get_values(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get visibleMin() {
+        const ret = wasm.treemapseries___get_visible_min(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20411,6 +23839,16 @@ export class TreemapSeries {
      */
     get yValues() {
         const ret = wasm.treemapseries___get_y_values(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get zoomToNodeRatio() {
+        const ret = wasm.treemapseries___get_zoom_to_node_ratio(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20511,6 +23949,15 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
+    set animationThreshold(value) {
+        const ret = wasm.treemapseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set borderColor(value) {
         const ret = wasm.treemapseries___set_border_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20547,6 +23994,87 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
+    set breadcrumbBottom(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_bottom(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbColor(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbEmptyWidth(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_empty_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbHeight(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_height(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbLeft(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_left(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbRight(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_right(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbTextColor(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_text_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbTextSize(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_text_size(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set breadcrumbTop(value) {
+        const ret = wasm.treemapseries___set_breadcrumb_top(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set color(value) {
         const ret = wasm.treemapseries___set_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20565,8 +24093,26 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
+    set emphasisBlurScope(value) {
+        const ret = wasm.treemapseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set emphasisFocus(value) {
         const ret = wasm.treemapseries___set_emphasis_focus(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set encode(value) {
+        const ret = wasm.treemapseries___set_encode(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20664,6 +24210,15 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
+    set levels(value) {
+        const ret = wasm.treemapseries___set_levels(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set model(value) {
         const ret = wasm.treemapseries___set_model(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20727,15 +24282,6 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set roam(value) {
-        const ret = wasm.treemapseries___set_roam(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set root(value) {
         const ret = wasm.treemapseries___set_root(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20745,8 +24291,35 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
+    set seriesLayoutBy(value) {
+        const ret = wasm.treemapseries___set_series_layout_by(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set sort(value) {
+        const ret = wasm.treemapseries___set_sort(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set source(value) {
         const ret = wasm.treemapseries___set_source(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set squareRatio(value) {
+        const ret = wasm.treemapseries___set_square_ratio(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20774,6 +24347,15 @@ export class TreemapSeries {
      */
     set values(value) {
         const ret = wasm.treemapseries___set_values(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set visibleMin(value) {
+        const ret = wasm.treemapseries___set_visible_min(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20828,6 +24410,15 @@ export class TreemapSeries {
      */
     set yValues(value) {
         const ret = wasm.treemapseries___set_y_values(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set zoomToNodeRatio(value) {
+        const ret = wasm.treemapseries___set_zoom_to_node_ratio(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -22215,7 +25806,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 249, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 259, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_f539af73b77527d0___convert__closures_____invoke_______true_);
             return ret;
         },

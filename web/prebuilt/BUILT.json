@@ -1,5 +1,6 @@
 {
-  "ljos-charts": "d368437aab5ca599a6127760508ffa3c489872c8",
+  "ljos-charts": "1b9ff4cd7775dc162dac1c696aa566783c154723",
+  "sources": "2993b3067b3241987c467471167d918b8220bbf6f924604b97bedbda23ef570e",
   "ljos-web": "58047f00e883f4daea683ea72bd74da924b98a8e",
   "features": ["workload"]
 }
