@@ -280,16 +280,6 @@ export class AreaSeries {
     /**
      * @returns {any}
      */
-    get opacity() {
-        const ret = wasm.areaseries___get_opacity(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get sampling() {
         const ret = wasm.areaseries___get_sampling(this.__wbg_ptr);
         if (ret[2]) {
@@ -452,26 +442,6 @@ export class AreaSeries {
      */
     get yAxis() {
         const ret = wasm.areaseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.areaseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.areaseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -807,15 +777,6 @@ export class AreaSeries {
     /**
      * @param {any} value
      */
-    set opacity(value) {
-        const ret = wasm.areaseries___set_opacity(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set sampling(value) {
         const ret = wasm.areaseries___set_sampling(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -962,24 +923,6 @@ export class AreaSeries {
      */
     set yAxis(value) {
         const ret = wasm.areaseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.areaseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.areaseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -1478,26 +1421,6 @@ export class BarSeries {
      */
     get yAxis() {
         const ret = wasm.barseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.barseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.barseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2022,24 +1945,6 @@ export class BarSeries {
     /**
      * @param {any} value
      */
-    set yRole(value) {
-        const ret = wasm.barseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.barseries___set_y_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set z(value) {
         const ret = wasm.barseries___set_z(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -2179,68 +2084,18 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
-    get labelColor() {
-        const ret = wasm.boxplotseries___get_label_color(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelFormatter() {
-        const ret = wasm.boxplotseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.boxplotseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.boxplotseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelSize() {
-        const ret = wasm.boxplotseries___get_label_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelVisible() {
-        const ret = wasm.boxplotseries___get_label_visible(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get max() {
         const ret = wasm.boxplotseries___get_max(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get maxRole() {
+        const ret = wasm.boxplotseries___get_max_role(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2259,8 +2114,28 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
+    get medianRole() {
+        const ret = wasm.boxplotseries___get_median_role(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get min() {
         const ret = wasm.boxplotseries___get_min(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get minRole() {
+        const ret = wasm.boxplotseries___get_min_role(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2309,16 +2184,6 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
-    get opacity() {
-        const ret = wasm.boxplotseries___get_opacity(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get q1() {
         const ret = wasm.boxplotseries___get_q1(this.__wbg_ptr);
         if (ret[2]) {
@@ -2329,8 +2194,28 @@ export class BoxplotSeries {
     /**
      * @returns {any}
      */
+    get q1Role() {
+        const ret = wasm.boxplotseries___get_q1_role(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get q3() {
         const ret = wasm.boxplotseries___get_q3(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get q3Role() {
+        const ret = wasm.boxplotseries___get_q3_role(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2351,26 +2236,6 @@ export class BoxplotSeries {
      */
     get source() {
         const ret = wasm.boxplotseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get valueRole() {
-        const ret = wasm.boxplotseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.boxplotseries___get_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2411,26 +2276,6 @@ export class BoxplotSeries {
      */
     get yAxis() {
         const ret = wasm.boxplotseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.boxplotseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.boxplotseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2631,62 +2476,17 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
-    set labelColor(value) {
-        const ret = wasm.boxplotseries___set_label_color(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelFormatter(value) {
-        const ret = wasm.boxplotseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.boxplotseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.boxplotseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelSize(value) {
-        const ret = wasm.boxplotseries___set_label_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelVisible(value) {
-        const ret = wasm.boxplotseries___set_label_visible(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set max(value) {
         const ret = wasm.boxplotseries___set_max(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set maxRole(value) {
+        const ret = wasm.boxplotseries___set_max_role(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2703,8 +2503,26 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
+    set medianRole(value) {
+        const ret = wasm.boxplotseries___set_median_role(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set min(value) {
         const ret = wasm.boxplotseries___set_min(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set minRole(value) {
+        const ret = wasm.boxplotseries___set_min_role(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2748,15 +2566,6 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
-    set opacity(value) {
-        const ret = wasm.boxplotseries___set_opacity(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set q1(value) {
         const ret = wasm.boxplotseries___set_q1(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -2766,8 +2575,26 @@ export class BoxplotSeries {
     /**
      * @param {any} value
      */
+    set q1Role(value) {
+        const ret = wasm.boxplotseries___set_q1_role(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set q3(value) {
         const ret = wasm.boxplotseries___set_q3(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set q3Role(value) {
+        const ret = wasm.boxplotseries___set_q3_role(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2786,24 +2613,6 @@ export class BoxplotSeries {
      */
     set source(value) {
         const ret = wasm.boxplotseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set valueRole(value) {
-        const ret = wasm.boxplotseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.boxplotseries___set_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2840,24 +2649,6 @@ export class BoxplotSeries {
      */
     set yAxis(value) {
         const ret = wasm.boxplotseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.boxplotseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.boxplotseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -2936,6 +2727,16 @@ export class CandlestickSeries {
      */
     get barWidth() {
         const ret = wasm.candlestickseries___get_bar_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderWidth() {
+        const ret = wasm.candlestickseries___get_border_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -3064,66 +2865,6 @@ export class CandlestickSeries {
     /**
      * @returns {any}
      */
-    get labelColor() {
-        const ret = wasm.candlestickseries___get_label_color(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelFormatter() {
-        const ret = wasm.candlestickseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.candlestickseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.candlestickseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelSize() {
-        const ret = wasm.candlestickseries___get_label_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelVisible() {
-        const ret = wasm.candlestickseries___get_label_visible(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get low() {
         const ret = wasm.candlestickseries___get_low(this.__wbg_ptr);
         if (ret[2]) {
@@ -3176,16 +2917,6 @@ export class CandlestickSeries {
      */
     get names() {
         const ret = wasm.candlestickseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.candlestickseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -3254,26 +2985,6 @@ export class CandlestickSeries {
     /**
      * @returns {any}
      */
-    get valueRole() {
-        const ret = wasm.candlestickseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.candlestickseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get xAxis() {
         const ret = wasm.candlestickseries___get_x_axis(this.__wbg_ptr);
         if (ret[2]) {
@@ -3306,26 +3017,6 @@ export class CandlestickSeries {
      */
     get yAxis() {
         const ret = wasm.candlestickseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.candlestickseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.candlestickseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -3472,6 +3163,15 @@ export class CandlestickSeries {
     /**
      * @param {any} value
      */
+    set borderWidth(value) {
+        const ret = wasm.candlestickseries___set_border_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set close(value) {
         const ret = wasm.candlestickseries___set_close(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -3580,60 +3280,6 @@ export class CandlestickSeries {
     /**
      * @param {any} value
      */
-    set labelColor(value) {
-        const ret = wasm.candlestickseries___set_label_color(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelFormatter(value) {
-        const ret = wasm.candlestickseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.candlestickseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.candlestickseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelSize(value) {
-        const ret = wasm.candlestickseries___set_label_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelVisible(value) {
-        const ret = wasm.candlestickseries___set_label_visible(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set low(value) {
         const ret = wasm.candlestickseries___set_low(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -3681,15 +3327,6 @@ export class CandlestickSeries {
      */
     set names(value) {
         const ret = wasm.candlestickseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.candlestickseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -3751,24 +3388,6 @@ export class CandlestickSeries {
     /**
      * @param {any} value
      */
-    set valueRole(value) {
-        const ret = wasm.candlestickseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.candlestickseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set xAxis(value) {
         const ret = wasm.candlestickseries___set_x_axis(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -3798,24 +3417,6 @@ export class CandlestickSeries {
      */
     set yAxis(value) {
         const ret = wasm.candlestickseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.candlestickseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.candlestickseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -4002,26 +3603,6 @@ export class CategoryAxis {
     /**
      * @returns {any}
      */
-    get max() {
-        const ret = wasm.categoryaxis___get_max(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get min() {
-        const ret = wasm.categoryaxis___get_min(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.categoryaxis___get_name(this.__wbg_ptr);
         if (ret[2]) {
@@ -4112,16 +3693,6 @@ export class CategoryAxis {
     /**
      * @returns {any}
      */
-    get scale() {
-        const ret = wasm.categoryaxis___get_scale(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get splitAreas() {
         const ret = wasm.categoryaxis___get_split_areas(this.__wbg_ptr);
         if (ret[2]) {
@@ -4164,26 +3735,6 @@ export class CategoryAxis {
      */
     get splitLines() {
         const ret = wasm.categoryaxis___get_split_lines(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get splitNumber() {
-        const ret = wasm.categoryaxis___get_split_number(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get stable() {
-        const ret = wasm.categoryaxis___get_stable(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -4470,24 +4021,6 @@ export class CategoryAxis {
     /**
      * @param {any} value
      */
-    set max(value) {
-        const ret = wasm.categoryaxis___set_max(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set min(value) {
-        const ret = wasm.categoryaxis___set_min(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.categoryaxis___set_name(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -4569,15 +4102,6 @@ export class CategoryAxis {
     /**
      * @param {any} value
      */
-    set scale(value) {
-        const ret = wasm.categoryaxis___set_scale(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set splitAreas(value) {
         const ret = wasm.categoryaxis___set_split_areas(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -4616,24 +4140,6 @@ export class CategoryAxis {
      */
     set splitLines(value) {
         const ret = wasm.categoryaxis___set_split_lines(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set splitNumber(value) {
-        const ret = wasm.categoryaxis___set_split_number(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set stable(value) {
-        const ret = wasm.categoryaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -6026,16 +5532,6 @@ export class ColorSteps {
     /**
      * @returns {any}
      */
-    get calculable() {
-        const ret = wasm.colorsteps___get_calculable(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get colors() {
         const ret = wasm.colorsteps___get_colors(this.__wbg_ptr);
         if (ret[2]) {
@@ -6410,15 +5906,6 @@ export class ColorSteps {
      */
     set bottom(value) {
         const ret = wasm.colorsteps___set_bottom(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set calculable(value) {
-        const ret = wasm.colorsteps___set_calculable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -7608,6 +7095,26 @@ export class FunnelSeries {
     /**
      * @returns {any}
      */
+    get borderColor() {
+        const ret = wasm.funnelseries___get_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderWidth() {
+        const ret = wasm.funnelseries___get_border_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get bottom() {
         const ret = wasm.funnelseries___get_bottom(this.__wbg_ptr);
         if (ret[2]) {
@@ -7758,16 +7265,6 @@ export class FunnelSeries {
     /**
      * @returns {any}
      */
-    get labelRotate() {
-        const ret = wasm.funnelseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get labelSize() {
         const ret = wasm.funnelseries___get_label_size(this.__wbg_ptr);
         if (ret[2]) {
@@ -7878,16 +7375,6 @@ export class FunnelSeries {
     /**
      * @returns {any}
      */
-    get opacity() {
-        const ret = wasm.funnelseries___get_opacity(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get orient() {
         const ret = wasm.funnelseries___get_orient(this.__wbg_ptr);
         if (ret[2]) {
@@ -7970,66 +7457,6 @@ export class FunnelSeries {
      */
     get width() {
         const ret = wasm.funnelseries___get_width(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.funnelseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.funnelseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.funnelseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.funnelseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.funnelseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.funnelseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8132,6 +7559,24 @@ export class FunnelSeries {
      */
     set animationThreshold(value) {
         const ret = wasm.funnelseries___set_animation_threshold(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set borderColor(value) {
+        const ret = wasm.funnelseries___set_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set borderWidth(value) {
+        const ret = wasm.funnelseries___set_border_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8274,15 +7719,6 @@ export class FunnelSeries {
     /**
      * @param {any} value
      */
-    set labelRotate(value) {
-        const ret = wasm.funnelseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set labelSize(value) {
         const ret = wasm.funnelseries___set_label_size(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8382,15 +7818,6 @@ export class FunnelSeries {
     /**
      * @param {any} value
      */
-    set opacity(value) {
-        const ret = wasm.funnelseries___set_opacity(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set orient(value) {
         const ret = wasm.funnelseries___set_orient(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -8465,60 +7892,6 @@ export class FunnelSeries {
      */
     set width(value) {
         const ret = wasm.funnelseries___set_width(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.funnelseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.funnelseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.funnelseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.funnelseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.funnelseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.funnelseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -8826,66 +8199,6 @@ export class GaugeSeries {
     /**
      * @returns {any}
      */
-    get labelColor() {
-        const ret = wasm.gaugeseries___get_label_color(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelFormatter() {
-        const ret = wasm.gaugeseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.gaugeseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.gaugeseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelSize() {
-        const ret = wasm.gaugeseries___get_label_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelVisible() {
-        const ret = wasm.gaugeseries___get_label_visible(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get max() {
         const ret = wasm.gaugeseries___get_max(this.__wbg_ptr);
         if (ret[2]) {
@@ -8938,16 +8251,6 @@ export class GaugeSeries {
      */
     get names() {
         const ret = wasm.gaugeseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.gaugeseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -9238,66 +8541,6 @@ export class GaugeSeries {
      */
     get values() {
         const ret = wasm.gaugeseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.gaugeseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.gaugeseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.gaugeseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.gaugeseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.gaugeseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.gaugeseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -9641,60 +8884,6 @@ export class GaugeSeries {
     /**
      * @param {any} value
      */
-    set labelColor(value) {
-        const ret = wasm.gaugeseries___set_label_color(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelFormatter(value) {
-        const ret = wasm.gaugeseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.gaugeseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.gaugeseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelSize(value) {
-        const ret = wasm.gaugeseries___set_label_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelVisible(value) {
-        const ret = wasm.gaugeseries___set_label_visible(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set max(value) {
         const ret = wasm.gaugeseries___set_max(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -9742,15 +8931,6 @@ export class GaugeSeries {
      */
     set names(value) {
         const ret = wasm.gaugeseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.gaugeseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10016,60 +9196,6 @@ export class GaugeSeries {
             throw takeFromExternrefTable0(ret[0]);
         }
     }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.gaugeseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.gaugeseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.gaugeseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.gaugeseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.gaugeseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.gaugeseries___set_y_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
 }
 if (Symbol.dispose) GaugeSeries.prototype[Symbol.dispose] = GaugeSeries.prototype.free;
 
@@ -10153,8 +9279,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get dataset() {
-        const ret = wasm.graphseries___get_dataset(this.__wbg_ptr);
+    get edgeLabelColor() {
+        const ret = wasm.graphseries___get_edge_label_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10163,8 +9289,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get edgeLabelColor() {
-        const ret = wasm.graphseries___get_edge_label_color(this.__wbg_ptr);
+    get edgeLabelDistance() {
+        const ret = wasm.graphseries___get_edge_label_distance(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10263,16 +9389,6 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get encode() {
-        const ret = wasm.graphseries___get_encode(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get friction() {
         const ret = wasm.graphseries___get_friction(this.__wbg_ptr);
         if (ret[2]) {
@@ -10293,8 +9409,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get items() {
-        const ret = wasm.graphseries___get_items(this.__wbg_ptr);
+    get height() {
+        const ret = wasm.graphseries___get_height(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10315,26 +9431,6 @@ export class GraphSeries {
      */
     get labelFormatter() {
         const ret = wasm.graphseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.graphseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.graphseries___get_label_rotate(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10423,38 +9519,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.graphseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.graphseries___get_name(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get nameRole() {
-        const ret = wasm.graphseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.graphseries___get_names(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10475,16 +9541,6 @@ export class GraphSeries {
      */
     get nodes() {
         const ret = wasm.graphseries___get_nodes(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.graphseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10563,26 +9619,6 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get seriesLayoutBy() {
-        const ret = wasm.graphseries___get_series_layout_by(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get source() {
-        const ret = wasm.graphseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get symbol() {
         const ret = wasm.graphseries___get_symbol(this.__wbg_ptr);
         if (ret[2]) {
@@ -10613,78 +9649,8 @@ export class GraphSeries {
     /**
      * @returns {any}
      */
-    get valueRole() {
-        const ret = wasm.graphseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.graphseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.graphseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.graphseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.graphseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.graphseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.graphseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.graphseries___get_y_values(this.__wbg_ptr);
+    get width() {
+        const ret = wasm.graphseries___get_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -10830,8 +9796,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set dataset(value) {
-        const ret = wasm.graphseries___set_dataset(this.__wbg_ptr, value);
+    set edgeLabelColor(value) {
+        const ret = wasm.graphseries___set_edge_label_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10839,8 +9805,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set edgeLabelColor(value) {
-        const ret = wasm.graphseries___set_edge_label_color(this.__wbg_ptr, value);
+    set edgeLabelDistance(value) {
+        const ret = wasm.graphseries___set_edge_label_distance(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10929,15 +9895,6 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set encode(value) {
-        const ret = wasm.graphseries___set_encode(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set friction(value) {
         const ret = wasm.graphseries___set_friction(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -10956,8 +9913,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set items(value) {
-        const ret = wasm.graphseries___set_items(this.__wbg_ptr, value);
+    set height(value) {
+        const ret = wasm.graphseries___set_height(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -10976,24 +9933,6 @@ export class GraphSeries {
      */
     set labelFormatter(value) {
         const ret = wasm.graphseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.graphseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.graphseries___set_label_rotate(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11073,35 +10012,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.graphseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.graphseries___set_name(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set nameRole(value) {
-        const ret = wasm.graphseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.graphseries___set_names(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11120,15 +10032,6 @@ export class GraphSeries {
      */
     set nodes(value) {
         const ret = wasm.graphseries___set_nodes(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.graphseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11199,24 +10102,6 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set seriesLayoutBy(value) {
-        const ret = wasm.graphseries___set_series_layout_by(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set source(value) {
-        const ret = wasm.graphseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set symbol(value) {
         const ret = wasm.graphseries___set_symbol(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -11244,71 +10129,8 @@ export class GraphSeries {
     /**
      * @param {any} value
      */
-    set valueRole(value) {
-        const ret = wasm.graphseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.graphseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.graphseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.graphseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.graphseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.graphseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.graphseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.graphseries___set_y_values(this.__wbg_ptr, value);
+    set width(value) {
+        const ret = wasm.graphseries___set_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -11348,6 +10170,26 @@ export class HeatmapSeries {
      */
     get animationThreshold() {
         const ret = wasm.heatmapseries___get_animation_threshold(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderColor() {
+        const ret = wasm.heatmapseries___get_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderWidth() {
+        const ret = wasm.heatmapseries___get_border_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -11508,16 +10350,6 @@ export class HeatmapSeries {
      */
     get names() {
         const ret = wasm.heatmapseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.heatmapseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -11737,6 +10569,24 @@ export class HeatmapSeries {
     /**
      * @param {any} value
      */
+    set borderColor(value) {
+        const ret = wasm.heatmapseries___set_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set borderWidth(value) {
+        const ret = wasm.heatmapseries___set_border_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set color(value) {
         const ret = wasm.heatmapseries___set_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -11874,15 +10724,6 @@ export class HeatmapSeries {
      */
     set names(value) {
         const ret = wasm.heatmapseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.heatmapseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -12762,16 +11603,6 @@ export class LineSeries {
     /**
      * @returns {any}
      */
-    get opacity() {
-        const ret = wasm.lineseries___get_opacity(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get sampling() {
         const ret = wasm.lineseries___get_sampling(this.__wbg_ptr);
         if (ret[2]) {
@@ -12934,26 +11765,6 @@ export class LineSeries {
      */
     get yAxis() {
         const ret = wasm.lineseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.lineseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.lineseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -13298,15 +12109,6 @@ export class LineSeries {
     /**
      * @param {any} value
      */
-    set opacity(value) {
-        const ret = wasm.lineseries___set_opacity(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set sampling(value) {
         const ret = wasm.lineseries___set_sampling(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -13460,24 +12262,6 @@ export class LineSeries {
     /**
      * @param {any} value
      */
-    set yRole(value) {
-        const ret = wasm.lineseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.lineseries___set_y_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set z(value) {
         const ret = wasm.lineseries___set_z(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -13549,16 +12333,6 @@ export class LogAxis {
      */
     get labelFormatter() {
         const ret = wasm.logaxis___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelInterval() {
-        const ret = wasm.logaxis___get_label_interval(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -13767,16 +12541,6 @@ export class LogAxis {
     /**
      * @returns {any}
      */
-    get scale() {
-        const ret = wasm.logaxis___get_scale(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get splitAreas() {
         const ret = wasm.logaxis___get_split_areas(this.__wbg_ptr);
         if (ret[2]) {
@@ -13829,16 +12593,6 @@ export class LogAxis {
      */
     get splitNumber() {
         const ret = wasm.logaxis___get_split_number(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get stable() {
-        const ret = wasm.logaxis___get_stable(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -14018,15 +12772,6 @@ export class LogAxis {
      */
     set labelFormatter(value) {
         const ret = wasm.logaxis___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelInterval(value) {
-        const ret = wasm.logaxis___set_label_interval(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -14214,15 +12959,6 @@ export class LogAxis {
     /**
      * @param {any} value
      */
-    set scale(value) {
-        const ret = wasm.logaxis___set_scale(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set splitAreas(value) {
         const ret = wasm.logaxis___set_split_areas(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -14270,15 +13006,6 @@ export class LogAxis {
      */
     set splitNumber(value) {
         const ret = wasm.logaxis___set_split_number(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set stable(value) {
-        const ret = wasm.logaxis___set_stable(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -15179,68 +13906,8 @@ export class ParallelSeries {
     /**
      * @returns {any}
      */
-    get items() {
-        const ret = wasm.parallelseries___get_items(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelColor() {
-        const ret = wasm.parallelseries___get_label_color(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelFormatter() {
-        const ret = wasm.parallelseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.parallelseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.parallelseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelSize() {
-        const ret = wasm.parallelseries___get_label_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelVisible() {
-        const ret = wasm.parallelseries___get_label_visible(this.__wbg_ptr);
+    get lineColor() {
+        const ret = wasm.parallelseries___get_line_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15269,16 +13936,6 @@ export class ParallelSeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.parallelseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.parallelseries___get_name(this.__wbg_ptr);
         if (ret[2]) {
@@ -15291,26 +13948,6 @@ export class ParallelSeries {
      */
     get nameRole() {
         const ret = wasm.parallelseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.parallelseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.parallelseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15351,96 +13988,6 @@ export class ParallelSeries {
      */
     get smooth() {
         const ret = wasm.parallelseries___get_smooth(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get source() {
-        const ret = wasm.parallelseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get valueRole() {
-        const ret = wasm.parallelseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.parallelseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.parallelseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.parallelseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.parallelseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.parallelseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.parallelseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.parallelseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -15613,62 +14160,8 @@ export class ParallelSeries {
     /**
      * @param {any} value
      */
-    set items(value) {
-        const ret = wasm.parallelseries___set_items(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelColor(value) {
-        const ret = wasm.parallelseries___set_label_color(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelFormatter(value) {
-        const ret = wasm.parallelseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.parallelseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.parallelseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelSize(value) {
-        const ret = wasm.parallelseries___set_label_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelVisible(value) {
-        const ret = wasm.parallelseries___set_label_visible(this.__wbg_ptr, value);
+    set lineColor(value) {
+        const ret = wasm.parallelseries___set_line_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -15694,15 +14187,6 @@ export class ParallelSeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.parallelseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.parallelseries___set_name(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -15714,24 +14198,6 @@ export class ParallelSeries {
      */
     set nameRole(value) {
         const ret = wasm.parallelseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.parallelseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.parallelseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -15768,87 +14234,6 @@ export class ParallelSeries {
      */
     set smooth(value) {
         const ret = wasm.parallelseries___set_smooth(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set source(value) {
-        const ret = wasm.parallelseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set valueRole(value) {
-        const ret = wasm.parallelseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.parallelseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.parallelseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.parallelseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.parallelseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.parallelseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.parallelseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.parallelseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -16116,16 +14501,6 @@ export class PieSeries {
     /**
      * @returns {any}
      */
-    get labelRotate() {
-        const ret = wasm.pieseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get labelSize() {
         const ret = wasm.pieseries___get_label_size(this.__wbg_ptr);
         if (ret[2]) {
@@ -16276,6 +14651,16 @@ export class PieSeries {
     /**
      * @returns {any}
      */
+    get stillShowZeroSum() {
+        const ret = wasm.pieseries___get_still_show_zero_sum(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get valueRole() {
         const ret = wasm.pieseries___get_value_role(this.__wbg_ptr);
         if (ret[2]) {
@@ -16288,66 +14673,6 @@ export class PieSeries {
      */
     get values() {
         const ret = wasm.pieseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.pieseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.pieseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.pieseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.pieseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.pieseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.pieseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -16655,15 +14980,6 @@ export class PieSeries {
     /**
      * @param {any} value
      */
-    set labelRotate(value) {
-        const ret = wasm.pieseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set labelSize(value) {
         const ret = wasm.pieseries___set_label_size(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -16799,6 +15115,15 @@ export class PieSeries {
     /**
      * @param {any} value
      */
+    set stillShowZeroSum(value) {
+        const ret = wasm.pieseries___set_still_show_zero_sum(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set valueRole(value) {
         const ret = wasm.pieseries___set_value_role(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -16810,60 +15135,6 @@ export class PieSeries {
      */
     set values(value) {
         const ret = wasm.pieseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.pieseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.pieseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.pieseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.pieseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.pieseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.pieseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -17640,6 +15911,16 @@ export class RadarSeries {
     /**
      * @returns {any}
      */
+    get areaColor() {
+        const ret = wasm.radarseries___get_area_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get areaOpacity() {
         const ret = wasm.radarseries___get_area_opacity(this.__wbg_ptr);
         if (ret[2]) {
@@ -17700,68 +15981,8 @@ export class RadarSeries {
     /**
      * @returns {any}
      */
-    get items() {
-        const ret = wasm.radarseries___get_items(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelColor() {
-        const ret = wasm.radarseries___get_label_color(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelFormatter() {
-        const ret = wasm.radarseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.radarseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.radarseries___get_label_rotate(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelSize() {
-        const ret = wasm.radarseries___get_label_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelVisible() {
-        const ret = wasm.radarseries___get_label_visible(this.__wbg_ptr);
+    get lineColor() {
+        const ret = wasm.radarseries___get_line_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -17772,16 +15993,6 @@ export class RadarSeries {
      */
     get lineWidth() {
         const ret = wasm.radarseries___get_line_width(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get model() {
-        const ret = wasm.radarseries___get_model(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -17802,26 +16013,6 @@ export class RadarSeries {
      */
     get nameRole() {
         const ret = wasm.radarseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.radarseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.radarseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -17860,16 +16051,6 @@ export class RadarSeries {
     /**
      * @returns {any}
      */
-    get source() {
-        const ret = wasm.radarseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get symbol() {
         const ret = wasm.radarseries___get_symbol(this.__wbg_ptr);
         if (ret[2]) {
@@ -17882,86 +16063,6 @@ export class RadarSeries {
      */
     get symbolSize() {
         const ret = wasm.radarseries___get_symbol_size(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get valueRole() {
-        const ret = wasm.radarseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.radarseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.radarseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.radarseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.radarseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.radarseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.radarseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.radarseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18080,6 +16181,15 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
+    set areaColor(value) {
+        const ret = wasm.radarseries___set_area_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set areaOpacity(value) {
         const ret = wasm.radarseries___set_area_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -18134,62 +16244,8 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
-    set items(value) {
-        const ret = wasm.radarseries___set_items(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelColor(value) {
-        const ret = wasm.radarseries___set_label_color(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelFormatter(value) {
-        const ret = wasm.radarseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.radarseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.radarseries___set_label_rotate(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelSize(value) {
-        const ret = wasm.radarseries___set_label_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelVisible(value) {
-        const ret = wasm.radarseries___set_label_visible(this.__wbg_ptr, value);
+    set lineColor(value) {
+        const ret = wasm.radarseries___set_line_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -18199,15 +16255,6 @@ export class RadarSeries {
      */
     set lineWidth(value) {
         const ret = wasm.radarseries___set_line_width(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set model(value) {
-        const ret = wasm.radarseries___set_model(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -18226,24 +16273,6 @@ export class RadarSeries {
      */
     set nameRole(value) {
         const ret = wasm.radarseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.radarseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.radarseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -18278,15 +16307,6 @@ export class RadarSeries {
     /**
      * @param {any} value
      */
-    set source(value) {
-        const ret = wasm.radarseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set symbol(value) {
         const ret = wasm.radarseries___set_symbol(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -18298,78 +16318,6 @@ export class RadarSeries {
      */
     set symbolSize(value) {
         const ret = wasm.radarseries___set_symbol_size(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set valueRole(value) {
-        const ret = wasm.radarseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.radarseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.radarseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.radarseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.radarseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.radarseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.radarseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.radarseries___set_y_values(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -18447,16 +16395,6 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get dataset() {
-        const ret = wasm.sankeyseries___get_dataset(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get emphasisBlurScope() {
         const ret = wasm.sankeyseries___get_emphasis_blur_scope(this.__wbg_ptr);
         if (ret[2]) {
@@ -18477,18 +16415,8 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get encode() {
-        const ret = wasm.sankeyseries___get_encode(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get items() {
-        const ret = wasm.sankeyseries___get_items(this.__wbg_ptr);
+    get height() {
+        const ret = wasm.sankeyseries___get_height(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18519,16 +16447,6 @@ export class SankeySeries {
      */
     get labelPosition() {
         const ret = wasm.sankeyseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.sankeyseries___get_label_rotate(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18577,6 +16495,26 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
+    get lineColor() {
+        const ret = wasm.sankeyseries___get_line_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get lineOpacity() {
+        const ret = wasm.sankeyseries___get_line_opacity(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get links() {
         const ret = wasm.sankeyseries___get_links(this.__wbg_ptr);
         if (ret[2]) {
@@ -18587,38 +16525,8 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.sankeyseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.sankeyseries___get_name(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get nameRole() {
-        const ret = wasm.sankeyseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.sankeyseries___get_names(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18667,16 +16575,6 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get opacity() {
-        const ret = wasm.sankeyseries___get_opacity(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get orient() {
         const ret = wasm.sankeyseries___get_orient(this.__wbg_ptr);
         if (ret[2]) {
@@ -18697,18 +16595,8 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get seriesLayoutBy() {
-        const ret = wasm.sankeyseries___get_series_layout_by(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get source() {
-        const ret = wasm.sankeyseries___get_source(this.__wbg_ptr);
+    get sort() {
+        const ret = wasm.sankeyseries___get_sort(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18727,78 +16615,8 @@ export class SankeySeries {
     /**
      * @returns {any}
      */
-    get valueRole() {
-        const ret = wasm.sankeyseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.sankeyseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.sankeyseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.sankeyseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.sankeyseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.sankeyseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.sankeyseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.sankeyseries___get_y_values(this.__wbg_ptr);
+    get width() {
+        const ret = wasm.sankeyseries___get_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -18935,15 +16753,6 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set dataset(value) {
-        const ret = wasm.sankeyseries___set_dataset(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set emphasisBlurScope(value) {
         const ret = wasm.sankeyseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -18962,17 +16771,8 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set encode(value) {
-        const ret = wasm.sankeyseries___set_encode(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set items(value) {
-        const ret = wasm.sankeyseries___set_items(this.__wbg_ptr, value);
+    set height(value) {
+        const ret = wasm.sankeyseries___set_height(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19000,15 +16800,6 @@ export class SankeySeries {
      */
     set labelPosition(value) {
         const ret = wasm.sankeyseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.sankeyseries___set_label_rotate(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19052,6 +16843,24 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
+    set lineColor(value) {
+        const ret = wasm.sankeyseries___set_line_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set lineOpacity(value) {
+        const ret = wasm.sankeyseries___set_line_opacity(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set links(value) {
         const ret = wasm.sankeyseries___set_links(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -19061,35 +16870,8 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.sankeyseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.sankeyseries___set_name(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set nameRole(value) {
-        const ret = wasm.sankeyseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.sankeyseries___set_names(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19133,15 +16915,6 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set opacity(value) {
-        const ret = wasm.sankeyseries___set_opacity(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set orient(value) {
         const ret = wasm.sankeyseries___set_orient(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -19160,17 +16933,8 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set seriesLayoutBy(value) {
-        const ret = wasm.sankeyseries___set_series_layout_by(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set source(value) {
-        const ret = wasm.sankeyseries___set_source(this.__wbg_ptr, value);
+    set sort(value) {
+        const ret = wasm.sankeyseries___set_sort(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19187,71 +16951,8 @@ export class SankeySeries {
     /**
      * @param {any} value
      */
-    set valueRole(value) {
-        const ret = wasm.sankeyseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.sankeyseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.sankeyseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.sankeyseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.sankeyseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.sankeyseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.sankeyseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.sankeyseries___set_y_values(this.__wbg_ptr, value);
+    set width(value) {
+        const ret = wasm.sankeyseries___set_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -19601,26 +17302,6 @@ export class ScatterSeries {
      */
     get yAxis() {
         const ret = wasm.scatterseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.scatterseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.scatterseries___get_y_values(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20019,24 +17700,6 @@ export class ScatterSeries {
     /**
      * @param {any} value
      */
-    set yRole(value) {
-        const ret = wasm.scatterseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.scatterseries___set_y_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set z(value) {
         const ret = wasm.scatterseries___set_z(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20086,6 +17749,26 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
+    get borderColor() {
+        const ret = wasm.sunburstseries___get_border_color(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
+    get borderWidth() {
+        const ret = wasm.sunburstseries___get_border_width(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get center() {
         const ret = wasm.sunburstseries___get_center(this.__wbg_ptr);
         if (ret[2]) {
@@ -20096,8 +17779,8 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get color() {
-        const ret = wasm.sunburstseries___get_color(this.__wbg_ptr);
+    get clockwise() {
+        const ret = wasm.sunburstseries___get_clockwise(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20106,8 +17789,8 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get dataset() {
-        const ret = wasm.sunburstseries___get_dataset(this.__wbg_ptr);
+    get color() {
+        const ret = wasm.sunburstseries___get_color(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20136,26 +17819,6 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get encode() {
-        const ret = wasm.sunburstseries___get_encode(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get items() {
-        const ret = wasm.sunburstseries___get_items(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get labelColor() {
         const ret = wasm.sunburstseries___get_label_color(this.__wbg_ptr);
         if (ret[2]) {
@@ -20168,26 +17831,6 @@ export class SunburstSeries {
      */
     get labelFormatter() {
         const ret = wasm.sunburstseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.sunburstseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.sunburstseries___get_label_rotate(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20226,16 +17869,6 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.sunburstseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.sunburstseries___get_name(this.__wbg_ptr);
         if (ret[2]) {
@@ -20246,38 +17879,8 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get nameRole() {
-        const ret = wasm.sunburstseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.sunburstseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get nodeClick() {
         const ret = wasm.sunburstseries___get_node_click(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.sunburstseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20306,16 +17909,6 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get seriesLayoutBy() {
-        const ret = wasm.sunburstseries___get_series_layout_by(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get sort() {
         const ret = wasm.sunburstseries___get_sort(this.__wbg_ptr);
         if (ret[2]) {
@@ -20326,88 +17919,8 @@ export class SunburstSeries {
     /**
      * @returns {any}
      */
-    get source() {
-        const ret = wasm.sunburstseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get valueRole() {
-        const ret = wasm.sunburstseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.sunburstseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.sunburstseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.sunburstseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.sunburstseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.sunburstseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.sunburstseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.sunburstseries___get_y_values(this.__wbg_ptr);
+    get startAngle() {
+        const ret = wasm.sunburstseries___get_start_angle(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20517,6 +18030,24 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
+    set borderColor(value) {
+        const ret = wasm.sunburstseries___set_border_color(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
+    set borderWidth(value) {
+        const ret = wasm.sunburstseries___set_border_width(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set center(value) {
         const ret = wasm.sunburstseries___set_center(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20526,8 +18057,8 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set color(value) {
-        const ret = wasm.sunburstseries___set_color(this.__wbg_ptr, value);
+    set clockwise(value) {
+        const ret = wasm.sunburstseries___set_clockwise(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20535,8 +18066,8 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set dataset(value) {
-        const ret = wasm.sunburstseries___set_dataset(this.__wbg_ptr, value);
+    set color(value) {
+        const ret = wasm.sunburstseries___set_color(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20562,24 +18093,6 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set encode(value) {
-        const ret = wasm.sunburstseries___set_encode(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set items(value) {
-        const ret = wasm.sunburstseries___set_items(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set labelColor(value) {
         const ret = wasm.sunburstseries___set_label_color(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20591,24 +18104,6 @@ export class SunburstSeries {
      */
     set labelFormatter(value) {
         const ret = wasm.sunburstseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.sunburstseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.sunburstseries___set_label_rotate(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20643,15 +18138,6 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.sunburstseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.sunburstseries___set_name(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20661,35 +18147,8 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set nameRole(value) {
-        const ret = wasm.sunburstseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.sunburstseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set nodeClick(value) {
         const ret = wasm.sunburstseries___set_node_click(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.sunburstseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20715,15 +18174,6 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set seriesLayoutBy(value) {
-        const ret = wasm.sunburstseries___set_series_layout_by(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set sort(value) {
         const ret = wasm.sunburstseries___set_sort(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -20733,80 +18183,8 @@ export class SunburstSeries {
     /**
      * @param {any} value
      */
-    set source(value) {
-        const ret = wasm.sunburstseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set valueRole(value) {
-        const ret = wasm.sunburstseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.sunburstseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.sunburstseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.sunburstseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.sunburstseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.sunburstseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.sunburstseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.sunburstseries___set_y_values(this.__wbg_ptr, value);
+    set startAngle(value) {
+        const ret = wasm.sunburstseries___set_start_angle(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -20876,16 +18254,6 @@ export class TimeAxis {
      */
     get labelFormatter() {
         const ret = wasm.timeaxis___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelInterval() {
-        const ret = wasm.timeaxis___get_label_interval(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -20994,6 +18362,16 @@ export class TimeAxis {
     /**
      * @returns {any}
      */
+    get minInterval() {
+        const ret = wasm.timeaxis___get_min_interval(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @returns {any}
+     */
     get name() {
         const ret = wasm.timeaxis___get_name(this.__wbg_ptr);
         if (ret[2]) {
@@ -21076,16 +18454,6 @@ export class TimeAxis {
      */
     get position() {
         const ret = wasm.timeaxis___get_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get scale() {
-        const ret = wasm.timeaxis___get_scale(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -21342,15 +18710,6 @@ export class TimeAxis {
     /**
      * @param {any} value
      */
-    set labelInterval(value) {
-        const ret = wasm.timeaxis___set_label_interval(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set labelMargin(value) {
         const ret = wasm.timeaxis___set_label_margin(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -21441,6 +18800,15 @@ export class TimeAxis {
     /**
      * @param {any} value
      */
+    set minInterval(value) {
+        const ret = wasm.timeaxis___set_min_interval(this.__wbg_ptr, value);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {any} value
+     */
     set name(value) {
         const ret = wasm.timeaxis___set_name(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -21515,15 +18883,6 @@ export class TimeAxis {
      */
     set position(value) {
         const ret = wasm.timeaxis___set_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set scale(value) {
-        const ret = wasm.timeaxis___set_scale(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -22428,16 +19787,6 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get dataset() {
-        const ret = wasm.treeseries___get_dataset(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get edgeShape() {
         const ret = wasm.treeseries___get_edge_shape(this.__wbg_ptr);
         if (ret[2]) {
@@ -22468,16 +19817,6 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get encode() {
-        const ret = wasm.treeseries___get_encode(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get expandAndCollapse() {
         const ret = wasm.treeseries___get_expand_and_collapse(this.__wbg_ptr);
         if (ret[2]) {
@@ -22488,8 +19827,8 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get initialTreeDepth() {
-        const ret = wasm.treeseries___get_initial_tree_depth(this.__wbg_ptr);
+    get height() {
+        const ret = wasm.treeseries___get_height(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -22498,8 +19837,8 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get items() {
-        const ret = wasm.treeseries___get_items(this.__wbg_ptr);
+    get initialTreeDepth() {
+        const ret = wasm.treeseries___get_initial_tree_depth(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -22520,16 +19859,6 @@ export class TreeSeries {
      */
     get labelFormatter() {
         const ret = wasm.treeseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.treeseries___get_label_position(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -22608,48 +19937,8 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.treeseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.treeseries___get_name(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get nameRole() {
-        const ret = wasm.treeseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.treeseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.treeseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -22688,26 +19977,6 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get seriesLayoutBy() {
-        const ret = wasm.treeseries___get_series_layout_by(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get source() {
-        const ret = wasm.treeseries___get_source(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get symbol() {
         const ret = wasm.treeseries___get_symbol(this.__wbg_ptr);
         if (ret[2]) {
@@ -22738,78 +20007,8 @@ export class TreeSeries {
     /**
      * @returns {any}
      */
-    get valueRole() {
-        const ret = wasm.treeseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.treeseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xAxis() {
-        const ret = wasm.treeseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.treeseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.treeseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.treeseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.treeseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.treeseries___get_y_values(this.__wbg_ptr);
+    get width() {
+        const ret = wasm.treeseries___get_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -22946,15 +20145,6 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set dataset(value) {
-        const ret = wasm.treeseries___set_dataset(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set edgeShape(value) {
         const ret = wasm.treeseries___set_edge_shape(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -22982,15 +20172,6 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set encode(value) {
-        const ret = wasm.treeseries___set_encode(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set expandAndCollapse(value) {
         const ret = wasm.treeseries___set_expand_and_collapse(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -23000,8 +20181,8 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set initialTreeDepth(value) {
-        const ret = wasm.treeseries___set_initial_tree_depth(this.__wbg_ptr, value);
+    set height(value) {
+        const ret = wasm.treeseries___set_height(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -23009,8 +20190,8 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set items(value) {
-        const ret = wasm.treeseries___set_items(this.__wbg_ptr, value);
+    set initialTreeDepth(value) {
+        const ret = wasm.treeseries___set_initial_tree_depth(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -23029,15 +20210,6 @@ export class TreeSeries {
      */
     set labelFormatter(value) {
         const ret = wasm.treeseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.treeseries___set_label_position(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -23108,44 +20280,8 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.treeseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.treeseries___set_name(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set nameRole(value) {
-        const ret = wasm.treeseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.treeseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.treeseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -23180,24 +20316,6 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set seriesLayoutBy(value) {
-        const ret = wasm.treeseries___set_series_layout_by(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set source(value) {
-        const ret = wasm.treeseries___set_source(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set symbol(value) {
         const ret = wasm.treeseries___set_symbol(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -23225,71 +20343,8 @@ export class TreeSeries {
     /**
      * @param {any} value
      */
-    set valueRole(value) {
-        const ret = wasm.treeseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.treeseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xAxis(value) {
-        const ret = wasm.treeseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.treeseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.treeseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.treeseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.treeseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.treeseries___set_y_values(this.__wbg_ptr, value);
+    set width(value) {
+        const ret = wasm.treeseries___set_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -23477,16 +20532,6 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get dataset() {
-        const ret = wasm.treemapseries___get_dataset(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get emphasisBlurScope() {
         const ret = wasm.treemapseries___get_emphasis_blur_scope(this.__wbg_ptr);
         if (ret[2]) {
@@ -23507,16 +20552,6 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get encode() {
-        const ret = wasm.treemapseries___get_encode(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get gapWidth() {
         const ret = wasm.treemapseries___get_gap_width(this.__wbg_ptr);
         if (ret[2]) {
@@ -23527,8 +20562,8 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get items() {
-        const ret = wasm.treemapseries___get_items(this.__wbg_ptr);
+    get height() {
+        const ret = wasm.treemapseries___get_height(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -23549,26 +20584,6 @@ export class TreemapSeries {
      */
     get labelFormatter() {
         const ret = wasm.treemapseries___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelPosition() {
-        const ret = wasm.treemapseries___get_label_position(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelRotate() {
-        const ret = wasm.treemapseries___get_label_rotate(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -23627,16 +20642,6 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get model() {
-        const ret = wasm.treemapseries___get_model(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get name() {
         const ret = wasm.treemapseries___get_name(this.__wbg_ptr);
         if (ret[2]) {
@@ -23647,38 +20652,8 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get nameRole() {
-        const ret = wasm.treemapseries___get_name_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get names() {
-        const ret = wasm.treemapseries___get_names(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get nodeClick() {
         const ret = wasm.treemapseries___get_node_click(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get opacity() {
-        const ret = wasm.treemapseries___get_opacity(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -23707,28 +20682,8 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get seriesLayoutBy() {
-        const ret = wasm.treemapseries___get_series_layout_by(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get sort() {
         const ret = wasm.treemapseries___get_sort(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get source() {
-        const ret = wasm.treemapseries___get_source(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -23757,26 +20712,6 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get valueRole() {
-        const ret = wasm.treemapseries___get_value_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get values() {
-        const ret = wasm.treemapseries___get_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
     get visibleMin() {
         const ret = wasm.treemapseries___get_visible_min(this.__wbg_ptr);
         if (ret[2]) {
@@ -23787,58 +20722,8 @@ export class TreemapSeries {
     /**
      * @returns {any}
      */
-    get xAxis() {
-        const ret = wasm.treemapseries___get_x_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xRole() {
-        const ret = wasm.treemapseries___get_x_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get xValues() {
-        const ret = wasm.treemapseries___get_x_values(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yAxis() {
-        const ret = wasm.treemapseries___get_y_axis(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yRole() {
-        const ret = wasm.treemapseries___get_y_role(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get yValues() {
-        const ret = wasm.treemapseries___get_y_values(this.__wbg_ptr);
+    get width() {
+        const ret = wasm.treemapseries___get_width(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -24084,15 +20969,6 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set dataset(value) {
-        const ret = wasm.treemapseries___set_dataset(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set emphasisBlurScope(value) {
         const ret = wasm.treemapseries___set_emphasis_blur_scope(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -24111,15 +20987,6 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set encode(value) {
-        const ret = wasm.treemapseries___set_encode(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set gapWidth(value) {
         const ret = wasm.treemapseries___set_gap_width(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -24129,8 +20996,8 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set items(value) {
-        const ret = wasm.treemapseries___set_items(this.__wbg_ptr, value);
+    set height(value) {
+        const ret = wasm.treemapseries___set_height(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -24149,24 +21016,6 @@ export class TreemapSeries {
      */
     set labelFormatter(value) {
         const ret = wasm.treemapseries___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelPosition(value) {
-        const ret = wasm.treemapseries___set_label_position(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelRotate(value) {
-        const ret = wasm.treemapseries___set_label_rotate(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -24219,15 +21068,6 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set model(value) {
-        const ret = wasm.treemapseries___set_model(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set name(value) {
         const ret = wasm.treemapseries___set_name(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -24237,35 +21077,8 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set nameRole(value) {
-        const ret = wasm.treemapseries___set_name_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set names(value) {
-        const ret = wasm.treemapseries___set_names(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set nodeClick(value) {
         const ret = wasm.treemapseries___set_node_click(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set opacity(value) {
-        const ret = wasm.treemapseries___set_opacity(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -24291,26 +21104,8 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set seriesLayoutBy(value) {
-        const ret = wasm.treemapseries___set_series_layout_by(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set sort(value) {
         const ret = wasm.treemapseries___set_sort(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set source(value) {
-        const ret = wasm.treemapseries___set_source(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -24336,24 +21131,6 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set valueRole(value) {
-        const ret = wasm.treemapseries___set_value_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set values(value) {
-        const ret = wasm.treemapseries___set_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
     set visibleMin(value) {
         const ret = wasm.treemapseries___set_visible_min(this.__wbg_ptr, value);
         if (ret[1]) {
@@ -24363,53 +21140,8 @@ export class TreemapSeries {
     /**
      * @param {any} value
      */
-    set xAxis(value) {
-        const ret = wasm.treemapseries___set_x_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xRole(value) {
-        const ret = wasm.treemapseries___set_x_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set xValues(value) {
-        const ret = wasm.treemapseries___set_x_values(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yAxis(value) {
-        const ret = wasm.treemapseries___set_y_axis(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yRole(value) {
-        const ret = wasm.treemapseries___set_y_role(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set yValues(value) {
-        const ret = wasm.treemapseries___set_y_values(this.__wbg_ptr, value);
+    set width(value) {
+        const ret = wasm.treemapseries___set_width(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -24488,16 +21220,6 @@ export class ValueAxis {
      */
     get labelFormatter() {
         const ret = wasm.valueaxis___get_label_formatter(this.__wbg_ptr);
-        if (ret[2]) {
-            throw takeFromExternrefTable0(ret[1]);
-        }
-        return takeFromExternrefTable0(ret[0]);
-    }
-    /**
-     * @returns {any}
-     */
-    get labelInterval() {
-        const ret = wasm.valueaxis___get_label_interval(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -24957,15 +21679,6 @@ export class ValueAxis {
      */
     set labelFormatter(value) {
         const ret = wasm.valueaxis___set_label_formatter(this.__wbg_ptr, value);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {any} value
-     */
-    set labelInterval(value) {
-        const ret = wasm.valueaxis___set_label_interval(this.__wbg_ptr, value);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

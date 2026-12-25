@@ -43,90 +43,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -175,7 +91,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -184,10 +100,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -196,10 +112,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -208,7 +124,43 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
+      },
+      {
+       "name": "labelRotate",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelRotateChanged"
       },
       {
        "name": "names",
@@ -247,7 +199,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -256,10 +208,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -268,7 +220,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -283,30 +235,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -317,6 +245,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -341,6 +281,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -622,90 +586,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -754,7 +634,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "opacity",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -763,10 +643,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "opacityChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -775,10 +655,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -787,7 +667,55 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
+      },
+      {
+       "name": "labelRotate",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelRotateChanged"
       },
       {
        "name": "names",
@@ -826,7 +754,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -835,10 +763,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -847,7 +775,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -862,30 +790,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -896,6 +800,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -920,6 +836,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -1237,90 +1177,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -1369,42 +1225,6 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valuesChanged"
-      },
-      {
-       "name": "xValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xValuesChanged"
-      },
-      {
-       "name": "yValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yValuesChanged"
-      },
-      {
        "name": "names",
        "type": "QVariant",
        "kind": "value",
@@ -1441,54 +1261,6 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
        "name": "source",
        "type": "QVariant",
        "kind": "value",
@@ -1513,6 +1285,18 @@
        "notify": "datasetChanged"
       },
       {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
+      },
+      {
        "name": "encode",
        "type": "QVariant",
        "kind": "value",
@@ -1535,6 +1319,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -1619,6 +1427,66 @@
        "constant": false,
        "group": false,
        "notify": "maxChanged"
+      },
+      {
+       "name": "minRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minRoleChanged"
+      },
+      {
+       "name": "q1Role",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "q1RoleChanged"
+      },
+      {
+       "name": "medianRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "medianRoleChanged"
+      },
+      {
+       "name": "q3Role",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "q3RoleChanged"
+      },
+      {
+       "name": "maxRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "maxRoleChanged"
       },
       {
        "name": "boxWidth",
@@ -1708,90 +1576,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -1840,42 +1624,6 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valuesChanged"
-      },
-      {
-       "name": "xValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xValuesChanged"
-      },
-      {
-       "name": "yValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yValuesChanged"
-      },
-      {
        "name": "names",
        "type": "QVariant",
        "kind": "value",
@@ -1912,54 +1660,6 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
        "name": "source",
        "type": "QVariant",
        "kind": "value",
@@ -1984,6 +1684,18 @@
        "notify": "datasetChanged"
       },
       {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
+      },
+      {
        "name": "encode",
        "type": "QVariant",
        "kind": "value",
@@ -2006,6 +1718,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -2176,6 +1912,18 @@
        "notify": "downBorderColorChanged"
       },
       {
+       "name": "borderWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderWidthChanged"
+      },
+      {
        "name": "barWidth",
        "type": "QVariant",
        "kind": "value",
@@ -2275,66 +2023,6 @@
        "notify": "nameLocationChanged"
       },
       {
-       "name": "min",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "minChanged"
-      },
-      {
-       "name": "max",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "maxChanged"
-      },
-      {
-       "name": "scale",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "scaleChanged"
-      },
-      {
-       "name": "stable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "stableChanged"
-      },
-      {
-       "name": "splitNumber",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "splitNumberChanged"
-      },
-      {
        "name": "inverse",
        "type": "QVariant",
        "kind": "value",
@@ -2405,18 +2093,6 @@
        "constant": false,
        "group": false,
        "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelInterval",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelIntervalChanged"
       },
       {
        "name": "labelFormatter",
@@ -2717,6 +2393,18 @@
        "constant": false,
        "group": false,
        "notify": "ticksAtLabelsChanged"
+      },
+      {
+       "name": "labelInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelIntervalChanged"
       }
      ],
      "signals": [],
@@ -3231,18 +2919,6 @@
        "notify": "seriesChanged"
       },
       {
-       "name": "calculable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "calculableChanged"
-      },
-      {
        "name": "orient",
        "type": "QVariant",
        "kind": "value",
@@ -3459,6 +3135,18 @@
        "notify": "rangeChanged"
       },
       {
+       "name": "calculable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "calculableChanged"
+      },
+      {
        "name": "realtime",
        "type": "QVariant",
        "kind": "value",
@@ -3580,18 +3268,6 @@
        "constant": false,
        "group": false,
        "notify": "seriesChanged"
-      },
-      {
-       "name": "calculable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "calculableChanged"
       },
       {
        "name": "orient",
@@ -4395,90 +4071,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -4527,7 +4119,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -4536,10 +4128,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -4548,10 +4140,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -4560,7 +4152,31 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
       },
       {
        "name": "names",
@@ -4599,7 +4215,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -4608,10 +4224,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -4620,7 +4236,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -4635,30 +4251,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -4669,6 +4261,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -4693,30 +4297,6 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
       },
       {
        "name": "min",
@@ -4839,6 +4419,30 @@
        "notify": "labelLineLengthChanged"
       },
       {
+       "name": "borderColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderColorChanged"
+      },
+      {
+       "name": "borderWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderWidthChanged"
+      },
+      {
        "name": "left",
        "type": "QVariant",
        "kind": "value",
@@ -4950,90 +4554,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -5082,42 +4602,6 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valuesChanged"
-      },
-      {
-       "name": "xValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xValuesChanged"
-      },
-      {
-       "name": "yValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yValuesChanged"
-      },
-      {
        "name": "names",
        "type": "QVariant",
        "kind": "value",
@@ -5154,7 +4638,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -5163,10 +4647,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -5175,7 +4659,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -5190,30 +4674,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -5224,6 +4684,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -5248,30 +4720,6 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
       },
       {
        "name": "min",
@@ -5877,90 +5325,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -6009,7 +5373,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6018,10 +5382,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6030,10 +5394,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6042,10 +5406,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
       },
       {
-       "name": "names",
+       "name": "labelSize",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6054,151 +5418,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "namesChanged"
-      },
-      {
-       "name": "items",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
-      },
-      {
-       "name": "encode",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "encodeChanged"
-      },
-      {
-       "name": "seriesLayoutBy",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
+       "notify": "labelSizeChanged"
       },
       {
        "name": "layout",
@@ -6417,6 +5637,18 @@
        "notify": "edgeLabelPositionChanged"
       },
       {
+       "name": "edgeLabelDistance",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "edgeLabelDistanceChanged"
+      },
+      {
        "name": "lineWidth",
        "type": "QVariant",
        "kind": "value",
@@ -6571,6 +5803,30 @@
        "constant": false,
        "group": false,
        "notify": "bottomChanged"
+      },
+      {
+       "name": "width",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "widthChanged"
+      },
+      {
+       "name": "height",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "heightChanged"
       }
      ],
      "signals": [],
@@ -6610,90 +5866,6 @@
        "constant": false,
        "group": false,
        "notify": "colorChanged"
-      },
-      {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
       },
       {
        "name": "emphasisFocus",
@@ -6744,7 +5916,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6753,10 +5925,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6765,10 +5937,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6777,7 +5949,43 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
+      },
+      {
+       "name": "labelRotate",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelRotateChanged"
       },
       {
        "name": "names",
@@ -6816,7 +6024,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6825,10 +6033,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -6837,7 +6045,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -6852,30 +6060,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -6886,6 +6070,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -6912,6 +6108,30 @@
        "notify": "seriesLayoutByChanged"
       },
       {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
+      },
+      {
        "name": "xAxis",
        "type": "QVariant",
        "kind": "value",
@@ -6934,6 +6154,54 @@
        "constant": false,
        "group": false,
        "notify": "yAxisChanged"
+      },
+      {
+       "name": "yValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "yValuesChanged"
+      },
+      {
+       "name": "yRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "yRoleChanged"
+      },
+      {
+       "name": "borderColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderColorChanged"
+      },
+      {
+       "name": "borderWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderWidthChanged"
       },
       {
        "name": "z",
@@ -7242,90 +6510,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -7374,7 +6558,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -7383,10 +6567,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -7395,10 +6579,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -7407,7 +6591,43 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
+      },
+      {
+       "name": "labelRotate",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelRotateChanged"
       },
       {
        "name": "names",
@@ -7446,7 +6666,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -7455,10 +6675,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -7467,7 +6687,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -7482,30 +6702,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -7516,6 +6712,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -7540,6 +6748,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -7845,66 +7077,6 @@
        "notify": "nameLocationChanged"
       },
       {
-       "name": "min",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "minChanged"
-      },
-      {
-       "name": "max",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "maxChanged"
-      },
-      {
-       "name": "scale",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "scaleChanged"
-      },
-      {
-       "name": "stable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "stableChanged"
-      },
-      {
-       "name": "splitNumber",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "splitNumberChanged"
-      },
-      {
        "name": "inverse",
        "type": "QVariant",
        "kind": "value",
@@ -7975,18 +7147,6 @@
        "constant": false,
        "group": false,
        "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelInterval",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelIntervalChanged"
       },
       {
        "name": "labelFormatter",
@@ -8251,6 +7411,42 @@
        "constant": false,
        "group": false,
        "notify": "plotAreaChanged"
+      },
+      {
+       "name": "min",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minChanged"
+      },
+      {
+       "name": "max",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "maxChanged"
+      },
+      {
+       "name": "splitNumber",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitNumberChanged"
       },
       {
        "name": "logBase",
@@ -8682,90 +7878,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -8814,7 +7926,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "dataset",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -8823,103 +7935,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
-      },
-      {
-       "name": "xValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xValuesChanged"
-      },
-      {
-       "name": "yValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yValuesChanged"
-      },
-      {
-       "name": "names",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "namesChanged"
-      },
-      {
-       "name": "items",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
+       "notify": "datasetChanged"
       },
       {
        "name": "nameRole",
@@ -8932,30 +7948,6 @@
        "constant": false,
        "group": false,
        "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
       },
       {
        "name": "encode",
@@ -8982,30 +7974,6 @@
        "notify": "seriesLayoutByChanged"
       },
       {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
-      },
-      {
        "name": "rows",
        "type": "QVariant",
        "kind": "value",
@@ -9028,6 +7996,18 @@
        "constant": false,
        "group": false,
        "notify": "lineWidthChanged"
+      },
+      {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
       },
       {
        "name": "lineOpacity",
@@ -9129,90 +8109,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -9261,7 +8157,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "opacity",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -9270,10 +8166,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "opacityChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -9282,10 +8178,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -9294,7 +8190,43 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
       },
       {
        "name": "names",
@@ -9333,7 +8265,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -9342,10 +8274,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -9354,7 +8286,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -9369,30 +8301,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -9403,6 +8311,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -9427,30 +8347,6 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
       },
       {
        "name": "radius",
@@ -9547,6 +8443,18 @@
        "constant": false,
        "group": false,
        "notify": "minAngleChanged"
+      },
+      {
+       "name": "stillShowZeroSum",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stillShowZeroSumChanged"
       },
       {
        "name": "selectedOffset",
@@ -10074,90 +8982,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -10206,7 +9030,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "dataset",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10215,103 +9039,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
-      },
-      {
-       "name": "xValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xValuesChanged"
-      },
-      {
-       "name": "yValues",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yValuesChanged"
-      },
-      {
-       "name": "names",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "namesChanged"
-      },
-      {
-       "name": "items",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
+       "notify": "datasetChanged"
       },
       {
        "name": "nameRole",
@@ -10324,30 +9052,6 @@
        "constant": false,
        "group": false,
        "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
       },
       {
        "name": "encode",
@@ -10372,30 +9076,6 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
       },
       {
        "name": "rows",
@@ -10446,6 +9126,18 @@
        "notify": "lineWidthChanged"
       },
       {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
        "name": "area",
        "type": "QVariant",
        "kind": "value",
@@ -10456,6 +9148,18 @@
        "constant": false,
        "group": false,
        "notify": "areaChanged"
+      },
+      {
+       "name": "areaColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "areaColorChanged"
       },
       {
        "name": "areaOpacity",
@@ -10521,90 +9225,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -10653,7 +9273,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10662,10 +9282,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10674,10 +9294,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10686,10 +9306,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
       },
       {
-       "name": "names",
+       "name": "labelSize",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10698,10 +9318,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "namesChanged"
+       "notify": "labelSizeChanged"
       },
       {
-       "name": "items",
+       "name": "labelPosition",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -10710,139 +9330,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
-      },
-      {
-       "name": "encode",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "encodeChanged"
-      },
-      {
-       "name": "seriesLayoutBy",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
+       "notify": "labelPositionChanged"
       },
       {
        "name": "nodes",
@@ -10941,6 +9429,42 @@
        "notify": "curvenessChanged"
       },
       {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
+       "name": "lineOpacity",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineOpacityChanged"
+      },
+      {
+       "name": "sort",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "sortChanged"
+      },
+      {
        "name": "left",
        "type": "QVariant",
        "kind": "value",
@@ -10987,6 +9511,30 @@
        "constant": false,
        "group": false,
        "notify": "bottomChanged"
+      },
+      {
+       "name": "width",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "widthChanged"
+      },
+      {
+       "name": "height",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "heightChanged"
       }
      ],
      "signals": [],
@@ -11026,90 +9574,6 @@
        "constant": false,
        "group": false,
        "notify": "colorChanged"
-      },
-      {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
       },
       {
        "name": "emphasisFocus",
@@ -11160,7 +9624,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "opacity",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11169,10 +9633,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "opacityChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11181,10 +9645,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11193,7 +9657,55 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelPosition",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelPositionChanged"
+      },
+      {
+       "name": "labelRotate",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelRotateChanged"
       },
       {
        "name": "names",
@@ -11232,7 +9744,7 @@
        "notify": "modelChanged"
       },
       {
-       "name": "xRole",
+       "name": "source",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11241,10 +9753,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xRoleChanged"
+       "notify": "sourceChanged"
       },
       {
-       "name": "yRole",
+       "name": "values",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11253,7 +9765,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yRoleChanged"
+       "notify": "valuesChanged"
       },
       {
        "name": "valueRole",
@@ -11268,30 +9780,6 @@
        "notify": "valueRoleChanged"
       },
       {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
        "name": "dataset",
        "type": "QVariant",
        "kind": "value",
@@ -11302,6 +9790,18 @@
        "constant": false,
        "group": false,
        "notify": "datasetChanged"
+      },
+      {
+       "name": "nameRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameRoleChanged"
       },
       {
        "name": "encode",
@@ -11326,6 +9826,30 @@
        "constant": false,
        "group": false,
        "notify": "seriesLayoutByChanged"
+      },
+      {
+       "name": "xValues",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xValuesChanged"
+      },
+      {
+       "name": "xRole",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "xRoleChanged"
       },
       {
        "name": "xAxis",
@@ -11475,90 +9999,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -11607,7 +10047,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11616,10 +10056,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11628,10 +10068,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11640,10 +10080,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
       },
       {
-       "name": "names",
+       "name": "labelSize",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -11652,151 +10092,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "namesChanged"
-      },
-      {
-       "name": "items",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
-      },
-      {
-       "name": "encode",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "encodeChanged"
-      },
-      {
-       "name": "seriesLayoutBy",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
+       "notify": "labelSizeChanged"
       },
       {
        "name": "root",
@@ -11869,6 +10165,54 @@
        "constant": false,
        "group": false,
        "notify": "labelTurnChanged"
+      },
+      {
+       "name": "startAngle",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "startAngleChanged"
+      },
+      {
+       "name": "clockwise",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "clockwiseChanged"
+      },
+      {
+       "name": "borderColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderColorChanged"
+      },
+      {
+       "name": "borderWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderWidthChanged"
       }
      ],
      "signals": [],
@@ -11920,66 +10264,6 @@
        "constant": false,
        "group": false,
        "notify": "nameLocationChanged"
-      },
-      {
-       "name": "min",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "minChanged"
-      },
-      {
-       "name": "max",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "maxChanged"
-      },
-      {
-       "name": "scale",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "scaleChanged"
-      },
-      {
-       "name": "stable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "stableChanged"
-      },
-      {
-       "name": "splitNumber",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "splitNumberChanged"
       },
       {
        "name": "inverse",
@@ -12052,18 +10336,6 @@
        "constant": false,
        "group": false,
        "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelInterval",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelIntervalChanged"
       },
       {
        "name": "labelFormatter",
@@ -12328,6 +10600,66 @@
        "constant": false,
        "group": false,
        "notify": "plotAreaChanged"
+      },
+      {
+       "name": "min",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minChanged"
+      },
+      {
+       "name": "max",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "maxChanged"
+      },
+      {
+       "name": "splitNumber",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitNumberChanged"
+      },
+      {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
+      },
+      {
+       "name": "minInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minIntervalChanged"
       },
       {
        "name": "boundaryGap",
@@ -12735,90 +11067,6 @@
        "notify": "colorChanged"
       },
       {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
-      },
-      {
        "name": "emphasisFocus",
        "type": "QVariant",
        "kind": "value",
@@ -12867,7 +11115,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -12876,10 +11124,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -12888,10 +11136,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -12900,10 +11148,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
       },
       {
-       "name": "names",
+       "name": "labelSize",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -12912,151 +11160,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "namesChanged"
-      },
-      {
-       "name": "items",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
-      },
-      {
-       "name": "encode",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "encodeChanged"
-      },
-      {
-       "name": "seriesLayoutBy",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
+       "notify": "labelSizeChanged"
       },
       {
        "name": "root",
@@ -13357,6 +11461,30 @@
        "constant": false,
        "group": false,
        "notify": "bottomChanged"
+      },
+      {
+       "name": "width",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "widthChanged"
+      },
+      {
+       "name": "height",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "heightChanged"
       }
      ],
      "signals": [],
@@ -13396,90 +11524,6 @@
        "constant": false,
        "group": false,
        "notify": "colorChanged"
-      },
-      {
-       "name": "opacity",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "opacityChanged"
-      },
-      {
-       "name": "labelVisible",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelVisibleChanged"
-      },
-      {
-       "name": "labelPosition",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelPositionChanged"
-      },
-      {
-       "name": "labelFormatter",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelFormatterChanged"
-      },
-      {
-       "name": "labelRotate",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelColor",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelColorChanged"
-      },
-      {
-       "name": "labelSize",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelSizeChanged"
       },
       {
        "name": "emphasisFocus",
@@ -13530,7 +11574,7 @@
        "notify": "animationThresholdChanged"
       },
       {
-       "name": "values",
+       "name": "labelVisible",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -13539,10 +11583,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "valuesChanged"
+       "notify": "labelVisibleChanged"
       },
       {
-       "name": "xValues",
+       "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -13551,10 +11595,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "xValuesChanged"
+       "notify": "labelFormatterChanged"
       },
       {
-       "name": "yValues",
+       "name": "labelColor",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -13563,10 +11607,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "yValuesChanged"
+       "notify": "labelColorChanged"
       },
       {
-       "name": "names",
+       "name": "labelSize",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -13575,10 +11619,10 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "namesChanged"
+       "notify": "labelSizeChanged"
       },
       {
-       "name": "items",
+       "name": "labelRotate",
        "type": "QVariant",
        "kind": "value",
        "list": false,
@@ -13587,139 +11631,7 @@
        "required": false,
        "constant": false,
        "group": false,
-       "notify": "itemsChanged"
-      },
-      {
-       "name": "model",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "modelChanged"
-      },
-      {
-       "name": "xRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xRoleChanged"
-      },
-      {
-       "name": "yRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yRoleChanged"
-      },
-      {
-       "name": "valueRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "valueRoleChanged"
-      },
-      {
-       "name": "nameRole",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "nameRoleChanged"
-      },
-      {
-       "name": "source",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "sourceChanged"
-      },
-      {
-       "name": "dataset",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "datasetChanged"
-      },
-      {
-       "name": "encode",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "encodeChanged"
-      },
-      {
-       "name": "seriesLayoutBy",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "seriesLayoutByChanged"
-      },
-      {
-       "name": "xAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "xAxisChanged"
-      },
-      {
-       "name": "yAxis",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "yAxisChanged"
+       "notify": "labelRotateChanged"
       },
       {
        "name": "root",
@@ -13900,6 +11812,30 @@
        "constant": false,
        "group": false,
        "notify": "bottomChanged"
+      },
+      {
+       "name": "width",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "widthChanged"
+      },
+      {
+       "name": "height",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "heightChanged"
       }
      ],
      "signals": [],
@@ -13951,66 +11887,6 @@
        "constant": false,
        "group": false,
        "notify": "nameLocationChanged"
-      },
-      {
-       "name": "min",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "minChanged"
-      },
-      {
-       "name": "max",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "maxChanged"
-      },
-      {
-       "name": "scale",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "scaleChanged"
-      },
-      {
-       "name": "stable",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "stableChanged"
-      },
-      {
-       "name": "splitNumber",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "splitNumberChanged"
       },
       {
        "name": "inverse",
@@ -14083,18 +11959,6 @@
        "constant": false,
        "group": false,
        "notify": "labelRotateChanged"
-      },
-      {
-       "name": "labelInterval",
-       "type": "QVariant",
-       "kind": "value",
-       "list": false,
-       "readonly": false,
-       "final": false,
-       "required": false,
-       "constant": false,
-       "group": false,
-       "notify": "labelIntervalChanged"
       },
       {
        "name": "labelFormatter",
@@ -14359,6 +12223,66 @@
        "constant": false,
        "group": false,
        "notify": "plotAreaChanged"
+      },
+      {
+       "name": "min",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minChanged"
+      },
+      {
+       "name": "max",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "maxChanged"
+      },
+      {
+       "name": "splitNumber",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitNumberChanged"
+      },
+      {
+       "name": "scale",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "scaleChanged"
+      },
+      {
+       "name": "stable",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "stableChanged"
       },
       {
        "name": "minInterval",
