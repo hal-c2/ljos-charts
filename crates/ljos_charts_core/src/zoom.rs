@@ -30,6 +30,9 @@ pub struct SliderInfo {
     pub horizontal: bool,
     /// The window, in percent.
     pub window: [f64; 2],
+    /// How thick the handle beside the frame that moves the window is; 0
+    /// for none.
+    pub move_handle: f64,
 }
 
 impl SliderInfo {
@@ -74,17 +77,17 @@ impl SliderInfo {
                 self.frame.x,
                 self.frame.bottom(),
                 self.frame.w,
-                MOVE_HANDLE + 2.0,
+                self.move_handle + 2.0,
             )
         } else {
             Rect::new(
                 self.frame.right(),
                 self.frame.y,
-                MOVE_HANDLE + 2.0,
+                self.move_handle + 2.0,
                 self.frame.h,
             )
         };
-        if !grab.contains(p) && !move_band.contains(p) {
+        if !grab.contains(p) && !(self.move_handle > 0.0 && move_band.contains(p)) {
             return None;
         }
         let [a, b] = self.edges();
@@ -130,6 +133,32 @@ pub struct Zoom {
     pub opt: Value,
 }
 
+/// What a dataZoom does with an item outside its window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterMode {
+    /// Takes out an item with any value outside.
+    Filter,
+    /// Takes out an item whose values are all outside, on one side.
+    Weak,
+    /// Leaves it with no value.
+    Empty,
+    /// Draws it still.
+    None,
+}
+
+/// The `filterMode` of the first dataZoom on `axis`.
+pub fn filter_mode(option: &Value, axis: &str) -> FilterMode {
+    let zoom = zooms(option)
+        .into_iter()
+        .find(|z| z.axes.iter().any(|a| a == axis));
+    match zoom.as_ref().and_then(|z| text(&z.opt, "filterMode")) {
+        Some("weakFilter") => FilterMode::Weak,
+        Some("empty") => FilterMode::Empty,
+        Some("none") => FilterMode::None,
+        _ => FilterMode::Filter,
+    }
+}
+
 fn indices(v: Option<&Value>) -> Option<Vec<usize>> {
     match v? {
         Value::Number(n) => Some(vec![n.as_u64()? as usize]),
@@ -155,25 +184,38 @@ pub fn zooms(option: &Value) -> Vec<Zoom> {
             let mut axes: Vec<AxisKey> = Vec::new();
             match (&xs, &ys) {
                 (None, None) => {
-                    if text(z, "orient") == Some("vertical") {
-                        axes.push("y0".into());
+                    // `_fillAutoTargetAxisByOrient`: the first axis along it,
+                    // and the others that way in the same grid.
+                    let (key, d) = if text(z, "orient") == Some("vertical") {
+                        ("yAxis", 'y')
                     } else {
-                        axes.push("x0".into());
-                    }
+                        ("xAxis", 'x')
+                    };
+                    let all = list(option, key);
+                    let grid = |a: &Value| num(a, "gridIndex").unwrap_or(0.0);
+                    let first = all.first().map_or(0.0, |a| grid(a));
+                    axes.push(format!("{d}0"));
+                    axes.extend(
+                        (1..all.len())
+                            .filter(|i| grid(all[*i]) == first)
+                            .map(|i| format!("{d}{i}")),
+                    );
                 }
                 _ => {
                     axes.extend(xs.unwrap_or_default().into_iter().map(|i| format!("x{i}")));
                     axes.extend(ys.unwrap_or_default().into_iter().map(|i| format!("y{i}")));
                 }
             }
+            let min_span = num(z, "minSpan").unwrap_or(0.0).clamp(0.0, 100.0);
             Zoom {
                 index,
                 inside,
                 axes,
                 start: num(z, "start").unwrap_or(0.0),
                 end: num(z, "end").unwrap_or(100.0),
-                min_span: num(z, "minSpan").unwrap_or(0.0),
-                max_span: num(z, "maxSpan").unwrap_or(100.0),
+                min_span,
+                // Never under the least.
+                max_span: num(z, "maxSpan").unwrap_or(100.0).clamp(min_span, 100.0),
                 lock: crate::option::flag(z, "zoomLock").unwrap_or(false),
                 start_value: z.get("startValue").filter(|v| !v.is_null()).cloned(),
                 end_value: z.get("endValue").filter(|v| !v.is_null()).cloned(),
@@ -264,28 +306,19 @@ pub fn sliders(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, active: Option<us
             .copied()
             .unwrap_or([z.start, z.end]);
         let g = grid.rect;
+        let move_handle = num(&z.opt, "moveHandleSize")
+            .unwrap_or(MOVE_HANDLE)
+            .max(0.0);
         let defaults = if horizontal {
-            serde_json::json!({"left": g.x, "width": g.w, "top": ch - FILLER_SIZE - EDGE_GAP - MOVE_HANDLE, "height": FILLER_SIZE})
+            serde_json::json!({"right": cw - g.right(), "width": g.w, "top": ch - FILLER_SIZE - EDGE_GAP - move_handle, "height": FILLER_SIZE})
         } else {
-            serde_json::json!({"top": g.y, "height": g.h, "left": cw - FILLER_SIZE - EDGE_GAP - MOVE_HANDLE, "width": FILLER_SIZE})
+            serde_json::json!({"right": EDGE_GAP + move_handle, "width": FILLER_SIZE, "top": g.y, "height": g.h})
         };
-        let mut o = defaults;
-        if let (Value::Object(d), Value::Object(s)) = (&mut o, &z.opt) {
-            for k in ["left", "top", "right", "bottom", "width", "height"] {
-                if let Some(v) = s.get(k) {
-                    d.insert(k.to_owned(), v.clone());
-                }
-            }
-            if s.contains_key("bottom") && !s.contains_key("top") {
-                d.remove("top");
-            }
-            if s.contains_key("right") && !s.contains_key("left") {
-                d.remove("left");
-            }
-        }
+        let o = crate::layout::merged(&defaults, &z.opt);
         let frame =
             crate::layout::place(&o, Rect::new(0.0, 0.0, cw, ch), (FILLER_SIZE, FILLER_SIZE));
         let info = SliderInfo {
+            move_handle,
             index: z.index,
             axes: z.axes.clone(),
             frame,
@@ -380,11 +413,11 @@ fn draw_slider(
     };
     scene.rect(filler, Fill::Solid(fill));
     // The move handle, under (or beside) the frame.
-    if crate::option::flag(opt, "moveHandleSize").is_none() {
+    if s.move_handle > 0.0 {
         let mh = if s.horizontal {
-            Rect::new(a, f.bottom(), b - a, MOVE_HANDLE)
+            Rect::new(a, f.bottom(), b - a, s.move_handle)
         } else {
-            Rect::new(f.right(), a, MOVE_HANDLE, b - a)
+            Rect::new(f.right(), a, s.move_handle, b - a)
         };
         scene.rect(
             mh,
@@ -398,12 +431,12 @@ fn draw_slider(
     for e in [a, b] {
         let (bar, pill) = if s.horizontal {
             (
-                Rect::new(e - 0.5, f.y, 1.0, f.h + MOVE_HANDLE),
+                Rect::new(e - 0.5, f.y, 1.0, f.h + s.move_handle),
                 Rect::new(e - 4.0, f.y + f.h * 0.2, 8.0, f.h * 0.6),
             )
         } else {
             (
-                Rect::new(f.x, e - 0.5, f.w + MOVE_HANDLE, 1.0),
+                Rect::new(f.x, e - 0.5, f.w + s.move_handle, 1.0),
                 Rect::new(f.x + f.w * 0.2, e - 4.0, f.w * 0.6, 8.0),
             )
         };

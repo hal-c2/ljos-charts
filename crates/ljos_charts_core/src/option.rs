@@ -18,6 +18,23 @@ pub fn list<'a>(option: &'a Value, key: &str) -> Vec<&'a Value> {
     }
 }
 
+/// The items of a series' list `key`: objects, and the plain numbers and
+/// arrays ECharts takes in an object's place.
+pub fn items<'a>(option: &'a Value, key: &str) -> Vec<&'a Value> {
+    match option.get(key) {
+        Some(Value::Array(items)) => items.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// An item's value: its `value`, or the item itself where it is no object.
+pub fn item_value(item: &Value) -> &Value {
+    match item {
+        Value::Object(o) => o.get("value").unwrap_or(&Value::Null),
+        plain => plain,
+    }
+}
+
 /// The value at a dotted path, as `a.b.c`.
 pub fn at<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     let mut cur = v;
@@ -58,7 +75,7 @@ pub fn num_or(v: &Value, paths: &[&str], default: f64) -> f64 {
 }
 
 /// Keys whose lists merge item by item; any other list is replaced.
-const COMPONENT_LISTS: [&str; 12] = [
+const COMPONENT_LISTS: [&str; 14] = [
     "series",
     "xAxis",
     "yAxis",
@@ -71,6 +88,8 @@ const COMPONENT_LISTS: [&str; 12] = [
     "visualMap",
     "radar",
     "polar",
+    "parallel",
+    "parallelAxis",
 ];
 
 /// `setOption(next)` without `notMerge`: `next` laid over `base`.
@@ -143,5 +162,11 @@ mod tests {
         assert_eq!(o["series"][0]["type"], "bar");
         assert_eq!(o["series"][0]["data"], json!([4, 5]));
         assert_eq!(o["title"]["text"], "x");
+        let mut o = json!({"parallelAxis": [{"dim": 0, "name": "p"}, {"dim": 1, "name": "q"}]});
+        merge(&mut o, &json!({"parallelAxis": [{"min": 3}]}));
+        assert_eq!(
+            o["parallelAxis"],
+            json!([{"dim": 0, "name": "p", "min": 3}, {"dim": 1, "name": "q"}])
+        );
     }
 }

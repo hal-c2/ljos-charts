@@ -19,6 +19,10 @@ node bench/summary.mjs                               # the table of RESULTS.md
 
 `--only lines,scatter`, `--impl native,echarts-canvas` and `--duration 3000` narrow a run.
 
+A change is set against the commit before it in the same rounds, natively and on the web, with
+`--impl native-before,native,ljos-web-before,ljos-web`: `BENCH_BEFORE_BIN` and `BENCH_BEFORE_QML`
+name the other tree's `bench` binary and its `bench/qml`, `BENCH_BEFORE_URL` its `web:dev`.
+
 | File | What it is |
 |---|---|
 | [qml/Bench.qml](qml/Bench.qml) | the workloads as a Ljós scene, for native and ljos-web |

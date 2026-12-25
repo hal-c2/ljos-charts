@@ -16,7 +16,7 @@
 //! `graphHelper.ts` (`nodeScaleRatio`: nodes grow more slowly than the
 //! view) and `roamHelper.ts` (the view panned and zoomed by `roam`).
 
-use super::{boxed, item_color, number, value_of};
+use super::{boxed_plain, item_color, label_of, number, value_of, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::layout::{Fields, template};
@@ -110,7 +110,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     .into_iter()
     .filter_map(|l| Some((find(l.get("source"))?, find(l.get("target"))?, l)))
     .collect();
-    let b = boxed(opt, json!({"left": "center", "top": "center"}), area);
+    let b = boxed_plain(opt, json!({"left": "center", "top": "center"}), area);
     let b = if opt.get("width").is_none() && opt.get("right").is_none() && opt.get("left").is_none()
     {
         area
@@ -291,7 +291,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             }
         }
     }
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     // The person's pan and zoom, `[x, y, scale]`: a drawn point is
     // `scale * p + (x, y)`. It moves at once, not by a tween.
     let roam = ctx
@@ -300,14 +300,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         .and_then(|v| v.roam)
         .unwrap_or([0.0, 0.0, 1.0]);
     let view = |p: Point| Point::new(roam[0] + p.x * roam[2], roam[1] + p.y * roam[2]);
+    let moved = ctx.moves(s.index, opt, pos.len());
     let pos: Vec<Point> = pos
         .iter()
         .enumerate()
         .map(|(k, p)| {
-            let p = Point::new(
-                ctx.tween_value(s.index, k, 0, p.x),
-                ctx.tween_value(s.index, k, 1, p.y),
-            );
+            let p = Point::new(moved(k, 0, p.x, None), moved(k, 1, p.y, None));
             view(Point::new(
                 c.x + (p.x - c.x) * grow,
                 c.y + (p.y - c.y) * grow,
@@ -358,6 +356,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         let style = |p: &str| at(l, p).or_else(|| at(opt, p));
         let lit = hover.is_some_and(|h| h == a || h == bb);
+        let first = scene.len();
         let opacity = style("lineStyle.opacity")
             .and_then(Value::as_f64)
             .map_or(base_opacity, |o| o as f32);
@@ -494,7 +493,15 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 });
             }
         }
+        // `adjacency` holds a node's own links and the nodes at their ends.
+        let held = ctx.blur_item(s, |focus, h| focus == "adjacency" && (h == a || h == bb));
+        scene.fade_from(first, held);
     }
+    let joined = |k: usize, h: usize| {
+        links
+            .iter()
+            .any(|&(a, b, _)| (a == k && b == h) || (a == h && b == k))
+    };
     let symbol = text(opt, "symbol").unwrap_or("circle");
     let label_show = flag(opt, "label.show").unwrap_or(false);
     let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
@@ -505,10 +512,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let p = pos[k];
         let sz = symbol_size(it) * node_scale * if hover == Some(k) { 1.2 } else { 1.0 };
         let sym = text(it, "symbol").unwrap_or(symbol);
+        let first = scene.len();
         draw_symbol(scene, sym, p, sz, colors[k], ctx.theme.surface);
         let name = text(it, "name").unwrap_or_default().to_owned();
         let show = flag(it, "label.show").unwrap_or(label_show) || hover == Some(k);
-        if show && !name.is_empty() {
+        let words = show.then(|| label_of(s, &name, &value_text(it), ""));
+        if let Some(words) = words.flatten() {
             let (at_p, align, rot) = match circular_center
                 .filter(|_| flag(opt, "circular.rotateLabel").unwrap_or(false))
             {
@@ -526,7 +535,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             scene.text(Text {
                 at: at_p,
-                text: name.clone(),
+                text: words,
                 size,
                 color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
                 align,
@@ -535,13 +544,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 rotate: rot,
             });
         }
+        let held = ctx.blur_item(s, |focus, h| {
+            h == k || (focus == "adjacency" && joined(k, h))
+        });
+        scene.fade_from(first, held);
         out.hits.push(Hit {
             series: s.index,
             index: k,
             shape: HitShape::Circle(p, (sz / 2.0).max(5.0)),
             series_name: s.display_name().into(),
             name,
-            value: value_of(it).map(number).unwrap_or_default().into(),
+            value: value_text(it).into(),
             percent: None,
             color: colors[k],
             raw: it.get("value").cloned().unwrap_or(Value::Null).into(),

@@ -93,3 +93,51 @@ Feature: dataZoom shows a window of the data
     Then the method "zoomWindow" of the chart with 0 answers [0, 25]
     When the wheel turns 1 notch towards the person over the grid
     Then the method "zoomWindow" of the chart with 0 answers [0, 31.25]
+
+  Scenario: A window in percent on a value axis is of what the axis would show
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          id: amount
+      }
+      DataZoom {
+          kind: "inside"
+          axis: amount
+          start: 50
+          end: 100
+          filterMode: "none"
+      }
+      LineSeries {
+          values: [20, 60]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "axes.1.ticks.0" as 30
+
+  Scenario Outline: The wheel zooms as far as it is let
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C", "D", "E"]
+      }
+      ValueAxis {}
+      DataZoom {
+          kind: "inside"
+          <option>
+      }
+      BarSeries {
+          values: [1, 2, 3, 4, 5]
+      }
+      """
+    And 1 second passes
+    When the wheel turns 9 notches away from the person over the grid
+    Then the method "zoomWindow" of the chart with 0 answers <window>
+
+    Examples:
+      | option                    | window   |
+      | minSpan: 60               | [20, 80] |
+      | disabled: true            | [0, 100] |
+      | zoomOnMouseWheel: false   | [0, 100] |

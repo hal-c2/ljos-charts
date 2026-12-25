@@ -12,7 +12,7 @@
 //! Not ported: the roam, and folded nodes shrinking into their parent
 //! (they go at once; unfolded ones grow out of it).
 
-use super::{boxed, number, value_of};
+use super::{boxed, label_of, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef, path_key};
@@ -297,9 +297,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     };
     let label_show = flag(opt, "label.show").unwrap_or(true);
     let label_rotate = num(opt, "label.rotate").map(f64::to_radians);
-    // The name of a node, the nodes being at `pos` and its symbol `sz` wide.
+    // The label of a node, the nodes being at `pos` and its symbol `sz` wide.
     let name_at = |k: usize, pos: &[Point], sz: f64, size: f32| {
         let (n, p) = (&t.n[k], pos[k]);
+        let words = label_of(s, &n.name, &value_text(n.item), "")?;
         let gap = sz / 2.0 + 5.0;
         let open = !n.children.is_empty();
         let (at_p, align, baseline, rotate) = if radial {
@@ -323,16 +324,16 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             (at_p, align, baseline, 0.0)
         };
-        Text {
+        Some(Text {
             at: at_p,
-            text: n.name.clone(),
+            text: words,
             size,
             color: color(opt, "label.color").unwrap_or(ctx.theme.text_secondary),
             align,
             baseline,
             bold: false,
             rotate,
-        }
+        })
     };
     let own = boxed(
         opt,
@@ -351,14 +352,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         super::room(ctx, opt, at(opt, "label"), area, own, |b, size| {
             let pos: Vec<Point> = t.n.iter().map(|n| place_in(b, n)).collect();
             (0..pos.len())
-                .filter(|&k| !t.n[k].name.is_empty())
-                .map(|k| (pos[k], name_at(k, &pos, symbol_size, size)))
+                .filter_map(|k| Some((pos[k], name_at(k, &pos, symbol_size, size)?)))
                 .collect()
         })
     } else {
         own
     };
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let polar = |at: (f64, f64)| polar_in(b, at);
     let place = |n: &T| place_in(b, n);
     let horizontal = !matches!(orient, "TB" | "vertical" | "BT");
@@ -398,6 +398,24 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         width: num(opt, "lineStyle.width").unwrap_or(1.5),
     };
     let curve = num(opt, "lineStyle.curveness").unwrap_or(0.5);
+    // Whether the focus holds node `k` when `h` is the one hovered: `h`,
+    // and what `ancestor`, `descendant` or `relative` add.
+    let above = |mut k: usize, h: usize| loop {
+        if k == h {
+            break true;
+        }
+        match t.n[k].parent {
+            Some(p) => k = p,
+            None => break false,
+        }
+    };
+    let held = |k: usize| {
+        ctx.blur_item(s, |focus, h| {
+            k == h
+                || (matches!(focus, "descendant" | "relative") && above(k, h))
+                || (matches!(focus, "ancestor" | "relative") && h < t.n.len() && above(h, k))
+        })
+    };
     let polyline = !radial && text(opt, "edgeShape") == Some("polyline");
     for (k, n) in t.n.iter().enumerate() {
         let Some(p) = n.parent else { continue };
@@ -436,7 +454,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 z,
             );
         }
+        let first = scene.len();
         scene.stroke_path(path, edge);
+        // An edge is held with both its ends.
+        scene.fade_from(first, held(k).min(held(p)));
     }
     let symbol = text(opt, "symbol").unwrap_or("emptyCircle");
     let size = symbol_size;
@@ -451,10 +472,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let sz = if hovered { size * 1.4 } else { size };
         // A folded node with children is filled, an open one empty.
         let surface = if has_hidden { col } else { ctx.theme.surface };
+        let first = scene.len();
         draw_symbol(scene, symbol, p, sz, col, surface);
-        if label_show && !n.name.is_empty() {
-            scene.text(name_at(k, &pos, sz, label_size));
+        let label = label_show.then(|| name_at(k, &pos, sz, label_size));
+        if let Some(label) = label.flatten() {
+            scene.text(label);
         }
+        scene.fade_from(first, held(k));
         let shape = HitShape::Circle(p, (size / 2.0).max(6.0));
         if foldable && !list(n.item, "children").is_empty() {
             out.actions.push(ActionArea {
@@ -470,7 +494,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             shape,
             series_name: s.display_name().into(),
             name: n.name.clone(),
-            value: value_of(n.item).map(number).unwrap_or_default().into(),
+            value: value_text(n.item).into(),
             percent: None,
             color: col,
             raw: n.item.get("value").cloned().unwrap_or(Value::Null).into(),

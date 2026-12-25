@@ -12,7 +12,7 @@
 //! the zoom) and `Breadcrumb.ts` (the path from the root, its arrows and
 //! where it sits). Not ported: the roam, and labels on the upper levels.
 
-use super::{Node, boxed, item_color, number, root};
+use super::{Node, boxed, formatted, item_color, number, root};
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef};
 use crate::option::{at, color, flag, num, text};
@@ -284,7 +284,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         json!({"left": 20, "top": top, "right": 20, "bottom": bottom}),
         area,
     );
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let b = Rect::new(b.x, b.y, b.w * grow.max(0.01), b.h);
     let max_depth = num(opt, "leafDepth").map_or(usize::MAX, |d| d.max(1.0) as usize);
     let view = ctx.views.get(&s.index);
@@ -349,6 +349,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         Some(Value::String(s)) => Some(s.as_str()),
         _ => Some("zoomToNode"),
     };
+    let held = |index: usize, path: &NodePath| {
+        ctx.blur_item(s, |focus, h| {
+            index == h
+                || placed.get(h).is_some_and(|at| match focus {
+                    "ancestor" => at.path.starts_with(path),
+                    "descendant" => path.starts_with(&at.path),
+                    "relative" => at.path.starts_with(path) || path.starts_with(&at.path),
+                    _ => false,
+                })
+        })
+    };
     let mut drawn: Vec<(Rect, &NodePath)> = Vec::new();
     for (index, p) in placed.iter().enumerate() {
         let mut r = Rect::new(b.x + dx + p.rect.x, b.y + dy + p.rect.y, p.rect.w, p.rect.h);
@@ -365,6 +376,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             continue;
         };
         drawn.push((r, &p.path));
+        let first = scene.len();
         scene.rect(r, Fill::Solid(if p.leaf { p.color } else { p.border }));
         // `findTarget` takes the deepest node under the pointer, so a node
         // pushed later (deeper) is found first.
@@ -384,6 +396,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             });
         }
         if !p.leaf {
+            scene.fade_from(first, held(index, &p.path));
             continue;
         }
         let hovered = ctx
@@ -404,11 +417,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
         let line = f64::from(size) + 4.0;
         if flag(opt, "label.show").unwrap_or(true) && r.w > 20.0 && r.h > line {
-            let text_w = ctx.measure.width(name, size, false);
+            let words =
+                formatted(s, name, &number(p.node.value), "").unwrap_or_else(|| name.clone());
+            let text_w = ctx.measure.width(&words, size, false);
             if text_w + 10.0 <= r.w {
                 scene.text(Text {
                     at: Point::new(r.x + 5.0, r.y + 5.0),
-                    text: name.clone(),
+                    text: words,
                     size,
                     color: color(opt, "label.color").unwrap_or(Color::WHITE),
                     align: Align::Left,
@@ -418,6 +433,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 });
             }
         }
+        scene.fade_from(first, held(index, &p.path));
         out.hits.push(Hit {
             series: s.index,
             index,
@@ -522,12 +538,18 @@ fn breadcrumb(
     }
     let width: f64 =
         widths.iter().map(|(w, _)| w).sum::<f64>() + ITEM_GAP * (widths.len() as f64 - 1.0);
+    // It is in the middle of the bottom, unless told of another edge.
+    let edge = |k: &str| at(opt, &format!("breadcrumb.{k}")).filter(|v| !v.is_null());
+    let or = |own: Option<&Value>, other: &str, default: Value| match own {
+        None if edge(other).is_none() => default,
+        own => own.cloned().unwrap_or(Value::Null),
+    };
     let box_ = crate::layout::place(
         &json!({
-            "left": at(opt, "breadcrumb.left").cloned().unwrap_or(json!("center")),
-            "right": at(opt, "breadcrumb.right").cloned().unwrap_or(Value::Null),
-            "top": at(opt, "breadcrumb.top").cloned().unwrap_or(Value::Null),
-            "bottom": at(opt, "breadcrumb.bottom").cloned().unwrap_or(json!(15)),
+            "left": or(edge("left"), "right", json!("center")),
+            "right": edge("right"),
+            "top": edge("top"),
+            "bottom": or(edge("bottom"), "top", json!(15)),
             "width": width,
             "height": height,
         }),

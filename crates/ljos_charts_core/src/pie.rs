@@ -24,9 +24,11 @@ pub struct Slice {
 }
 
 /// The items of a pie series, coloured by item as `colorBy: 'data'` does.
-pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
-    let data = series_data(series, &ctx.datasets, Shape::Named, nth);
-    data.into_iter()
+/// The series' own colour, where it has one, is every item's.
+pub fn slices(ctx: &Ctx, series: &Value) -> Vec<Slice> {
+    let own = crate::option::color(series, "itemStyle.color");
+    series_data(series, Shape::Named)
+        .into_iter()
         .enumerate()
         .map(|(i, d)| {
             let value = d.get(0).num().unwrap_or(f64::NAN);
@@ -34,6 +36,7 @@ pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
             let style = d.item.as_ref().and_then(|v| v.get("itemStyle"));
             let color = style
                 .and_then(|s| crate::option::color(s, "color"))
+                .or(own)
                 .unwrap_or_else(|| ctx.theme.series_color(i));
             Slice {
                 name,
@@ -46,13 +49,10 @@ pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
 }
 
 pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
-    let mut nth = 0;
     for s in ctx.series().into_iter().filter(|s| s.kind == "pie") {
-        let on_dataset = s.opt.get("data").is_none();
-        pie(ctx, scene, out, area, s.index, s.opt, nth, s.display_name());
-        if on_dataset {
-            nth += 1;
-        }
+        let first = scene.len();
+        pie(ctx, scene, out, area, &s);
+        scene.fade_from(first, ctx.blur_series(&s));
     }
 }
 
@@ -147,18 +147,15 @@ struct Laid {
     r1: f64,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn pie(
     ctx: &Ctx,
     scene: &mut Scene,
     out: &mut Layout,
     area: Rect,
-    si: usize,
-    opt: &Value,
-    nth: usize,
-    series_name: &str,
+    series: &crate::model::SeriesRef,
 ) {
-    let items = slices(ctx, opt, nth);
+    let (si, opt, series_name) = (series.index, series.opt, series.display_name());
+    let items = slices(ctx, opt);
     let (w, h) = (area.w, area.h);
     let center = match opt.get("center") {
         Some(Value::Array(c)) if c.len() == 2 => (
@@ -189,6 +186,7 @@ fn pie(
     let pad = num(opt, "padAngle").unwrap_or(0.0).to_radians();
     let rose = text(opt, "roseType");
 
+    let moved = ctx.moves(si, opt, items.len());
     let off = |s: &Slice| ctx.hidden.contains(&s.name) || !s.value.is_finite();
     let targets: Vec<Option<f64>> = items
         .iter()
@@ -197,11 +195,11 @@ fn pie(
     let values: Vec<f64> = targets
         .iter()
         .enumerate()
-        .map(|(k, v)| ctx.tween_value(si, k, 0, v.unwrap_or(0.0)))
+        .map(|(k, v)| moved(k, 0, v.unwrap_or(0.0), None))
         .collect();
     let max = values.iter().copied().fold(0.0, f64::max);
     let total: f64 = values.iter().sum();
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, items.len());
     let ends = Shares {
         start,
         sweep: sweep(start, end, clockwise),
@@ -222,8 +220,8 @@ fn pie(
         .map(|(k, ends)| {
             let to = ends.unwrap_or((settled, settled));
             settled = to.1;
-            let a0 = ctx.tween_value_from(si, k, 1, to.0, before);
-            let a1 = ctx.tween_value_from(si, k, 2, to.1, before);
+            let a0 = moved(k, 1, to.0, before);
+            let a1 = moved(k, 2, to.1, before);
             before = ctx.shown_before(si, k, 2).or(before);
             (ends.is_some() || a0 != a1).then_some((a0, a1))
         })
@@ -252,7 +250,6 @@ fn pie(
     let border_w =
         num(opt, "itemStyle.borderWidth").unwrap_or(if r0 > 0.0 || pad > 0.0 { 0.0 } else { 1.0 });
     let border_c = crate::option::color(opt, "itemStyle.borderColor").unwrap_or(ctx.theme.surface);
-    let radius_corner = num(opt, "itemStyle.borderRadius").unwrap_or(0.0);
     let scale_size = num(opt, "emphasis.scaleSize").unwrap_or(5.0);
     let label_show = flag(opt, "label.show").unwrap_or(true);
     let label_pos = text(opt, "label.position").unwrap_or("outside");
@@ -276,9 +273,13 @@ fn pie(
         };
         let cc = Point::new(c.x + shift * mid.cos(), c.y + shift * mid.sin());
         let r1 = if hovered { l.r1 + scale_size } else { l.r1 };
-        let mut path = sector(cc, l.r0, r1, l.a0, l.a1, radius_corner);
-        path.close();
         let style = s.item.as_ref().and_then(|v| v.get("itemStyle"));
+        let radius = style
+            .and_then(|st| st.get("borderRadius"))
+            .or(at(opt, "itemStyle.borderRadius"));
+        let corners = sector_corners(radius, r1, clockwise);
+        let mut path = sector(cc, l.r0, r1, l.a0, l.a1, corners);
+        path.close();
         let fill = fill_of(
             style.and_then(|st| st.get("color")),
             Rect::new(cc.x - r1, cc.y - r1, r1 * 2.0, r1 * 2.0),
@@ -297,6 +298,8 @@ fn pie(
             fill: Some(fill.faded(opacity)),
             stroke,
         });
+        let mark = scene.len() - 1;
+        scene.fade_from(mark, ctx.blur_item(series, |_, h| h == l.k));
         let pct = if total > 0.0 {
             round(values[l.k] / total * 100.0, 2)
         } else {
@@ -334,7 +337,7 @@ fn pie(
             labels.push((l, cc, mid, label));
         }
     }
-    scene.fade_from(first, ctx.entrance_opacity());
+    scene.fade_from(first, ctx.entrance_opacity(opt, items.len()));
 
     // Labels.
     let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
@@ -350,6 +353,7 @@ fn pie(
                     color.unwrap_or(ctx.theme.text_on(items[l.k].color)),
                 )
             };
+            let first = scene.len();
             scene.text(Text {
                 at: at_pt,
                 text: label,
@@ -360,6 +364,7 @@ fn pie(
                 bold: false,
                 rotate: 0.0,
             });
+            scene.fade_from(first, ctx.blur_item(series, |_, h| h == l.k));
         }
         return;
     }
@@ -369,6 +374,7 @@ fn pie(
     let line_h = f64::from(size) * 1.3;
     // (side, y, the bend, the edge point, label, colour)
     struct Outer {
+        k: usize,
         right: bool,
         y: f64,
         edge: Point,
@@ -383,6 +389,7 @@ fn pie(
             let edge = Point::new(cc.x + l.r1 * cos, cc.y + l.r1 * sin);
             let bend = Point::new(cc.x + (l.r1 + len1) * cos, cc.y + (l.r1 + len1) * sin);
             Outer {
+                k: l.k,
                 right: cos >= 0.0,
                 y: bend.y,
                 edge,
@@ -420,6 +427,7 @@ fn pie(
         }
     }
     for o in outer {
+        let first = scene.len();
         let bend = Point::new(o.bend.x, o.y);
         let end = Point::new(
             if o.right {
@@ -455,13 +463,98 @@ fn pie(
             bold: false,
             rotate: 0.0,
         });
+        scene.fade_from(first, ctx.blur_item(series, |_, h| h == o.k));
     }
 }
 
-/// A ring sector from `a0` to `a1` (screen radians, `a0 < a1`).
-pub fn sector(c: Point, r0: f64, r1: f64, a0: f64, a1: f64, corner: f64) -> Path {
+/// `borderRadius` as [`sector`] takes it. One is for every corner; a list is
+/// inner before outer, its start before its end as the pie goes round
+/// (`getSectorCornerRadius` in `src/chart/helper/sectorHelper.ts` and
+/// zrender's `normalizeCornerRadius`). A percentage is of the outer radius.
+fn sector_corners(v: Option<&Value>, r1: f64, clockwise: bool) -> [f64; 4] {
+    let n = |v: &Value| parse_percent(v, r1).unwrap_or(0.0).max(0.0);
+    let [is, ie, os, oe] = match v {
+        Some(Value::Array(a)) => match a.iter().map(n).collect::<Vec<_>>()[..] {
+            [] => [0.0; 4],
+            [a] => [a, a, 0.0, 0.0],
+            [a, b] => [a, a, b, b],
+            [a, b, c] => [a, b, c, c],
+            [a, b, c, d, ..] => [a, b, c, d],
+        },
+        Some(v) => [n(v); 4],
+        None => [0.0; 4],
+    };
+    if clockwise {
+        [is, ie, os, oe]
+    } else {
+        [ie, is, oe, os]
+    }
+}
+
+/// Where two lines cross, each through two points, unless they are parallel.
+fn crossing(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
+    let (da, db) = (minus(a[1], a[0]), minus(b[1], b[0]));
+    let t = db.y * da.x - db.x * da.y;
+    (t * t >= 1e-4).then(|| {
+        let along = (db.x * (a[0].y - b[0].y) - db.y * (a[0].x - b[0].x)) / t;
+        a[0].lerp(a[1], along)
+    })
+}
+
+fn minus(a: Point, b: Point) -> Point {
+    Point::new(a.x - b.x, a.y - b.y)
+}
+
+/// The circle that rounds one corner of a sector, about the sector's centre:
+/// its own centre, and from there where it leaves the straight side and where
+/// it meets the arc.
+struct Corner {
+    c: Point,
+    side: Point,
+    arc: Point,
+}
+
+/// The circle of radius `cr` that touches both the line from `a` to `b` and
+/// the arc of `radius`, outside it when `cr` is negative
+/// (`computeCornerTangents` in zrender's `roundSector.ts`).
+fn corner(a: Point, b: Point, radius: f64, cr: f64) -> Corner {
+    let d = minus(a, b);
+    let lo = cr / d.x.hypot(d.y);
+    let (ox, oy) = (lo * d.y, -lo * d.x);
+    let p = Point::new(a.x + ox, a.y + oy);
+    let q = Point::new(b.x + ox, b.y + oy);
+    let mid = p.lerp(q, 0.5);
+    let d = minus(q, p);
+    let d2 = d.x * d.x + d.y * d.y;
+    let r = radius - cr;
+    let s = p.x * q.y - q.x * p.y;
+    let root = (r * r * d2 - s * s).max(0.0).sqrt() * if d.y < 0.0 { -1.0 } else { 1.0 };
+    let one = Point::new((s * d.y - d.x * root) / d2, (-s * d.x - d.y * root) / d2);
+    let other = Point::new((s * d.y + d.x * root) / d2, (-s * d.x + d.y * root) / d2);
+    let far = |p: Point| minus(p, mid).x.hypot(minus(p, mid).y);
+    let c = if far(one) > far(other) { other } else { one };
+    let out = radius / r - 1.0;
+    Corner {
+        c,
+        side: Point::new(-ox, -oy),
+        arc: Point::new(c.x * out, c.y * out),
+    }
+}
+
+impl Corner {
+    /// The way to where it meets the arc, from the sector's centre.
+    fn on_arc(&self) -> f64 {
+        (self.c.y + self.arc.y).atan2(self.c.x + self.arc.x)
+    }
+}
+
+/// A ring sector from `a0` to `a1` (screen radians, `a0 < a1`), its corners
+/// rounded by the radii in `corners`: the inner ones at `a0` and `a1`, then
+/// the outer ones (zrender `src/graphic/helper/roundSector.ts`). A whole ring
+/// has none.
+pub fn sector(c: Point, r0: f64, r1: f64, a0: f64, a1: f64, corners: [f64; 4]) -> Path {
+    const LEAST: f64 = 1e-4;
     let mut p = Path::new();
-    let _ = corner;
     if a1 - a0 >= TAU - 1e-9 {
         p.arc(c, r1, 0.0, PI, true);
         p.arc(c, r1, PI, TAU, false);
@@ -473,11 +566,78 @@ pub fn sector(c: Point, r0: f64, r1: f64, a0: f64, a1: f64, corner: f64) -> Path
         }
         return p;
     }
-    p.arc(c, r1, a0, a1, true);
-    if r0 > 0.0 {
-        p.arc(c, r0, a1, a0, false);
+    let half = (r1 - r0).abs() / 2.0;
+    let [is, ie, os, oe] = corners.map(|r| r.min(half));
+    let (outer, inner) = (os.max(oe), is.max(ie));
+    let (mut most_outer, mut most_inner) = (outer, inner);
+    let on = |r: f64, a: f64| Point::new(r * a.cos(), r * a.sin());
+    let (start, end) = ([on(r1, a0), on(r0, a0)], [on(r1, a1), on(r0, a1)]);
+    let round = a1 - a0 > LEAST && outer.max(inner) > LEAST;
+    // In a narrow one the two corners at an end meet before they are whole.
+    if round
+        && a1 - a0 < PI
+        && let Some(tip) = crossing(start, end)
+    {
+        let (u, v) = (minus(start[0], tip), minus(end[0], tip));
+        let cos = (u.x * v.x + u.y * v.y) / (u.x.hypot(u.y) * v.x.hypot(v.y));
+        let a = 1.0 / (cos.clamp(-1.0, 1.0).acos() / 2.0).sin();
+        let b = tip.x.hypot(tip.y);
+        most_outer = outer.min((r1 - b) / (a + 1.0));
+        most_inner = inner.min((r0 - b) / (a - 1.0));
+    }
+    // Round one corner's own circle, clockwise as a canvas goes.
+    let turn = |p: &mut Path, k: &Corner, r: f64, from: Point, to: Point, first: bool| {
+        let (from, mut to) = (from.y.atan2(from.x), to.y.atan2(to.x));
+        while to < from - 1e-9 {
+            to += TAU;
+        }
+        p.arc(Point::new(c.x + k.c.x, c.y + k.c.y), r, from, to, first);
+    };
+    if round && most_outer > LEAST {
+        let (rs, re) = (os.min(most_outer), oe.min(most_outer));
+        let k0 = corner(start[1], start[0], r1, rs);
+        let k1 = corner(end[0], end[1], r1, re);
+        if most_outer < outer && rs == re {
+            turn(&mut p, &k0, most_outer, k0.side, k1.side, true);
+        } else {
+            let (from, mut to) = (k0.on_arc(), k1.on_arc());
+            while to < from - 1e-9 {
+                to += TAU;
+            }
+            if rs > 0.0 {
+                turn(&mut p, &k0, rs, k0.side, k0.arc, true);
+            }
+            p.arc(c, r1, from, to, rs <= 0.0);
+            if re > 0.0 {
+                turn(&mut p, &k1, re, k1.arc, k1.side, false);
+            }
+        }
     } else {
+        p.arc(c, r1, a0, a1, true);
+    }
+    if r0 <= 0.0 {
         p.line_to(c);
+    } else if round && most_inner > LEAST {
+        let (rs, re) = (is.min(most_inner), ie.min(most_inner));
+        let k0 = corner(end[1], end[0], r0, -re);
+        let k1 = corner(start[0], start[1], r0, -rs);
+        if most_inner < inner && rs == re {
+            turn(&mut p, &k0, most_inner, k0.side, k1.side, false);
+        } else {
+            let (mut from, to) = (k0.on_arc(), k1.on_arc());
+            while from < to - 1e-9 {
+                from += TAU;
+            }
+            if re > 0.0 {
+                turn(&mut p, &k0, re, k0.side, k0.arc, false);
+            }
+            p.arc(c, r0, from, to, false);
+            if rs > 0.0 {
+                turn(&mut p, &k1, rs, k1.arc, k1.side, false);
+            }
+        }
+    } else {
+        p.arc(c, r0, a1, a0, false);
     }
     p
 }
@@ -485,11 +645,98 @@ pub fn sector(c: Point, r0: f64, r1: f64, a0: f64, a1: f64, corner: f64) -> Path
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_sector_is_closed_round_its_centre() {
-        let p = sector(Point::new(0.0, 0.0), 0.0, 10.0, 0.0, PI / 2.0, 0.0);
+        let p = sector(Point::new(0.0, 0.0), 0.0, 10.0, 0.0, PI / 2.0, [0.0; 4]);
         assert!(p.segs.len() >= 3);
+    }
+
+    /// Where zrender's `roundSector` starts and ends its pieces, for a ring
+    /// or a slice of radius 100.
+    #[test]
+    fn a_sector_s_corners_are_round_as_zrender_s_are() {
+        let has = |r0: f64, [a0, a1]: [f64; 2], corners: [f64; 4], want: &[(f64, f64)]| {
+            let p = sector(Point::new(0.0, 0.0), r0, 100.0, a0, a1, corners).points();
+            for &(x, y) in want {
+                let near = |p: &Point| (p.x - x).abs() < 2e-3 && (p.y - y).abs() < 2e-3;
+                assert!(p.iter().any(near), "no {x}, {y} in {p:?}");
+            }
+        };
+        let quarter = [0.0, PI / 2.0];
+        let outer = [
+            (89.443, 0.0),
+            (99.381, 11.111),
+            (11.111, 99.381),
+            (0.0, 89.443),
+        ];
+        let inner = [
+            (0.0, 59.161),
+            (8.333, 49.301),
+            (49.301, 8.333),
+            (59.161, 0.0),
+        ];
+        has(50.0, quarter, [10.0; 4], &outer);
+        has(50.0, quarter, [10.0; 4], &inner);
+        has(0.0, quarter, [10.0; 4], &outer);
+        has(0.0, quarter, [10.0; 4], &[(0.0, 0.0)]);
+        has(
+            50.0,
+            quarter,
+            [4.0, 6.0, 8.0, 10.0],
+            &[
+                (91.652, 0.0),
+                (99.621, 8.696),
+                (11.111, 99.381),
+                (0.0, 89.443),
+                (0.0, 55.678),
+                (5.357, 49.712),
+                (49.863, 3.704),
+                (53.852, 0.0),
+            ],
+        );
+        // Two corners that meet are one round end.
+        has(
+            50.0,
+            [0.0, 0.1],
+            [20.0; 4],
+            &[
+                (95.121, 0.0),
+                (94.646, 9.496),
+                (52.302, 5.248),
+                (52.565, 0.0),
+            ],
+        );
+        has(
+            50.0,
+            [-1.0, 3.0],
+            [10.0; 4],
+            &[
+                (48.326, -75.263),
+                (63.045, -77.623),
+                (-96.818, 25.025),
+                (-88.548, 12.622),
+                (-58.569, 8.349),
+                (-47.631, 15.207),
+                (33.650, -36.983),
+                (31.965, -49.782),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_list_of_corners_is_inner_before_outer_and_a_percentage_of_the_radius() {
+        let of = |v: Value, clockwise: bool| sector_corners(Some(&v), 200.0, clockwise);
+        assert_eq!(of(json!(4), true), [4.0; 4]);
+        assert_eq!(of(json!("10%"), true), [20.0; 4]);
+        assert_eq!(of(json!([4]), true), [4.0, 4.0, 0.0, 0.0]);
+        assert_eq!(of(json!([4, 6]), true), [4.0, 4.0, 6.0, 6.0]);
+        assert_eq!(of(json!([4, 6, 8]), true), [4.0, 6.0, 8.0, 8.0]);
+        assert_eq!(of(json!([4, 6, 8, "5%"]), true), [4.0, 6.0, 8.0, 10.0]);
+        // The start is where the pie starts, whichever way it goes.
+        assert_eq!(of(json!([4, 6, 8, 10]), false), [6.0, 4.0, 10.0, 8.0]);
+        assert_eq!(sector_corners(None, 200.0, true), [0.0; 4]);
     }
 
     /// The start and end of each item in ECharts' degrees less the turns its

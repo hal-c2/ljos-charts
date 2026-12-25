@@ -50,6 +50,7 @@ pub fn from_option(option: &Json, root: &str) -> Result<String, ImportError> {
         "xAxis",
         "yAxis",
         "radar",
+        "parallel",
         "parallelAxis",
         "dataZoom",
         "visualMap",
@@ -122,7 +123,7 @@ struct Writer {
 /// The elements other elements name by index, which get ids.
 fn referenced(o: &Map<String, Json>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for slot in ["series", "dataZoom", "xAxis", "yAxis"] {
+    for slot in ["series", "dataZoom", "xAxis", "yAxis", "parallelAxis"] {
         for item in o.get(slot).map(list).unwrap_or_default() {
             let Some(item) = item.as_object() else {
                 continue;
@@ -131,11 +132,17 @@ fn referenced(o: &Map<String, Json>) -> BTreeSet<String> {
                 ("xAxisIndex", "xAxis"),
                 ("yAxisIndex", "yAxis"),
                 ("gridIndex", "grid"),
+                ("radarIndex", "radar"),
+                ("parallelIndex", "parallel"),
                 ("datasetIndex", "dataset"),
             ] {
+                // An index of what the option leaves out, `gridIndex: 0` with
+                // no `grid`, is the one there always is.
+                let written = o.get(target).map_or(0, |t| list(t).len()) as u64;
                 out.extend(
                     indices(item.get(key))
                         .iter()
+                        .filter(|i| **i < written)
                         .map(|i| format!("{target}{i}")),
                 );
             }
@@ -176,9 +183,14 @@ struct Element<'a> {
 impl Element<'_> {
     fn description(&self) -> Option<&'static Description> {
         let ty = self.obj.get("type").and_then(Json::as_str);
+        // An axis with categories is one of categories, as ECharts takes it.
+        let axis = if self.obj.contains_key("data") {
+            "category"
+        } else {
+            "value"
+        };
         let (slot, kind) = match self.slot {
-            "xAxis" => ("axis", Some(ty.unwrap_or("category"))),
-            "yAxis" => ("axis", Some(ty.unwrap_or("value"))),
+            "xAxis" | "yAxis" => ("axis", Some(ty.unwrap_or(axis))),
             "series" => ("series", Some(ty.unwrap_or("line"))),
             "visualMap" => {
                 let piecewise = ty == Some("piecewise")
@@ -264,11 +276,22 @@ impl Element<'_> {
                 },
             ),
             ("gridIndex", "grid", "plotArea"),
+            ("radarIndex", "radar", "radarAxes"),
+            ("parallelIndex", "parallel", "parallelArea"),
             ("datasetIndex", "dataset", "dataset"),
         ];
         for (key, slot, prop) in refs {
+            // Not one this element has: said as not known below.
+            if !d.fields.iter().any(|(f, _, _)| camel(f) == prop) {
+                continue;
+            }
             if let Some(i) = indices(o.get(key)).first() {
-                out.push(format!("{prop}: {slot}{i}"));
+                let id = format!("{slot}{i}");
+                if self.ids.contains(&id) {
+                    out.push(format!("{prop}: {id}"));
+                } else if *i > 0 {
+                    continue;
+                }
                 used.push(key.to_owned());
             }
         }
@@ -314,23 +337,13 @@ impl Element<'_> {
     fn data(&self, d: &Description, out: &mut Vec<String>, used: &mut Vec<String>) {
         let o = self.obj;
         let kind = d.kind.unwrap_or("line");
-        if let Some(Json::Object(enc)) = o.get("encode") {
-            for (key, prop) in [
-                ("x", "xRole"),
-                ("y", "valueRole"),
-                ("itemName", "nameRole"),
-                ("value", "valueRole"),
-            ] {
-                if let Some(v) = enc.get(key)
-                    && v.is_string()
-                {
-                    out.push(format!("{prop}: {}", literal(v, Kind::Text)));
-                    used.push(format!("encode.{key}"));
-                }
-            }
-        }
         let tree = matches!(kind, "tree" | "treemap" | "sunburst");
         let graph = matches!(kind, "graph" | "sankey");
+        // QML has no `null` for a text: `none` says it.
+        if kind == "sankey" && o.get("sort").is_some_and(Json::is_null) {
+            out.push("sort: \"none\"".into());
+            used.push("sort".into());
+        }
         if graph {
             for (key, prop) in [
                 ("data", "nodes"),
@@ -346,7 +359,8 @@ impl Element<'_> {
             return;
         }
         let Some(data) = o.get("data") else {
-            if self.has_dataset && !o.contains_key("datasetIndex") {
+            let reads = d.fields.iter().any(|(f, _, _)| *f == "dataset");
+            if self.has_dataset && reads && !o.contains_key("datasetIndex") {
                 out.push("dataset: dataset0".into());
             }
             return;
@@ -616,6 +630,42 @@ mod tests {
     }
 
     #[test]
+    fn an_axis_without_a_type_is_one_of_categories_only_with_some() {
+        let written = |x: Json| {
+            let option =
+                json!({ "xAxis": x, "yAxis": {}, "series": [{ "type": "line", "data": [1] }] });
+            from_option(&option, "Chart").unwrap()
+        };
+        assert!(!written(json!({})).contains("CategoryAxis"));
+        assert!(
+            written(json!({ "data": ["A"] }))
+                .contains("CategoryAxis {\n        categories: [\"A\"]")
+        );
+    }
+
+    #[test]
+    fn radars_and_parallels_are_named_by_id() {
+        let axes = |i: u8| json!({ "indicator": [{ "name": "a" }], "startAngle": i });
+        let qml = from_option(
+            &json!({
+                "radar": [axes(1), axes(2)],
+                "parallel": [{ "left": 1 }, { "left": 2 }],
+                "parallelAxis": [{ "dim": 0, "parallelIndex": 1 }],
+                "series": [
+                    { "type": "radar", "radarIndex": 1, "data": [{ "value": [1] }] },
+                    { "type": "parallel", "parallelIndex": 1, "data": [[1]] }
+                ]
+            }),
+            "Chart",
+        )
+        .unwrap();
+        for line in ["id: radar1", "radarAxes: radar1", "id: parallel1"] {
+            assert!(qml.lines().any(|l| l.trim() == line), "no {line} in {qml}");
+        }
+        assert_eq!(qml.matches("parallelArea: parallel1").count(), 2, "{qml}");
+    }
+
+    #[test]
     fn a_number_or_a_share_is_written_as_it_was() {
         let qml = from_option(
             &json!({
@@ -640,5 +690,32 @@ mod tests {
         ] {
             assert!(qml.lines().any(|l| l.trim() == line), "no {line} in {qml}");
         }
+    }
+
+    #[test]
+    fn a_table_is_named_by_the_series_that_read_one() {
+        let table = json!({ "source": [["day", "sold"], ["Mon", 3]] });
+        let qml = from_option(
+            &json!({
+                "dataset": table,
+                "series": [
+                    { "type": "funnel", "encode": { "value": "sold" } },
+                    { "type": "sankey", "data": [], "links": [], "sort": null }
+                ]
+            }),
+            "Chart",
+        )
+        .unwrap();
+        assert_eq!(qml.matches("dataset: dataset0").count(), 1, "{qml}");
+        assert!(qml.contains("encode: ({ value: \"sold\" })"), "{qml}");
+        assert!(qml.contains("sort: \"none\""), "{qml}");
+        let e = from_option(
+            &json!({ "dataset": table, "series": [{ "type": "graph", "datasetIndex": 0, "data": [] }] }),
+            "Chart",
+        );
+        assert_eq!(
+            e,
+            Err(ImportError::Unknown(vec!["series[0].datasetIndex".into()]))
+        );
     }
 }

@@ -59,3 +59,31 @@ Feature: A colour map's handles and pieces choose the values shown
       Given the colour map's piece 0 is clicked
       When the colour map's piece 0 is clicked
       Then the chart shows 36 items
+
+  Rule: A map colours by the dimension it names
+    # https://echarts.apache.org/en/option.html#visualMap-continuous.dimension
+    # Without one it takes the last, the cell's value.
+
+    Scenario: The cells take the colour of their column
+      Given a chart of:
+        """qml
+        CategoryAxis {
+            categories: ["A", "B"]
+        }
+        CategoryAxis {
+            dimension: "y"
+            categories: ["m", "n"]
+        }
+        ColorScale {
+            min: 0
+            max: 1
+            dimension: 0
+            colors: ["#000000", "#ffffff"]
+        }
+        HeatmapSeries {
+            items: [[0, 0, 5], [1, 1, 5]]
+        }
+        """
+      And 1 second passes
+      Then the chart describes "items.0.color" as "rgba(0,0,0,1)"
+      And the chart describes "items.1.color" as "rgba(255,255,255,1)"

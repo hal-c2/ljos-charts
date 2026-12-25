@@ -16,15 +16,41 @@
 
 use super::{boxed, number};
 use crate::color::Color;
+use crate::data::Cell;
 use crate::model::{BrushArea, BrushScale, Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, list, num, text};
 use crate::scale::{Fixed, IntervalScale};
 use crate::scene::{Align, Baseline, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 enum AxisScale {
     Value(IntervalScale),
-    Category(Vec<String>),
+    Category {
+        names: Vec<String>,
+        /// Whether they are the axis's `data`, not those of its column.
+        written: bool,
+    },
+}
+
+/// An axis of categories: of those in its `data`, else of those in its
+/// column of `rows`, each once.
+fn categories(data: Option<&Value>, rows: &[Vec<Value>], dim: usize) -> AxisScale {
+    let label = |v: &Value| Cell::from_json(v).label();
+    let data = data.and_then(Value::as_array);
+    let names = match data {
+        Some(data) => (data.iter())
+            .map(|v| label(v.get("value").unwrap_or(v)))
+            .collect(),
+        None => {
+            let mut seen = HashSet::new();
+            let column = rows.iter().filter_map(|r| r.get(dim));
+            let names = column.filter(|v| !v.is_null()).map(label);
+            names.filter(|name| seen.insert(name.clone())).collect()
+        }
+    };
+    let written = data.is_some();
+    AxisScale::Category { names, written }
 }
 
 impl AxisScale {
@@ -33,17 +59,26 @@ impl AxisScale {
     fn brushed(&self, v: &Value) -> Option<f64> {
         match self {
             AxisScale::Value(_) => v.as_f64().or_else(|| v.as_str()?.parse().ok()),
-            AxisScale::Category(c) => {
-                let label = crate::data::Cell::from_json(v).label();
-                c.iter().position(|n| *n == label).map(|i| i as f64)
-            }
+            // `OrdinalMeta.parseAndCollect`: a number is the place of one of
+            // the names an axis was given, anything else is one of them.
+            AxisScale::Category { names, written } => match v.as_f64().filter(|_| *written) {
+                Some(place) => {
+                    let place = (place + 0.5).floor();
+                    (0.0..names.len() as f64).contains(&place).then_some(place)
+                }
+                None if v.is_null() => None,
+                None => {
+                    let name = Cell::from_json(v).label();
+                    names.iter().position(|n| *n == name).map(|i| i as f64)
+                }
+            },
         }
     }
 
     fn brush_scale(&self) -> BrushScale {
         match self {
             AxisScale::Value(s) => BrushScale::Linear(s.extent[0], s.extent[1]),
-            AxisScale::Category(c) => BrushScale::Ordinal(c.len()),
+            AxisScale::Category { names, .. } => BrushScale::Ordinal(names.len()),
         }
     }
 
@@ -51,23 +86,13 @@ impl AxisScale {
     fn t_of(&self, x: f64) -> f64 {
         match self {
             AxisScale::Value(s) => s.normalize(x),
-            AxisScale::Category(c) => (x + 0.5) / c.len().max(1) as f64,
+            AxisScale::Category { names, .. } => (x + 0.5) / names.len().max(1) as f64,
         }
     }
 
     /// 0 at the low end to 1 at the high end.
     fn t(&self, v: &Value) -> Option<f64> {
-        match self {
-            AxisScale::Value(s) => {
-                let x = v.as_f64().or_else(|| v.as_str()?.parse().ok())?;
-                Some(s.normalize(x))
-            }
-            AxisScale::Category(c) => {
-                let label = crate::data::Cell::from_json(v).label();
-                let i = c.iter().position(|n| *n == label)? as f64;
-                Some((i + 0.5) / c.len().max(1) as f64)
-            }
-        }
+        self.brushed(v).map(|x| self.t_of(x))
     }
 }
 
@@ -126,14 +151,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         .iter()
         .map(|a| {
             let dim = num(a, "dim").unwrap_or(0.0) as usize;
-            if get(a, "type").as_ref().and_then(Value::as_str) == Some("category") {
-                let cats = get(a, "data")
-                    .and_then(|d| d.as_array().cloned())
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|v| crate::data::Cell::from_json(v.get("value").unwrap_or(v)).label())
-                    .collect();
-                return AxisScale::Category(cats);
+            // `getAxisType`: with names and no type it is one of categories.
+            let kind = get(a, "type");
+            let named = match kind.as_ref().and_then(Value::as_str) {
+                Some(kind) => kind == "category",
+                None => get(a, "data").is_some_and(|d| !d.is_null()),
+            };
+            if named {
+                return categories(get(a, "data").as_ref(), &all_rows, dim);
             }
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for r in &all_rows {
@@ -167,10 +192,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 .into_iter()
                 .map(|t| (sc.normalize(t), number(t)))
                 .collect(),
-            AxisScale::Category(c) => c
-                .iter()
-                .enumerate()
-                .map(|(k, n)| ((k as f64 + 0.5) / c.len().max(1) as f64, n.clone()))
+            AxisScale::Category { names, .. } => (names.iter().enumerate())
+                .map(|(k, name)| (scale.t_of(k as f64), name.clone()))
                 .collect(),
         })
         .collect();
@@ -306,10 +329,16 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     };
 
     // The lines first, under the axes.
+    let lines = scene.len();
     let width = num(opt, "lineStyle.width").unwrap_or(1.0);
     let opacity = num(opt, "lineStyle.opacity").unwrap_or(0.45) as f32;
     let line_color = color(opt, "lineStyle.color").unwrap_or(s.color);
-    let grow = ctx.grow();
+    let smooth = match opt.get("smooth") {
+        Some(Value::Bool(true)) => 0.3,
+        Some(v) => v.as_f64().unwrap_or(0.0),
+        None => 0.0,
+    };
+    let grow = ctx.grow(opt, super::marks(opt));
     let hover = ctx.hover.filter(|(si, _)| *si == s.index).map(|(_, i)| i);
     for (k, row) in raw.iter().enumerate() {
         let vals = values(row);
@@ -329,22 +358,31 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         // The entrance draws the lines from the first axis across, as
         // ParallelView's clip widens.
         let reach = pts[0].x + (pts.last().map_or(0.0, |p| p.x) - pts[0].x) * grow;
-        let mut path = Path::new();
-        path.move_to(pts[0]);
-        for w in pts.windows(2) {
-            let (p, q) = (w[0], w[1]);
-            if vertical || q.x <= reach {
-                path.line_to(q);
-            } else {
-                let t = if q.x > p.x {
-                    ((reach - p.x) / (q.x - p.x)).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                path.line_to(Point::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
-                break;
+        let path = if smooth > 0.0 {
+            let mut curve = crate::curve::bezier(&pts, smooth);
+            if !vertical && grow < 1.0 {
+                curve = crate::curve::left_of(&curve, reach);
             }
-        }
+            crate::curve::path(&curve)
+        } else {
+            let mut path = Path::new();
+            path.move_to(pts[0]);
+            for w in pts.windows(2) {
+                let (p, q) = (w[0], w[1]);
+                if vertical || q.x <= reach {
+                    path.line_to(q);
+                } else {
+                    let t = if q.x > p.x {
+                        ((reach - p.x) / (q.x - p.x)).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    path.line_to(Point::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
+                    break;
+                }
+            }
+            path
+        };
         let item_style = if row.is_object() {
             color(row, "lineStyle.color")
         } else {
@@ -362,6 +400,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             opacity
         };
         let lit = hover == Some(k);
+        let first = scene.len();
         scene.stroke_path(
             path,
             Stroke {
@@ -371,6 +410,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 width: if lit { width + 1.0 } else { width },
             },
         );
+        scene.fade_from(first, ctx.blur_item(s, |_, h| h == k));
         let name = if row.is_object() {
             text(row, "name").unwrap_or_default().to_owned()
         } else {
@@ -382,7 +422,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 let dim = num(a, "dim").unwrap_or(0.0) as usize;
                 let v = vals.get(dim).map_or("-".to_owned(), |v| {
                     v.as_f64()
-                        .map_or_else(|| crate::data::Cell::from_json(v).label(), number)
+                        .map_or_else(|| Cell::from_json(v).label(), number)
                 });
                 format!("{}: {}", text(a, "name").unwrap_or_default(), v)
             })
@@ -402,6 +442,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             });
         }
     }
+
+    scene.fade_from(lines, ctx.blur_series(s));
 
     // The axes, once, under the first parallel series of this system.
     if first != Some(s.index) {

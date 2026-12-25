@@ -9,6 +9,37 @@ use crate::number::{add_commas, parse_percent, round};
 use crate::scene::Rect;
 use serde_json::Value;
 
+/// `own`'s place over `defaults`, as ECharts' `mergeLayoutParam` takes them:
+/// two of a direction say where the box is, so both of the author's leave
+/// the defaults out, and one takes the first of `width`, `left` and `right`
+/// that the defaults have beside it.
+pub fn merged(defaults: &Value, own: &Value) -> Value {
+    let given = |v: Option<&Value>| v.is_some_and(|v| !v.is_null() && v.as_str() != Some("auto"));
+    let mut out = serde_json::Map::new();
+    for names in [["width", "left", "right"], ["height", "top", "bottom"]] {
+        let set = names.iter().filter(|k| given(own.get(**k))).count();
+        let both = |k: &str| own.get(k).or(defaults.get(k)).cloned();
+        let all = names.iter().filter(|k| given(both(k).as_ref())).count();
+        let mut beside = set == 1;
+        for k in names {
+            let v = if all == 2 || set == 0 {
+                both(k)
+            } else if let Some(v) = own.get(k) {
+                Some(v.clone())
+            } else if beside && defaults.get(k).is_some() {
+                beside = false;
+                defaults.get(k).cloned()
+            } else {
+                None
+            };
+            if let Some(v) = v {
+                out.insert(k.to_owned(), v);
+            }
+        }
+    }
+    Value::Object(out)
+}
+
 /// `getLayoutRect`: where a box goes in `container`. `size` is the box's own
 /// size, used when the option gives neither its size nor both its edges.
 pub fn place(opt: &Value, container: Rect, size: (f64, f64)) -> Rect {
@@ -190,6 +221,47 @@ mod tests {
             (0.0, 0.0),
         );
         assert_eq!(r, Rect::new(90.0, 65.0, 450.0, 255.0));
+    }
+
+    #[test]
+    fn a_box_over_its_defaults() {
+        let sides = json!({"left": 80, "right": 80, "top": 60, "bottom": 60});
+        let at = |defaults: &Value, own: Value| {
+            let area = Rect::new(0.0, 0.0, 600.0, 400.0);
+            place(&merged(defaults, &own), area, (600.0, 400.0))
+        };
+        for (own, want) in [
+            (json!({}), [80.0, 60.0, 440.0, 280.0]),
+            (json!({"left": 10}), [10.0, 60.0, 510.0, 280.0]),
+            (json!({"width": 100}), [80.0, 60.0, 100.0, 280.0]),
+            (
+                json!({"right": 10, "width": 100}),
+                [490.0, 60.0, 100.0, 280.0],
+            ),
+            (
+                json!({"bottom": 10, "height": 100}),
+                [80.0, 290.0, 440.0, 100.0],
+            ),
+            (
+                json!({"right": 10, "width": "auto"}),
+                [80.0, 60.0, 510.0, 280.0],
+            ),
+        ] {
+            let r = at(&sides, own.clone());
+            assert_eq!([r.x, r.y, r.w, r.h], want, "{own}");
+        }
+        // The slider's defaults have a size of their own.
+        let slider = json!({"right": 60, "top": 350, "width": 450, "height": 30});
+        for (own, want) in [
+            (json!({}), [90.0, 350.0, 450.0, 30.0]),
+            (json!({"left": 10}), [10.0, 350.0, 450.0, 30.0]),
+            (json!({"left": 10, "right": 20}), [10.0, 350.0, 570.0, 30.0]),
+            (json!({"width": 100}), [440.0, 350.0, 100.0, 30.0]),
+            (json!({"bottom": 10}), [90.0, 360.0, 450.0, 30.0]),
+        ] {
+            let r = at(&slider, own.clone());
+            assert_eq!([r.x, r.y, r.w, r.h], want, "{own}");
+        }
     }
 
     #[test]

@@ -7,8 +7,8 @@
 //! `RadialGradient.ts`.
 
 use crate::color::Color;
-use crate::data::{Dataset, Datum, SeriesColumns, Shape};
-use crate::option::{at, list};
+use crate::data::{Datum, Read, SeriesColumns, Shape};
+use crate::option::{at, list, num, text};
 use crate::scale::{IntervalScale, Scale};
 use crate::scene::{Fill, Measure, Point, Rect, Stop};
 use crate::theme::Theme;
@@ -112,6 +112,8 @@ impl Shown {
 pub type AxisKey = String;
 
 pub struct Ctx<'a> {
+    /// The option, with `data` written for a pie or the like that reads it
+    /// from a dataset ([`crate::data::Tables`]).
     pub option: &'a Value,
     pub theme: &'a Theme,
     pub measure: &'a dyn Measure,
@@ -120,7 +122,8 @@ pub struct Ctx<'a> {
     pub hidden: &'a BTreeSet<String>,
     /// Zoom windows, per axis, as percentages.
     pub zoom: &'a BTreeMap<AxisKey, [f64; 2]>,
-    pub datasets: Vec<Dataset>,
+    /// What each series on a grid reads of its dataset, by series index.
+    pub reads: &'a BTreeMap<usize, Read>,
     /// The series handed their values as columns, by index.
     pub columns: &'a BTreeMap<usize, SeriesColumns>,
     pub anim: Anim,
@@ -131,6 +134,8 @@ pub struct Ctx<'a> {
     pub tween: f64,
     pub record: RefCell<Snapshot>,
     pub hover: Option<(usize, usize)>,
+    /// What `hover`'s series holds in focus, read once for all that asks.
+    pub focus: Option<Focus<'a>>,
     /// The option's `animation`: false shows every change at once, so
     /// nothing is kept to move from.
     pub animation: bool,
@@ -143,6 +148,37 @@ pub struct Ctx<'a> {
     pub legend_scroll: Option<usize>,
     /// What the option's functions make of labels and tooltips.
     pub formatters: &'a crate::formatter::Formatters,
+}
+
+/// What is left of a colour outside the focus (`createBlurDefaultStyle`).
+pub const BLURRED: f32 = 0.1;
+
+/// The item under the pointer or the keys, of a series that fades the rest.
+#[derive(Clone, Copy, Debug)]
+pub struct Focus<'a> {
+    series: usize,
+    item: usize,
+    opt: &'a Value,
+    /// Its `emphasis.focus`: what stays with the item.
+    on: &'a str,
+}
+
+impl<'a> Focus<'a> {
+    /// `None` where series `series` asks for no focus. A sunburst has
+    /// `descendant` of its own (`SunburstSeries.ts`).
+    pub fn of(option: &'a Value, (series, item): (usize, usize)) -> Option<Self> {
+        let opt = *list(option, "series").get(series)?;
+        let own = (text(opt, "type") == Some("sunburst")).then_some("descendant");
+        let on = text(opt, "emphasis.focus")
+            .or(own)
+            .filter(|f| !f.is_empty() && *f != "none")?;
+        Some(Focus {
+            series,
+            item,
+            opt,
+            on,
+        })
+    }
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -160,8 +196,8 @@ pub fn path_key(path: &[usize]) -> usize {
 /// What the person has done to one series' view.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeriesView {
-    /// Treemap: the node drilled down to (`treemapRootToNode`); the root
-    /// when empty.
+    /// Treemap and sunburst: the node drilled down to (`treemapRootToNode`,
+    /// `sunburstRootToNode`); the root when empty.
     pub root: NodePath,
     /// Treemap: the node zoomed to (`treemapZoomToNode`), which the view
     /// root is laid out around.
@@ -179,7 +215,8 @@ pub struct SeriesView {
 /// What a click on a part of the chart does to a series' view.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// Treemap: drill to a node, or back up to it from the breadcrumb.
+    /// Treemap and sunburst: drill to a node, or back up to it from the
+    /// breadcrumb or the piece in the middle.
     RootToNode(NodePath),
     /// Treemap: zoom to a node.
     ZoomToNode(NodePath),
@@ -347,11 +384,13 @@ impl RoamArea {
 }
 
 impl Ctx<'_> {
-    /// The items of series `s`: its columns, else what its option writes.
-    pub fn series_data(&self, s: &SeriesRef, shape: Shape, nth: usize) -> Vec<Datum> {
-        match self.columns.get(&s.index) {
-            Some(c) => c.data(shape),
-            None => crate::data::series_data(s.opt, &self.datasets, shape, nth),
+    /// The items of series `s` of a grid: its columns, what it reads of a
+    /// dataset, else what its option writes.
+    pub fn series_data(&self, s: &SeriesRef, shape: Shape) -> Vec<Datum> {
+        match (self.columns.get(&s.index), self.reads.get(&s.index)) {
+            (Some(c), _) => c.data(shape),
+            (_, Some(r)) => r.data(),
+            _ => crate::data::series_data(s.opt, shape),
         }
     }
 
@@ -365,6 +404,21 @@ impl Ctx<'_> {
                 <= crate::option::num(series, "animationThreshold")
                     .or_else(|| crate::option::num(self.option, "animationThreshold"))
                     .unwrap_or(2000.0)
+    }
+
+    /// How the `count` items of a series move when their values change:
+    /// [`Self::tween_value_from`], or at once where it does not animate.
+    pub fn moves(
+        &self,
+        series: usize,
+        opt: &Value,
+        count: usize,
+    ) -> impl Fn(usize, usize, f64, Option<f64>) -> f64 {
+        let animates = self.series_animates(opt, count);
+        move |index, dim, v, start| match animates {
+            true => self.tween_value_from(series, index, dim, v, start),
+            false => v,
+        }
     }
 
     /// `v`, moved from what the chart showed before as far as `tween` says.
@@ -427,19 +481,67 @@ impl Ctx<'_> {
         }
     }
 
-    /// How far the entrance has drawn things: 1 under reduced motion, which fades instead.
-    /// `reveal` comes eased by the app's animation, so it is used as it is.
-    pub fn grow(&self) -> f64 {
-        if self.anim.reduced {
+    /// How far the entrance has drawn a series of `count` items: all of it
+    /// where the series does not animate, and under reduced motion, which
+    /// fades instead. `reveal` comes eased by the app's animation, so it is
+    /// used as it is.
+    pub fn grow(&self, series: &Value, count: usize) -> f64 {
+        if self.anim.reduced || !self.series_animates(series, count) {
             1.0
         } else {
             self.anim.reveal.clamp(0.0, 1.0)
         }
     }
 
-    /// The opacity of series marks during the entrance.
-    pub fn entrance_opacity(&self) -> f32 {
-        if self.anim.reduced {
+    /// How strongly series `s` is drawn beside an item under the pointer or
+    /// the keys that is another series': `emphasis.focus` fades what shares
+    /// its coordinate system, or what `emphasis.blurScope` says
+    /// (`blurSeries` in ECharts' `src/util/states.ts`).
+    pub fn blur_series(&self, s: &SeriesRef) -> f32 {
+        let Some(focus) = self.focus.filter(|f| f.series != s.index) else {
+            return 1.0;
+        };
+        let blurs = match text(focus.opt, "emphasis.blurScope") {
+            Some("series") => false,
+            Some("global") => true,
+            _ => self
+                .coordinates(focus.opt)
+                .is_some_and(|c| self.coordinates(s.opt) == Some(c)),
+        };
+        if blurs { BLURRED } else { 1.0 }
+    }
+
+    /// How strongly a part of series `s` is drawn beside the series' item
+    /// under the pointer or the keys: `lit` says, of the focus' name and
+    /// that item's index, whether the focus holds the part.
+    pub fn blur_item(&self, s: &SeriesRef, lit: impl FnOnce(&str, usize) -> bool) -> f32 {
+        match self.focus {
+            Some(f) if f.series == s.index && f.on != "series" && !lit(f.on, f.item) => BLURRED,
+            _ => 1.0,
+        }
+    }
+
+    /// The coordinate system a series is on, which ECharts' blur reaches
+    /// across: a grid, a radar or a parallel. The others stand alone.
+    fn coordinates(&self, opt: &Value) -> Option<(&'static str, usize)> {
+        let index = |o: &Value, key: &str| num(o, key).unwrap_or(0.0) as usize;
+        match text(opt, "type").unwrap_or("line") {
+            "radar" => Some(("radar", index(opt, "radarIndex"))),
+            "parallel" => Some(("parallel", index(opt, "parallelIndex"))),
+            "line" | "bar" | "scatter" | "effectScatter" | "candlestick" | "k" | "boxplot"
+            | "heatmap" => {
+                let axes = list(self.option, "xAxis");
+                let axis = axes.get(index(opt, "xAxisIndex"));
+                Some(("grid", axis.map_or(0, |a| index(a, "gridIndex"))))
+            }
+            _ => None,
+        }
+    }
+
+    /// The opacity of the marks of a series of `count` items during the
+    /// entrance.
+    pub fn entrance_opacity(&self, series: &Value, count: usize) -> f32 {
+        if self.anim.reduced && self.series_animates(series, count) {
             self.anim.reveal.clamp(0.0, 1.0) as f32
         } else {
             1.0
@@ -927,8 +1029,8 @@ pub struct AxisInfo {
     pub end: f64,
     pub categories: Vec<String>,
     pub time: bool,
-    /// Its scale is of the values' logarithms.
-    pub log: bool,
+    /// The base of the logarithms its scale is of, on a log axis.
+    pub log: Option<f64>,
     /// Every category or the whole data extent, before zooming.
     pub full: [f64; 2],
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
@@ -949,6 +1051,20 @@ pub struct AxisLabel {
     pub size: f32,
 }
 
+/// The power of `base` that `v` is. A value of nothing or less has none, and
+/// is far under every other.
+pub fn exponent(v: f64, base: f64) -> f64 {
+    let v = v.max(1e-300);
+    // Whole for a whole power of the usual bases, which `log(base)` may miss.
+    if base == 10.0 {
+        v.log10()
+    } else if base == 2.0 {
+        v.log2()
+    } else {
+        v.ln() / base.ln()
+    }
+}
+
 impl AxisInfo {
     /// Where `v` is, in the scale's own numbers: a tick's, which on a log
     /// axis is an exponent. [`AxisInfo::px_of`] is for a value of the data.
@@ -958,7 +1074,7 @@ impl AxisInfo {
     }
     /// Where a value of the data is.
     pub fn px_of(&self, v: f64) -> f64 {
-        self.to_px(if self.log { v.max(1e-12).log10() } else { v })
+        self.to_px(self.log.map_or(v, |base| exponent(v, base)))
     }
     pub fn from_px(&self, px: f64) -> f64 {
         let span = self.end - self.start;

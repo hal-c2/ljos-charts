@@ -10,7 +10,7 @@ use super::{item_color, number, polar};
 use crate::cartesian::draw_symbol;
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::nice;
-use crate::option::{at, color, flag, list, num, text};
+use crate::option::{at, color, flag, item_value, items, list, num, text};
 use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::Value;
 use std::f64::consts::TAU;
@@ -35,11 +35,8 @@ fn indicators(radar: &Value, series: &[&Value], radar_index: usize, split: f64) 
                 if num(s, "radarIndex").unwrap_or(0.0) as usize != radar_index {
                     continue;
                 }
-                for item in list(s, "data") {
-                    if let Some(v) = at(item, "value")
-                        .and_then(|v| v.get(k))
-                        .and_then(Value::as_f64)
-                    {
+                for item in items(s, "data") {
+                    if let Some(v) = item_value(item).get(k).and_then(Value::as_f64) {
                         lo = lo.min(v);
                         hi = hi.max(v);
                     }
@@ -129,11 +126,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     }
 
     // The polygons, one per item, coloured by item.
-    let grow = ctx.grow();
+    let polygons = scene.len();
+    let grow = ctx.grow(s.opt, super::marks(s.opt));
     let symbol = text(s.opt, "symbol").unwrap_or("circle");
     let symbol_size = num(s.opt, "symbolSize").unwrap_or(8.0);
     let width = num(s.opt, "lineStyle.width").unwrap_or(2.0);
-    for (k, item) in list(s.opt, "data").into_iter().enumerate() {
+    let data = items(s.opt, "data");
+    let moved = ctx.moves(s.index, s.opt, data.len());
+    for (k, item) in data.into_iter().enumerate() {
         let name = text(item, "name").unwrap_or_default().to_owned();
         if ctx.hidden.contains(&name) {
             continue;
@@ -141,18 +141,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let fallback = color(s.opt, "itemStyle.color").unwrap_or_else(|| ctx.theme.series_color(k));
         let col = item_color(item, fallback);
         let values: Vec<Option<f64>> = (0..n)
-            .map(|i| {
-                at(item, "value")
-                    .and_then(|v| v.get(i))
-                    .and_then(Value::as_f64)
-            })
+            .map(|i| item_value(item).get(i).and_then(Value::as_f64))
             .collect();
         let points: Vec<Point> = values
             .iter()
             .enumerate()
             .map(|(i, v)| match v {
                 Some(v) => {
-                    let v = ctx.tween_value(s.index, k, i, *v);
+                    let v = moved(k, i, *v, None);
                     at_r(i, r0 + (to_r(i, v) - r0) * grow)
                 }
                 None => c,
@@ -161,6 +157,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let hovered = ctx.hover.is_some_and(|(si, ii)| si == s.index && ii == k);
         let mut path = Path::polyline(&points);
         path.close();
+        let first = scene.len();
         let area_style = item.get("areaStyle").or(s.opt.get("areaStyle"));
         if let Some(a) = area_style {
             let opacity = num(a, "opacity").unwrap_or(0.7) as f32;
@@ -204,10 +201,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 value: value_text.clone().into(),
                 percent: None,
                 color: col,
-                raw: at(item, "value").cloned().unwrap_or(Value::Null).into(),
+                raw: item_value(item).clone().into(),
             });
         }
+        scene.fade_from(first, ctx.blur_item(s, |_, h| h == k));
     }
+    scene.fade_from(polygons, ctx.blur_series(s));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -235,13 +234,15 @@ fn grid(
             p
         }
     };
-    let colors_of = |path: &str, default: Vec<crate::color::Color>| match at(radar, path) {
-        Some(Value::Array(a)) => a
-            .iter()
-            .filter_map(|v| v.as_str().and_then(crate::color::Color::parse))
-            .collect(),
-        Some(Value::String(s)) => crate::color::Color::parse(s).into_iter().collect(),
-        _ => default,
+    // One colour or a list of them, as far as they are colours.
+    let colors_of = |path: &str, default: Vec<crate::color::Color>| {
+        let written: Vec<&Value> = match at(radar, path) {
+            Some(Value::Array(a)) => a.iter().collect(),
+            one => one.into_iter().collect(),
+        };
+        let parse = |v: &Value| v.as_str().and_then(crate::color::Color::parse);
+        let colors: Vec<_> = written.into_iter().filter_map(parse).collect();
+        if colors.is_empty() { default } else { colors }
     };
     if flag(radar, "splitArea.show").unwrap_or(true) {
         let light = crate::color::Color::from_u8(234, 237, 245, 0.5);
@@ -256,9 +257,7 @@ fn grid(
         let colors = colors_of("splitArea.areaStyle.color", default);
         let opacity = num(radar, "splitArea.areaStyle.opacity").unwrap_or(1.0) as f32;
         for i in 1..=split {
-            let Some(col) = colors.get((i - 1) % colors.len().max(1)) else {
-                break;
-            };
+            let col = colors[(i - 1) % colors.len()];
             if col.a <= 0.0 {
                 continue;
             }
@@ -293,7 +292,7 @@ fn grid(
             if ring(i) <= 0.0 {
                 continue;
             }
-            let col = colors[i % colors.len().max(1)];
+            let col = colors[i % colors.len()];
             scene.stroke_path(ring_path(i), Stroke { color: col, width });
         }
     }

@@ -155,7 +155,7 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
             rotate: 0.0,
         });
         let sub_color =
-            crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.text_tertiary);
+            crate::option::color(t, "subtextStyle.color").unwrap_or(ctx.theme.neutral(50));
         scene.text(Text {
             at: Point::new(x, r.y + pad + f64::from(size) + gap),
             text: sub.to_owned(),
@@ -172,28 +172,18 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
 /// A legend's entries: every named series, and every item of a pie.
 pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
     let mut out: Vec<(String, Color, &'static str)> = Vec::new();
-    let mut nth_pie = 0;
     for s in ctx.series() {
         if matches!(s.kind, "pie" | "funnel" | "radar") {
-            let on_dataset = s.opt.get("data").is_none();
-            for sl in crate::pie::slices(ctx, s.opt, nth_pie) {
+            for sl in crate::pie::slices(ctx, s.opt) {
                 if !sl.name.is_empty() && !out.iter().any(|o| o.0 == sl.name) {
                     out.push((sl.name, sl.color, "roundRect"));
                 }
             }
-            if on_dataset {
-                nth_pie += 1;
-            }
             continue;
         }
         let name = if s.name.contains('\u{0}') {
-            crate::data::dataset_series_name(
-                s.opt,
-                &ctx.datasets,
-                crate::data::Shape::Cartesian { base_is_y: false },
-                nth_dataset(ctx, s.index),
-            )
-            .unwrap_or_default()
+            let read = ctx.reads.get(&s.index);
+            read.and_then(|r| r.series_name.clone()).unwrap_or_default()
         } else {
             s.name.clone()
         };
@@ -212,18 +202,6 @@ pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
     out
 }
 
-/// Which of the series reading a dataset a series is, so it takes its own column.
-fn nth_dataset(ctx: &Ctx, index: usize) -> usize {
-    list(ctx.option, "series")
-        .iter()
-        .take(index)
-        .filter(|s| {
-            s.get("data").is_none()
-                && crate::cartesian::is_cartesian(text(s, "type").unwrap_or("line"))
-        })
-        .count()
-}
-
 /// The legend and the names it shows, unless there are none.
 #[allow(clippy::type_complexity)]
 fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'static str)>)> {
@@ -231,6 +209,33 @@ fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'s
     if !flag(lg, "show").unwrap_or(true) {
         return None;
     }
+    let names = legend_listed(ctx, lg);
+    (!names.is_empty()).then_some((lg, names))
+}
+
+/// How many of a legend's names are shown at once, and who says which
+/// (`selectedMode`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LegendMode {
+    /// A click changes nothing.
+    None,
+    Single,
+    Multiple,
+}
+
+pub fn legend_mode(option: &Value) -> LegendMode {
+    let lg = list(option, "legend").into_iter().next();
+    match lg.and_then(|lg| lg.get("selectedMode")) {
+        Some(Value::Bool(false)) => LegendMode::None,
+        // A declared element writes `false` as a word.
+        Some(Value::String(s)) if s == "false" => LegendMode::None,
+        Some(Value::String(s)) if s == "single" => LegendMode::Single,
+        _ => LegendMode::Multiple,
+    }
+}
+
+/// The names a legend lists, drawn or not: its `data`, else all there are.
+pub fn legend_listed(ctx: &Ctx, lg: &Value) -> Vec<(String, Color, &'static str)> {
     let mut names = legend_names(ctx);
     if let Some(Value::Array(only)) = lg.get("data") {
         let want: Vec<String> = only
@@ -248,7 +253,7 @@ fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'s
             .filter_map(|w| names.iter().find(|n| n.0 == w).cloned())
             .collect();
     }
-    (!names.is_empty()).then_some((lg, names))
+    names
 }
 
 /// How a legend's names lie: the size of their text, each one's width, the
@@ -936,7 +941,8 @@ fn draw_tip(ctx: &Ctx, scene: &mut Scene, tip: &Value, c: &TipContent, p: Point)
     let border = crate::option::color(tip, "borderColor")
         .or(c.border)
         .unwrap_or(ctx.theme.tooltip_border);
-    let text_color = crate::option::color(tip, "textStyle.color").unwrap_or(ctx.theme.text_primary);
+    let text_color =
+        crate::option::color(tip, "textStyle.color").unwrap_or(ctx.theme.text_tertiary);
     scene.marks.push(Mark::Shadow {
         rect: Rect::new(x + 1.0, y + 2.0, bw, bh),
         radius: 4.0,

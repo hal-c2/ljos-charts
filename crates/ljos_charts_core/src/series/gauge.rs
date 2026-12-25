@@ -13,7 +13,7 @@ use crate::cartesian::label_box;
 use crate::color::Color;
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::parse_percent;
-use crate::option::{at, color, flag, list, num, text};
+use crate::option::{at, color, flag, item_value, items, num, text};
 use crate::pie::sector;
 use crate::scene::{Align, Baseline, Fill, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::Value;
@@ -109,7 +109,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             let p = p.clamp(0.0, 1.0);
             let (s0, s1) = (a0 + (a1 - a0) * prev, a0 + (a1 - a0) * p);
             let (lo, hi) = if s0 <= s1 { (s0, s1) } else { (s1, s0) };
-            scene.fill_path(sector(c, r - line_w, r, lo, hi, 0.0), Fill::Solid(*col));
+            scene.fill_path(
+                sector(c, r - line_w, r, lo, hi, [0.0; 4]),
+                Fill::Solid(*col),
+            );
             prev = p;
         }
     }
@@ -179,7 +182,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     // The name and the score stand below the centre with 7 px between them
     // at ECharts' sizes. Larger ones by the theme grow downwards from there,
     // each from where the one above ends and below the dial's numbers.
-    let data = list(opt, "data");
+    let data = items(opt, "data");
     let title_font = grown("title", theme.sized(16.0), 16.0);
     let detail_font = grown("detail", theme.sized(30.0), 30.0);
     let title_show = flag(opt, "title.show").unwrap_or(true);
@@ -216,9 +219,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             )
         };
         // The widest a score can be, so that it stands still as it counts.
-        let value = |item: &Value| super::value_of(item).or_else(|| item.as_f64());
         let widest = |a: Rect, b: Rect| if b.w > a.w { b } else { a };
-        let score_box = (data.iter().filter_map(|item| value(item)))
+        let score_box = (data.iter().filter_map(|item| super::value_of(item)))
             .chain([min, max])
             .map(|v| middle(score(v), detail_font.full, true))
             .reduce(widest)
@@ -276,7 +278,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 boxes.push(moved(name, title_at(item, title_y)));
             }
             if detail_show {
-                let scores = data.iter().filter(|item| value(item).is_some());
+                let scores = data.iter().filter(|item| super::value_of(item).is_some());
                 boxes.extend(scores.map(|item| moved(score_box, detail_at(item, detail_y))));
             }
             (boxes, title_y, detail_y)
@@ -343,18 +345,22 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
     }
 
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let pointer_len = at(opt, "pointer.length")
         .and_then(|v| parse_percent(v, r))
         .unwrap_or(0.6 * r);
     let pointer_w = px("pointer.width", 6.0);
     let progress = flag(opt, "progress.show").unwrap_or(false);
     let progress_w = px("progress.width", 10.0);
+    let moved = ctx.moves(s.index, opt, data.len());
     for (k, item) in data.iter().enumerate() {
-        let Some(v) = super::value_of(item).or_else(|| item.as_f64()) else {
+        let Some(v) = super::value_of(item) else {
             continue;
         };
-        let v = ctx.tween_value(s.index, k, 0, v);
+        // The number is the value itself at once; `valueAnimation` counts to
+        // it as the pointer goes there.
+        let told = v;
+        let v = moved(k, 0, v, None);
         let shown = min + (v - min) * grow;
         let a = angle_of(shown);
         let p = ((v - min) / span).clamp(0.0, 1.0);
@@ -367,6 +373,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         let col = item_color(item, color(opt, "itemStyle.color").unwrap_or(fallback));
         let name = text(item, "name").unwrap_or_default().to_owned();
+        let first = scene.len();
         if progress {
             let (lo, hi) = if a0 <= a { (a0, a) } else { (a, a0) };
             let w = progress_w;
@@ -377,7 +384,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 let step = w / data.len() as f64;
                 (r - (k as f64 + 1.0) * step, r - k as f64 * step)
             };
-            scene.fill_path(sector(c, rin, rout, lo, hi, 0.0), Fill::Solid(col));
+            scene.fill_path(sector(c, rin, rout, lo, hi, [0.0; 4]), Fill::Solid(col));
         }
         if flag(opt, "pointer.show").unwrap_or(true) {
             // PointerPath: a kite from a tail behind the centre to the tip.
@@ -415,13 +422,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         if detail_show {
             let (ox, oy) = detail_at(item, detail_y);
+            let counted = flag(opt, "detail.valueAnimation") == Some(true);
             let dcol = match text(opt, "detail.color") {
                 Some("inherit") => col,
                 _ => color(opt, "detail.color").unwrap_or(theme.text_primary),
             };
             scene.text(Text {
                 at: Point::new(c.x + ox, c.y + oy),
-                text: score(shown),
+                text: score(if counted { shown } else { told }),
                 size: detail_font.by(share),
                 color: dcol,
                 align: Align::Center,
@@ -430,6 +438,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 rotate: 0.0,
             });
         }
+        scene.fade_from(first, ctx.blur_item(s, |_, h| h == k));
         out.hits.push(Hit {
             series: s.index,
             index: k,
@@ -442,10 +451,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             },
             series_name: s.display_name().into(),
             name,
-            value: number(v).into(),
+            value: number(told).into(),
             percent: None,
             color: col,
-            raw: item.get("value").cloned().unwrap_or(Value::Null).into(),
+            raw: item_value(item).clone().into(),
         });
     }
 }

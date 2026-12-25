@@ -30,6 +30,8 @@ mod data;
 mod elements;
 mod host;
 pub mod import;
+#[cfg(test)]
+mod properties;
 #[cfg(feature = "workload")]
 mod workload;
 #[cfg(feature = "workload")]
@@ -164,7 +166,7 @@ impl Chart {
     fn zoomed(index: i32, start: f64, end: f64);
 
     /// A person moved a series' view: `action` is `rootToNode` (a
-    /// treemap drilled into, or back up to, the node at `path`),
+    /// treemap or a sunburst drilled into, or back up to, the node at `path`),
     /// `zoomToNode` or `toggle` (a tree node folded or unfolded), and
     /// `path` is the node's place, the index among its parent's children at
     /// each level from the root. For `roam` (a graph panned or zoomed),
@@ -424,13 +426,14 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
             ),
             Some(
                 t @ ("treemapRootToNode"
+                | "sunburstRootToNode"
                 | "treemapZoomToNode"
                 | "treeExpandAndCollapse"
                 | "graphRoam"
                 | "axisareaselected"),
             ) => {
                 let (action, key) = match t {
-                    "treemapRootToNode" => ("rootToNode", "path"),
+                    "treemapRootToNode" | "sunburstRootToNode" => ("rootToNode", "path"),
                     "treemapZoomToNode" => ("zoomToNode", "path"),
                     // A roam tells the view it came to, `[x, y, scale]`.
                     "graphRoam" => ("roam", "roam"),
@@ -559,6 +562,8 @@ fn fragment(engine: &Engine, state: &State, id: ObjectId) -> Json {
             "x_axis" => "xAxisIndex",
             "y_axis" => "yAxisIndex",
             "plot_area" => "gridIndex",
+            "radar_axes" => "radarIndex",
+            "parallel_area" => "parallelIndex",
             "dataset" => "datasetIndex",
             "axis" if *slot == "yAxis" => "yAxisIndex",
             "axis" => "xAxisIndex",
@@ -605,6 +610,45 @@ fn fragment(engine: &Engine, state: &State, id: ObjectId) -> Json {
     Json::Object(f)
 }
 
+/// What the roles of a series of type `kind` are in a dataset's `encode`:
+/// those that are one key each, and those that are the columns of `y`.
+fn encoded_roles(
+    kind: &str,
+) -> (
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+) {
+    match kind {
+        "pie" | "funnel" | "gauge" => (&[("value_role", "value"), ("name_role", "itemName")], &[]),
+        "radar" | "parallel" => (&[("name_role", "itemName")], &[]),
+        "heatmap" => (
+            &[
+                ("x_role", "x"),
+                ("y_role", "y"),
+                ("value_role", "value"),
+                ("name_role", "itemName"),
+            ],
+            &[],
+        ),
+        "candlestick" => (
+            &[("x_role", "x"), ("name_role", "itemName")],
+            &["open_role", "close_role", "low_role", "high_role"],
+        ),
+        "boxplot" => (
+            &[("x_role", "x"), ("name_role", "itemName")],
+            &["min_role", "q1_role", "median_role", "q3_role", "max_role"],
+        ),
+        _ => (
+            &[
+                ("x_role", "x"),
+                ("value_role", "y"),
+                ("name_role", "itemName"),
+            ],
+            &[],
+        ),
+    }
+}
+
 fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut Map<String, Json>) {
     let kind = p.kind.unwrap_or("line");
     let structured = |name| p.structured(name).cloned();
@@ -638,15 +682,30 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
         return;
     }
     if p.reference("dataset").is_some() {
-        let mut encode = Map::new();
-        for (word, key) in [
-            ("x_role", "x"),
-            ("value_role", "y"),
-            ("name_role", "itemName"),
-        ] {
+        let mut encode = match f.remove("encode") {
+            Some(Json::Object(given)) => given,
+            _ => Map::new(),
+        };
+        let (one, several) = encoded_roles(kind);
+        for (word, key) in one {
             if let Some(r) = p.word(word) {
-                encode.insert(key.into(), Json::String(r.to_owned()));
+                encode.insert((*key).into(), Json::String(r.to_owned()));
             }
+        }
+        // Values that are several columns: a role goes before what `encode`
+        // has in its place, and one neither tells of is left empty.
+        let roles: Vec<_> = several.iter().map(|word| p.word(word)).collect();
+        if roles.iter().any(Option::is_some) {
+            let given = match encode.remove("y") {
+                Some(Json::Array(given)) => given,
+                one => one.into_iter().collect(),
+            };
+            let place = |(i, role): (usize, &Option<&str>)| match role {
+                Some(role) => json!(role),
+                None => given.get(i).cloned().unwrap_or_default(),
+            };
+            let columns = roles.iter().enumerate().map(place).collect();
+            encode.insert("y".into(), columns);
         }
         if !encode.is_empty() {
             f.insert("encode".into(), Json::Object(encode));
@@ -664,6 +723,13 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
     f.insert("data".into(), Json::Array(data));
 }
 
+/// Whether series `p` has its values from its model, store or arrays, as
+/// [`rows_of`] reads them: it has none of what goes before those.
+fn reads_rows(p: &Parts) -> bool {
+    let first = ["items", "root", "nodes", "rows"];
+    first.iter().all(|name| p.structured(name).is_none()) && p.reference("dataset").is_none()
+}
+
 /// Series `id`'s values as columns, when it is handed them so.
 fn columns_of(
     engine: &Engine,
@@ -672,6 +738,9 @@ fn columns_of(
     shared: &mut data::Shared,
 ) -> Option<ljos_charts_core::data::SeriesColumns> {
     let p = &state.parts[&id];
+    if !reads_rows(p) {
+        return None;
+    }
     let kind = p.kind.unwrap_or("line");
     rows_of(engine, state, id, p, |rows| {
         rows.by_columns(kind)
@@ -842,7 +911,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             continue;
         }
         let appends = elements::take_appends(*e);
-        if appends.is_empty() || slot != "series" {
+        if appends.is_empty() || slot != "series" || !reads_rows(&state.parts[e]) {
             continue;
         }
         state.changed = true;

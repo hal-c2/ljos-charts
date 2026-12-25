@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use ljos::prelude::*;
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 
 use ljos_charts_core::data::SeriesColumns;
 
@@ -323,26 +323,32 @@ impl<'a> Rows<'a> {
     /// Row `i` as series `kind` reads it.
     pub fn row(&self, kind: &str, i: usize) -> Json {
         let c = |col| self.cell(col, i);
-        match kind {
-            "candlestick" => json!([c("open"), c("close"), c("low"), c("high")]),
-            "boxplot" => json!([c("min"), c("q1"), c("median"), c("q3"), c("max")]),
+        let on_axes = !matches!(kind, "pie" | "funnel" | "gauge");
+        // Several values in a row, with where they stand in front if told.
+        let row = |cols: &[&'static str]| {
+            let x = self.has("x_values").then_some("x_values");
+            Json::Array(x.iter().chain(cols).map(|col| c(col)).collect())
+        };
+        let value = match kind {
+            "candlestick" => row(&["open", "close", "low", "high"]),
+            "boxplot" => row(&["min", "q1", "median", "q3", "max"]),
             "heatmap" => json!([c("x_values"), c("y_values"), c("values")]),
-            "bar" if self.has("low") || self.has("high") => {
-                let value = if self.has("x_values") {
-                    json!([c("x_values"), c("values")])
-                } else {
-                    c("values")
-                };
-                let mut item = json!({ "value": value, "low": c("low"), "high": c("high") });
-                if self.has("names") {
-                    item["name"] = c("names");
-                }
-                item
-            }
-            _ if self.has("names") => json!({ "name": c("names"), "value": c("values") }),
-            _ if self.has("x_values") => json!([c("x_values"), c("values")]),
+            _ if on_axes && self.has("x_values") => row(&["values"]),
             _ => c("values"),
+        };
+        let mut item = Map::new();
+        if self.has("names") {
+            item.insert("name".into(), c("names"));
         }
+        if kind == "bar" && (self.has("low") || self.has("high")) {
+            item.insert("low".into(), c("low"));
+            item.insert("high".into(), c("high"));
+        }
+        if item.is_empty() {
+            return value;
+        }
+        item.insert("value".into(), value);
+        Json::Object(item)
     }
 
     /// Whether series `kind` is handed these rows as columns of numbers

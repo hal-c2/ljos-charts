@@ -4,20 +4,24 @@ pnpm = "12"
 
 [env]
 # ljos-web, which the web build of the demos stands on: a checkout at this
-# commit in .deps/ljos-web (`mise run setup`), or LJOS_WEB_DIR to use another.
+# commit in .deps/ljos-web (`mise run setup`). With LJOS_WEB_DIR set, setup
+# links .deps/ljos-web to that checkout, and leaves its commit alone.
 LJOS_WEB_REV = "58047f00"
 
 [tasks.setup]
 description = "Fetch ljos-web at its pin, install the web packages, fetch wasm-bindgen, build qmlc"
 run = """
 set -euo pipefail
-web="${LJOS_WEB_DIR:-.deps/ljos-web}"
-if [ ! -d "$web/.git" ] && [ ! -L .deps/ljos-web ]; then
-  mkdir -p .deps
-  git clone --quiet https://github.com/hal-c2/ljos-web.git "$web"
+web=.deps/ljos-web
+mkdir -p .deps
+if [ -n "${LJOS_WEB_DIR:-}" ]; then
+  if [ -d "$web" ] && [ ! -L "$web" ]; then echo "$web is a checkout: move it away to use LJOS_WEB_DIR" >&2; exit 1; fi
+  ln -sfn "$(realpath "$LJOS_WEB_DIR")" "$web"
+else
+  [ -e "$web" ] || git clone --quiet https://github.com/hal-c2/ljos-web.git "$web"
+  # A linked one is somebody's work: its commit is theirs.
+  [ -L "$web" ] || git -C "$web" checkout --quiet "$LJOS_WEB_REV"
 fi
-if [ -z "${LJOS_WEB_DIR:-}" ]; then git -C "$web" checkout --quiet "$LJOS_WEB_REV"; fi
-if [ -n "${LJOS_WEB_DIR:-}" ] && [ ! -e .deps/ljos-web ]; then mkdir -p .deps; ln -s "$(realpath "$LJOS_WEB_DIR")" .deps/ljos-web; fi
 (cd "$web" && pnpm install --frozen-lockfile --ignore-scripts && ./mise-tasks/tool/wasm-bindgen >/dev/null)
 (cd "$web" && cargo build -p ljos_web --bin qmlc --target-dir "${CARGO_TARGET_DIR:-$PWD/../../target}")
 (cd web && pnpm install --ignore-workspace)
@@ -32,12 +36,13 @@ cargo test -p ljos_charts --features picture,drive
 """
 
 [tasks.check]
-description = "Format and clippy, native and wasm32"
+description = "Format and clippy, native and wasm32; last, that web/prebuilt was built from these sources"
 run = """
 set -euo pipefail
 cargo fmt --check
 cargo clippy --workspace --all-targets --features ljos_charts/picture,ljos_charts/drive,ljos_charts/bench -- -D warnings
 cargo clippy -p ljos_charts --features web --target wasm32-unknown-unknown -- -D warnings
+web/prebuilt.sh check
 """
 
 [tasks.picture]
@@ -61,26 +66,12 @@ fi
 
 [tasks."web:faces"]
 description = "Build Chart for wasm32 and write its faces for ljos-web (crates/ljos_charts/pkg/faces)"
-run = """
-set -euo pipefail
-web=.deps/ljos-web
-WASM_BINDGEN="$(realpath "$($web/mise-tasks/tool/wasm-bindgen)")" node $web/packages/runtime/bin/ljos-web.js faces crates/ljos_charts --features workload
-"""
+run = "web/prebuilt.sh faces"
 
 [tasks."web:prebuilt"]
 description = "Write the faces into web/prebuilt, committed, for pages that load Chart without Rust (ljos.dev's /charts/)"
 depends = ["web:faces"]
-run = """
-set -euo pipefail
-out=web/prebuilt
-rm -rf "$out"
-mkdir -p "$out"
-cp crates/ljos_charts/pkg/ljos_charts.js crates/ljos_charts/pkg/ljos_charts_bg.wasm "$out/"
-cp -r crates/ljos_charts/pkg/faces "$out/faces"
-web="${LJOS_WEB_DIR:-.deps/ljos-web}"
-printf '{\n  "ljos-charts": "%s",\n  "ljos-web": "%s",\n  "features": ["workload"]\n}\n' \
-  "$(git rev-parse HEAD)" "$(git -C "$web" rev-parse HEAD)" > "$out/BUILT.json"
-"""
+run = "web/prebuilt.sh write"
 
 [tasks."web:dev"]
 description = "The demos in a browser with reload: /?scene=Line&dark=true"

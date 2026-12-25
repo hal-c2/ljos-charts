@@ -7,11 +7,12 @@
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
 use crate::aria::Spoken;
-use crate::data::SeriesColumns;
+use crate::component::LegendMode;
+use crate::data::{SeriesColumns, Tables};
 use crate::formatter::{Formatters, Question};
 use crate::model::{
-    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, GridInfo, Hit, HitShape, Layout, RoamArea,
-    SeriesView, Snapshot, Track, VisualArea, VisualPart, VisualShown, VisualView,
+    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, Focus, GridInfo, Hit, HitShape, Layout,
+    RoamArea, SeriesView, Snapshot, Track, VisualArea, VisualPart, VisualShown, VisualView,
 };
 use crate::option::{flag, list, merge, text};
 use crate::scale::Scale;
@@ -20,7 +21,7 @@ use crate::theme::Theme;
 use crate::zoom::{SliderPart, clamp_window, pan, zoom_about, zooms};
 use serde_json::{Value, json};
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What an input did.
@@ -164,6 +165,9 @@ pub struct Chart {
     legend_scroll: Option<usize>,
     /// The series whose values were handed over as columns.
     columns: BTreeMap<usize, SeriesColumns>,
+    /// The option's datasets as the series read them, from when a drawing
+    /// first asks until the option changes.
+    tables: OnceCell<Tables>,
     /// What was shown before the last change, which a morph moves from.
     prev: Option<Snapshot>,
     shown: Snapshot,
@@ -206,6 +210,7 @@ impl Chart {
             visual: BTreeMap::new(),
             legend_scroll: None,
             columns: BTreeMap::new(),
+            tables: OnceCell::new(),
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
@@ -226,10 +231,10 @@ impl Chart {
 
     /// `setOption`: merged into what is there, or in its place with `not_merge`.
     pub fn set_option(&mut self, next: &Value, not_merge: bool) {
-        self.prepared = None;
         if not_merge {
             return self.replace_option(next.clone());
         }
+        self.reread();
         let said = Said::of(next);
         self.prev = Some(self.shown.clone());
         merge(&mut self.option, next);
@@ -239,7 +244,7 @@ impl Chart {
     /// `setOption` with `notMerge`, taking `next` rather than a copy: an
     /// option of a million points is not held twice while it is set.
     pub fn replace_option(&mut self, next: Value) {
-        self.prepared = None;
+        self.reread();
         let said = Said::of(&next);
         self.prev = Some(self.shown.clone());
         // A new option is a new chart: its axes fit their data afresh.
@@ -250,6 +255,12 @@ impl Chart {
         self.zoom.clear();
         self.visual.clear();
         self.heed(said);
+    }
+
+    /// Lets go of what was made from the option as it was.
+    fn reread(&mut self) {
+        self.prepared = None;
+        self.tables.take();
     }
 
     fn heed(&mut self, said: Said) {
@@ -265,6 +276,7 @@ impl Chart {
             }
             self.zoom.extend(crate::zoom::windows(&self.option));
         }
+        self.window_new_axes();
         if said.visual_map {
             // A range or pieces given again win over what the person chose.
             self.visual.clear();
@@ -282,12 +294,29 @@ impl Chart {
         self.unhover();
     }
 
+    /// Gives an axis that came to a zoom which names none the window the
+    /// zoom's others show: as the person moved it, else as the option has it.
+    fn window_new_axes(&mut self) {
+        for z in zooms(&self.option) {
+            let shown = z.axes.iter().find_map(|a| self.zoom.get(a)).copied();
+            let Some(window) = shown.or_else(|| {
+                let by_value = z.start_value.is_some() || z.end_value.is_some();
+                (!by_value).then(|| [z.start.min(z.end), z.start.max(z.end)])
+            }) else {
+                continue;
+            };
+            for a in z.axes {
+                self.zoom.entry(a).or_insert(window);
+            }
+        }
+    }
+
     /// Replaces component `index` of the list `slot` (`series`, `xAxis`,
     /// `legend`, …) with `part` whole: what one declared element changing
     /// does, without the rest of the option read again. Fields `part` leaves
     /// out are unset, as the element's are.
     pub fn set_part(&mut self, slot: &str, index: usize, part: Value) {
-        self.prepared = None;
+        self.reread();
         self.prev = Some(self.shown.clone());
         if !self.option.is_object() {
             self.option = Value::Object(serde_json::Map::new());
@@ -324,13 +353,16 @@ impl Chart {
             }
             self.zoom.extend(crate::zoom::windows(&self.option));
         }
+        if matches!(slot, "xAxis" | "yAxis") {
+            self.window_new_axes();
+        }
         self.unhover();
     }
 
     /// Adds `rows` to the end of series `index`'s data: a model or a column
     /// store that grew, without its older rows handed over again.
     pub fn append_data(&mut self, index: usize, rows: impl IntoIterator<Item = Value>) {
-        self.prepared = None;
+        self.reread();
         self.prev = Some(self.shown.clone());
         if let Some(series) = self
             .option
@@ -424,6 +456,7 @@ impl Chart {
         let (scene, layout, record) = match ready {
             Some(p) => (p.scene, p.layout, p.record),
             None => {
+                self.settle_legend();
                 self.formatters.begin();
                 self.compose(size, measure, anim)
             }
@@ -448,6 +481,7 @@ impl Chart {
         anim: Anim,
         keep: bool,
     ) -> Vec<Question> {
+        self.settle_legend();
         self.formatters.begin();
         let (scene, layout, record) = self.compose(size, measure, anim);
         self.prepared = keep.then_some(Prepared {
@@ -472,8 +506,10 @@ impl Chart {
         let asks = &self.formatters;
         if anim.reduced && prev.is_some() {
             // Reduced motion: the old values fade out under the new ones fading in.
-            let (mut old, _, _) = self.draw(size, measure, &theme, anim, prev, 0.0, asks);
-            let (mut new, layout, record) = self.draw(size, measure, &theme, anim, prev, 1.0, asks);
+            let (mut old, _, _) =
+                self.draw(size, measure, &theme, &self.hidden, anim, prev, 0.0, asks);
+            let (mut new, layout, record) =
+                self.draw(size, measure, &theme, &self.hidden, anim, prev, 1.0, asks);
             old.fade_from(0, 1.0 - morph as f32);
             new.fade_from(0, morph as f32);
             old.marks.extend(new.marks);
@@ -481,7 +517,105 @@ impl Chart {
         }
         // `morph` comes eased by the app's animation, which picks the curve.
         let tween = if prev.is_some() { morph } else { 1.0 };
-        self.draw(size, measure, &theme, anim, prev, tween, asks)
+        self.draw(size, measure, &theme, &self.hidden, anim, prev, tween, asks)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ctx<'a>(
+        &'a self,
+        size: (f64, f64),
+        measure: &'a dyn Measure,
+        theme: &'a Theme,
+        hidden: &'a BTreeSet<String>,
+        anim: Anim,
+        prev: Option<&'a Snapshot>,
+        tween: f64,
+        formatters: &'a Formatters,
+    ) -> Ctx<'a> {
+        let tables = self.tables.get_or_init(|| Tables::of(&self.option));
+        let option = tables.written.as_ref().unwrap_or(&self.option);
+        Ctx {
+            option,
+            theme,
+            measure,
+            size,
+            hidden,
+            zoom: &self.zoom,
+            reads: &tables.reads,
+            columns: &self.columns,
+            anim,
+            prev,
+            held: &self.shown.held,
+            tween,
+            record: RefCell::new(Snapshot::default()),
+            hover: self.hover,
+            focus: self.hover.and_then(|at| Focus::of(option, at)),
+            animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
+            views: &self.views,
+            visual: &self.visual,
+            legend_scroll: self.legend_scroll,
+            formatters,
+        }
+    }
+
+    /// The names of a legend of which one is shown at a time, by the option
+    /// as it is now; none of any other.
+    fn single_names(&self) -> Vec<String> {
+        if crate::component::legend_mode(&self.option) != LegendMode::Single {
+            return Vec::new();
+        }
+        let theme = self.theme();
+        // Names do not go by the size, nor by how wide a text is.
+        let ctx = self.ctx(
+            (0.0, 0.0),
+            &Estimate,
+            &theme,
+            &self.hidden,
+            Anim::default(),
+            None,
+            1.0,
+            &self.formatters,
+        );
+        let legend = list(&self.option, "legend");
+        crate::component::legend_listed(&ctx, legend[0])
+            .into_iter()
+            .map(|(name, ..)| name)
+            .collect()
+    }
+
+    /// The names switched off once a legend of which one is shown at a time
+    /// shows one: the first that is selected, else its first
+    /// (`LegendModel.optionUpdated`). `None` of any other legend.
+    fn settled(&self) -> Option<BTreeSet<String>> {
+        let names = self.single_names();
+        let first = names.iter().find(|n| !self.hidden.contains(*n));
+        let shown = first.or(names.first())?;
+        Some(self.only(&names, shown))
+    }
+
+    /// The names switched off with `shown` alone left of `names`.
+    fn only(&self, names: &[String], shown: &str) -> BTreeSet<String> {
+        let mut hidden = self.hidden.clone();
+        hidden.extend(names.iter().cloned());
+        hidden.remove(shown);
+        hidden
+    }
+
+    fn settle_legend(&mut self) {
+        if let Some(hidden) = self.settled() {
+            self.hidden = hidden;
+        }
+    }
+
+    /// `LegendModel.toggleSelected`: a name shown or hidden, or the one that
+    /// is shown where only one is.
+    fn select_legend(&mut self, name: &str) {
+        let single = self.single_names();
+        if !single.is_empty() {
+            self.hidden = self.only(&single, name);
+        } else if !self.hidden.remove(name) {
+            self.hidden.insert(name.to_owned());
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -490,32 +624,13 @@ impl Chart {
         size: (f64, f64),
         measure: &dyn Measure,
         theme: &Theme,
+        hidden: &BTreeSet<String>,
         anim: Anim,
         prev: Option<&Snapshot>,
         tween: f64,
         formatters: &Formatters,
     ) -> (Scene, Layout, Snapshot) {
-        let ctx = Ctx {
-            option: &self.option,
-            theme,
-            measure,
-            size,
-            hidden: &self.hidden,
-            zoom: &self.zoom,
-            datasets: crate::data::datasets(&self.option),
-            columns: &self.columns,
-            anim,
-            prev,
-            held: &self.shown.held,
-            tween,
-            record: RefCell::new(Snapshot::default()),
-            hover: self.hover,
-            animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
-            views: &self.views,
-            visual: &self.visual,
-            legend_scroll: self.legend_scroll,
-            formatters,
-        };
+        let ctx = self.ctx(size, measure, theme, hidden, anim, prev, tween, formatters);
         let mut scene = Scene::default();
         let mut layout = Layout::default();
         let area = Rect::new(0.0, 0.0, size.0, size.1);
@@ -735,7 +850,7 @@ impl Chart {
         } else if let Some(a) = self.visual_at(p) {
             Some(visual_cursor(&a.part))
         } else if hover.is_some()
-            || self.layout.legend.iter().any(|(r, _)| r.contains(p))
+            || self.legend_at(p).is_some()
             || self.page_at(p).is_some()
             || self.action_at(p).is_some()
         {
@@ -772,8 +887,9 @@ impl Chart {
     ///
     /// With an axis tooltip the keys along the axis go from category to
     /// category as they are drawn, or from value to value on a value or a
-    /// time axis. With an item tooltip left and right go through the items
-    /// in the order written.
+    /// time axis, and those across it to the next plot area that way, at the
+    /// nearest value on its own base axis. With an item tooltip left and
+    /// right go through the items in the order written.
     pub fn step(&mut self, step: Step) -> Option<Response> {
         let tip = list(&self.option, "tooltip").into_iter().next()?;
         if !flag(tip, "show").unwrap_or(true) {
@@ -822,60 +938,70 @@ impl Chart {
             .is_some_and(|tip| Formatters::is_function(tip, "formatter"))
     }
 
-    /// Where `step` takes the axis pointer.
+    /// Where `step` takes the axis pointer. Along an area's base axis it goes
+    /// from stop to stop, and past the last one to the next area of the
+    /// option's list, so that two keys reach every stop of a chart however
+    /// its areas lie. Across it, it goes to the area on that side.
     fn step_axis(&self, step: Step) -> Option<(Point, Stepped)> {
-        let grids = &self.layout.grids;
-        // The grid the pointer is in, and how to find the stop it is at.
-        enum At {
-            Value(f64),
-            Px(f64),
-        }
-        let shown = match (self.stepped, self.pointer) {
-            (Some(Stepped::Axis { grid, value }), _) if grid < grids.len() => {
-                Some((grid, At::Value(value)))
-            }
-            (_, Some(p)) => grids.iter().position(|g| g.rect.contains(p)).map(|g| {
-                let along = grids[g].base.as_ref().is_none_or(|b| b.horizontal);
-                (g, At::Px(if along { p.x } else { p.y }))
-            }),
+        let gaps = self.stops_at_gaps();
+        // An area with nowhere to stop is not there for the keys, nor is one
+        // that draws none of its series, whose categories are still there.
+        let areas: Vec<Area> = self
+            .layout
+            .grids
+            .iter()
+            .enumerate()
+            .filter(|(_, grid)| !grid.tracks.is_empty())
+            .filter_map(|(index, grid)| {
+                Some(Area {
+                    index,
+                    grid,
+                    horizontal: grid.base.as_ref()?.horizontal,
+                    stops: stops(grid, gaps),
+                })
+            })
+            .filter(|a| !a.stops.is_empty())
+            .collect();
+        let stepped = match self.stepped {
+            Some(Stepped::Axis { grid, value }) => areas
+                .iter()
+                .position(|a| a.index == grid)
+                .and_then(|a| Some((a, nearest(&areas[a].stops, |s| s.1, value)?))),
             _ => None,
         };
-        let g = match shown {
-            Some((g, _)) => g,
-            None => grids
-                .iter()
-                .position(|g| g.base.is_some() && !g.tracks.is_empty())?,
-        };
-        let grid = &grids[g];
-        let base = grid.base.as_ref()?;
-        let stops = stops(grid, self.stops_at_gaps());
-        let last = stops.len().checked_sub(1)?;
-        let by = match (step, base.horizontal) {
-            (Step::Left, true) | (Step::Up, false) => -1,
-            (Step::Right, true) | (Step::Down, false) => 1,
-            (Step::First | Step::Last, _) => 0,
-            _ => return None,
-        };
-        let i = if by == 0 {
-            let low_first = stops[0].1 <= stops[last].1;
-            if (step == Step::First) == low_first {
-                0
-            } else {
-                last
+        let shown = stepped.or_else(|| {
+            let p = self.pointer?;
+            let a = areas.iter().position(|a| a.grid.rect.contains(p))?;
+            let px = if areas[a].horizontal { p.x } else { p.y };
+            Some((a, nearest(&areas[a].stops, |s| s.0, px)?))
+        });
+        let (a, at) = (shown.map_or(0, |(a, _)| a), shown.map(|(_, i)| i));
+        let area = areas.get(a)?;
+        let last = area.stops.len() - 1;
+        let after = matches!(step, Step::Right | Step::Down);
+        let (a, i) = match step {
+            Step::First | Step::Last => {
+                let low_first = area.stops[0].1 <= area.stops[last].1;
+                let first = (step == Step::First) == low_first;
+                (a, if first { 0 } else { last })
             }
-        } else if let Some((_, at)) = shown {
-            let now = match at {
-                At::Value(v) => nearest(&stops, |s| s.1, v),
-                At::Px(px) => nearest(&stops, |s| s.0, px),
-            };
-            now?.saturating_add_signed(by).min(last)
-        } else if by > 0 {
-            0
-        } else {
-            last
+            _ if matches!(step, Step::Left | Step::Right) != area.horizontal => {
+                beside(&areas, a, at?, after)?
+            }
+            _ => match (at, after) {
+                (None, true) => (a, 0),
+                (None, false) => (a, last),
+                (Some(i), true) if i < last => (a, i + 1),
+                (Some(i), false) if i > 0 => (a, i - 1),
+                (Some(_), true) if a + 1 < areas.len() => (a + 1, 0),
+                (Some(_), false) if a > 0 => (a - 1, areas[a - 1].stops.len() - 1),
+                (Some(i), _) => (a, i),
+            },
         };
-        let (px, value) = stops[i];
-        Some((grid.at(px)?, Stepped::Axis { grid: g, value }))
+        let area = &areas[a];
+        let (px, value) = area.stops[i];
+        let grid = area.index;
+        Some((area.grid.at(px)?, Stepped::Axis { grid, value }))
     }
 
     /// The item `step` goes to from the one a tooltip is on.
@@ -927,8 +1053,19 @@ impl Chart {
     pub fn spoken_at(&self, size: (f64, f64)) -> Spoken {
         let none = Formatters::default();
         let theme = self.theme();
-        let (_, layout, _) = self.draw(size, &Estimate, &theme, Anim::default(), None, 1.0, &none);
-        crate::aria::describe(&self.option, &self.hidden, &layout)
+        let settled = self.settled();
+        let hidden = settled.as_ref().unwrap_or(&self.hidden);
+        let (_, layout, _) = self.draw(
+            size,
+            &Estimate,
+            &theme,
+            hidden,
+            Anim::default(),
+            None,
+            1.0,
+            &none,
+        );
+        crate::aria::describe(&self.option, hidden, &layout)
     }
 
     /// ECharts' `mouseout` for the item the pointer leaves and `mouseover`
@@ -1048,9 +1185,9 @@ impl Chart {
                     .actions
                     .iter()
                     .find(|x| x.series == series && x.label.as_deref() == Some(label.as_str()))
-                    .and_then(|x| match &x.shape {
-                        HitShape::Rect(r) => Some(mid(r)),
-                        _ => None,
+                    .map(|x| match &x.shape {
+                        HitShape::Rect(r) => mid(r),
+                        shape => shape.anchor(),
                     })
             }
             _ => None,
@@ -1108,7 +1245,12 @@ impl Chart {
                     }
                     l
                 }).collect();
-                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks, "labels": labels})
+                let kind = match a.scale {
+                    Scale::Category { .. } => "category",
+                    _ if a.time => "time",
+                    _ => "value",
+                };
+                json!({"axis": a.key, "type": kind, "ticks": ticks, "labels": labels})
             })
             .collect();
         json!({
@@ -1182,16 +1324,8 @@ impl Chart {
             self.turn_legend(step, &mut r);
             return r;
         }
-        if let Some(name) = self
-            .layout
-            .legend
-            .iter()
-            .find(|(rect, _)| rect.contains(p))
-            .map(|(_, n)| n.clone())
-        {
-            if !self.hidden.remove(&name) {
-                self.hidden.insert(name.clone());
-            }
+        if let Some(name) = self.legend_at(p).map(str::to_owned) {
+            self.select_legend(&name);
             self.prev = Some(self.shown.clone());
             let selected: serde_json::Map<String, Value> = self
                 .legend_entries()
@@ -1401,6 +1535,15 @@ impl Chart {
         }
     }
 
+    /// The legend's name under `p`, if pressing it does something.
+    fn legend_at(&self, p: Point) -> Option<&str> {
+        if crate::component::legend_mode(&self.option) == LegendMode::None {
+            return None;
+        }
+        let mut names = self.layout.legend.iter();
+        names.find(|(r, _)| r.contains(p)).map(|(_, n)| n.as_str())
+    }
+
     /// Which way the scroll legend's arrow under `p` turns, if it can.
     fn page_at(&self, p: Point) -> Option<isize> {
         let pages = self.layout.legend_pages.as_ref()?;
@@ -1445,9 +1588,7 @@ impl Chart {
 
     /// `dispatchAction({type: 'legendToggleSelect'})`.
     pub fn toggle_legend(&mut self, name: &str) -> Response {
-        if !self.hidden.remove(name) {
-            self.hidden.insert(name.to_owned());
-        }
+        self.select_legend(name);
         self.prev = Some(self.shown.clone());
         Response {
             repaint: true,
@@ -1462,8 +1603,12 @@ impl Chart {
     }
 
     /// `dispatchAction` of a series' own action: `treemapRootToNode`,
-    /// `treemapZoomToNode`, or a tree node folded or unfolded.
+    /// `sunburstRootToNode`, `treemapZoomToNode`, or a tree node folded or
+    /// unfolded.
     pub fn act(&mut self, series: usize, action: Action, r: &mut Response) {
+        let sunburst = list(&self.option, "series")
+            .get(series)
+            .is_some_and(|s| text(s, "type") == Some("sunburst"));
         let view = self.views.entry(series).or_default();
         let event = match &action {
             Action::RootToNode(path) => {
@@ -1472,7 +1617,11 @@ impl Chart {
                 }
                 view.root = path.clone();
                 view.target = None;
-                json!({"type": "treemapRootToNode", "seriesIndex": series, "path": path})
+                let kind = match sunburst {
+                    true => "sunburstRootToNode",
+                    false => "treemapRootToNode",
+                };
+                json!({"type": kind, "seriesIndex": series, "path": path})
             }
             Action::ZoomToNode(path) => {
                 if view.target.as_ref() == Some(path) {
@@ -1702,6 +1851,71 @@ impl Chart {
             })
             .map(|z| z.index)
     }
+}
+
+/// A plot area the keys can stop in.
+struct Area<'a> {
+    /// Its place in the layout's grids.
+    index: usize,
+    grid: &'a GridInfo,
+    /// Whether its base axis is.
+    horizontal: bool,
+    /// Never empty ([`stops`]).
+    stops: Vec<(f64, f64)>,
+}
+
+/// The area on one side of area `from` across its base axis, after it (under
+/// it, to its right) or before, and the stop there that goes with stop `at`:
+/// the nearest that way of those over or beside it, else of any. `None` at
+/// the last one, so that the key can go on to scroll the page.
+fn beside(areas: &[Area], from: usize, at: usize, after: bool) -> Option<(usize, usize)> {
+    let here = &areas[from];
+    // An area's ends across the base axis, and along it.
+    let across = |a: &Area| {
+        let r = a.grid.rect;
+        let (x, y) = ([r.x, r.right()], [r.y, r.bottom()]);
+        if here.horizontal { (y, x) } else { (x, y) }
+    };
+    let (own, own_along) = across(here);
+    let middle = |e: [f64; 2]| (e[0] + e[1]) / 2.0;
+    let far = |a: &Area| {
+        let there = middle(across(a).0);
+        if after {
+            there - own[1]
+        } else {
+            own[0] - there
+        }
+    };
+    let apart = |a: &Area| {
+        let along = across(a).1;
+        along[0] >= own_along[1] || along[1] <= own_along[0]
+    };
+    let aside = |a: &Area| (middle(across(a).1) - middle(own_along)).abs();
+    let (next, area) = areas
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| far(a) > 0.0)
+        .min_by(|(_, a), (_, b)| {
+            apart(a)
+                .cmp(&apart(b))
+                .then(far(a).total_cmp(&far(b)))
+                .then(aside(a).total_cmp(&aside(b)))
+        })?;
+    let (px, value) = here.stops[at];
+    let named = |a: &Area| {
+        let base = a.grid.base.as_ref();
+        base.is_some_and(|b| matches!(b.scale, Scale::Category { .. }))
+    };
+    let stop = if area.horizontal != here.horizontal {
+        // The key goes along that one's base axis: the end it comes in at.
+        if after { 0 } else { area.stops.len() - 1 }
+    } else if named(area) == named(here) {
+        nearest(&area.stops, |s| s.1, value)?
+    } else {
+        // A category and a number go together only by where they are drawn.
+        nearest(&area.stops, |s| s.0, px)?
+    };
+    Some((next, stop))
 }
 
 /// Where the axis pointer stops in `grid`, as drawn: the pixel along its

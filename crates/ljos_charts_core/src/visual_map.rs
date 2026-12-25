@@ -59,6 +59,9 @@ pub struct Map {
     pub max: f64,
     pub stops: Vec<Color>,
     pub kind: Kind,
+    /// The dimension of an item it reads: the one a heatmap is told its
+    /// values are in, else the last.
+    pub dimension: Option<usize>,
 }
 
 impl Map {
@@ -422,6 +425,9 @@ fn of(ctx: &Ctx, index: usize, vm: &Value, piecewise: bool) -> Option<Map> {
         max,
         stops,
         kind,
+        dimension: num(vm, "dimension")
+            .filter(|d| *d >= 0.0)
+            .map(|d| d as usize),
     })
 }
 

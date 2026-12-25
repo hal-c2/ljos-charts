@@ -14,7 +14,7 @@ node features/run.mjs -n "slider"         # scenarios whose name has "slider"
 | Directory | Covers |
 |---|---|
 | `series/` | each series type: what it draws, what its items say, how it moves |
-| `components/` | axes, grid, legend, tooltip, dataZoom, dataset, the keyboard, screen readers |
+| `components/` | axes, grid, legend, tooltip, labels, dataZoom, dataset, the keyboard, screen readers |
 | `themes/` | light and dark from the app's palette, and a theme of the app's own |
 
 ## Writing rules
