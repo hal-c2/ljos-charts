@@ -8,7 +8,7 @@
 //! descending, labels outside on the right with a guide line, white
 //! borders, one colour per item).
 
-use super::{boxed_plain, item_color, number, value_of};
+use super::{boxed_plain, formatted, item_color, number, value_of};
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::parse_percent;
 use crate::option::{at, color, flag, item_value, items, num, text};
@@ -54,20 +54,18 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let gap = num(opt, "gap").unwrap_or(0.0);
     let n = items.len();
     let align = text(opt, "funnelAlign").unwrap_or("center");
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     // Ascending has the narrowest first, so that each is as wide at its
     // start as the one before it is at its end.
     let ascending = sort == "ascending";
-    let total: f64 = items.iter().map(|i| i.2).sum();
     let border_w = num(opt, "itemStyle.borderWidth").unwrap_or(1.0);
     let border_c = color(opt, "itemStyle.borderColor").unwrap_or(theme.surface);
     let label_size = ctx.font(at(opt, "label"), theme.font_size);
-    // The item at `i` in the box `b`, its value being `v` and the entrance
-    // `grow` through: the corners from the top left round, or down the left
-    // side first when it goes to the right, which is the same funnel with its
-    // axes changed over.
+    // The item at `i` in the box `b`, the entrance `grow` through: the corners
+    // from the top left round, or down the left side first when it goes to the
+    // right, which is the same funnel with its axes changed over.
     let turned = |p: Point| if horizontal { Point::new(p.y, p.x) } else { p };
-    let corners = |b: Rect, i: usize, v: f64, grow: f64| {
+    let corners = |b: Rect, i: usize, grow: f64| {
         let b = if horizontal {
             Rect::new(b.y, b.x, b.h, b.w)
         } else {
@@ -97,7 +95,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         } else {
             items.get(i + 1).map(|n| n.2)
         };
-        let (own, next) = (width_of(v), next.map_or(0.0, width_of));
+        let (own, next) = (width_of(items[i].2), next.map_or(0.0, width_of));
         let (w_top, w_bottom) = if ascending { (next, own) } else { (own, next) };
         let item_h = ((b.h - gap * (n as f64 - 1.0)) / n as f64).max(0.0);
         let y0 = b.y + i as f64 * (item_h + gap);
@@ -110,8 +108,18 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         ]
         .map(turned)
     };
+    let total: f64 = items.iter().map(|i| i.2).sum();
+    let share = |v: f64| {
+        (total > 0.0).then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2)))
+    };
+    // Its label's words, where it has a name.
+    let words = |item: &Value, v: f64| {
+        let name = text(item, "name").filter(|name| !name.is_empty())?;
+        let percent = share(v).unwrap_or_default();
+        Some(formatted(s, name, &number(v), &percent).unwrap_or_else(|| name.to_owned()))
+    };
     // Its name, and where the guide line to it starts, or in its middle.
-    let name_at = |pts: &[Point; 4], name: &str, size: f32| {
+    let name_at = |pts: &[Point; 4], words: String, size: f32| {
         let (from, away) = if label_inside {
             let mid = pts[0].lerp(pts[2], 0.5).lerp(pts[1].lerp(pts[3], 0.5), 0.5);
             (mid, 0.0)
@@ -128,7 +136,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         let label = Text {
             at,
-            text: name.to_owned(),
+            text: words,
             size,
             color: theme.text_secondary,
             align,
@@ -148,17 +156,21 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             let named = items.iter().enumerate();
             named
                 .filter_map(|(i, (_, item, v))| {
-                    let name = text(item, "name").filter(|name| !name.is_empty())?;
-                    Some(name_at(&corners(b, i, *v, 1.0), name, size))
+                    Some(name_at(&corners(b, i, 1.0), words(item, *v)?, size))
                 })
                 .collect()
         })
     } else {
         own
     };
+    let moved = ctx.moves(s.index, opt, items.len());
     for (i, &(k, item, v)) in items.iter().enumerate() {
-        let v = ctx.tween_value(s.index, k, 0, v);
-        let pts = corners(b, i, v, grow);
+        // The shape moves, as far as its neighbours have to with it.
+        let mut dim = 0;
+        let pts = corners(b, i, grow).map(|p| {
+            dim += 2;
+            Point::new(moved(k, dim - 2, p.x, None), moved(k, dim - 1, p.y, None))
+        });
         let col = item_color(
             item,
             color(opt, "itemStyle.color").unwrap_or(theme.series_color(k)),
@@ -197,8 +209,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             );
         }
         let name = text(item, "name").unwrap_or_default().to_owned();
-        if label_show && !name.is_empty() {
-            let (from, mut t) = name_at(&pts, &name, label_size);
+        if let Some(words) = words(item, v).filter(|_| label_show) {
+            let (from, mut t) = name_at(&pts, words, label_size);
             if label_inside {
                 t.color = color(opt, "label.color").unwrap_or_else(|| theme.text_on(col));
             } else {
@@ -230,8 +242,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             series_name: s.display_name().into(),
             name,
             value: number(v).into(),
-            percent: (total > 0.0)
-                .then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2))),
+            percent: share(v),
             color: col,
             raw: item_value(item).clone().into(),
         });

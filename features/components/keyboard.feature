@@ -320,3 +320,83 @@ Feature: A chart's values can be read with the keyboard
       | 1    | 0  | Volume 50 |
       | 2    | 0  | Volume 50 |
       | 1    | 1  | Price 2   |
+
+  Rule: Every plot area with something to stop at is reached
+    # Along the axis the keys go on into the next plot area; across it they
+    # go to the nearest one that way.
+
+    Scenario Outline: Between four plot areas
+      Given a chart of:
+        """qml
+        Tooltip {
+            trigger: "axis"
+        }
+        PlotArea { id: nw; right: "55%"; bottom: "55%" }
+        PlotArea { id: ne; left: "55%"; bottom: "55%" }
+        PlotArea { id: sw; right: "55%"; top: "55%" }
+        PlotArea { id: se; left: "55%"; top: "55%" }
+        CategoryAxis { id: nwX; dimension: "x"; plotArea: nw; categories: ["A", "B"] }
+        CategoryAxis { id: neX; dimension: "x"; plotArea: ne; categories: ["A", "B"] }
+        CategoryAxis { id: swX; dimension: "x"; plotArea: sw; categories: ["A", "B"] }
+        CategoryAxis { id: seX; dimension: "x"; plotArea: se; categories: ["A", "B"] }
+        ValueAxis { id: nwY; dimension: "y"; plotArea: nw }
+        ValueAxis { id: neY; dimension: "y"; plotArea: ne }
+        ValueAxis { id: swY; dimension: "y"; plotArea: sw }
+        ValueAxis { id: seY; dimension: "y"; plotArea: se }
+        BarSeries { name: "Upper left"; xAxis: nwX; yAxis: nwY; values: [1, 2] }
+        BarSeries { name: "Upper right"; xAxis: neX; yAxis: neY; values: [3, 4] }
+        BarSeries { name: "Lower left"; xAxis: swX; yAxis: swY; values: [5, 6] }
+        BarSeries { name: "Lower right"; xAxis: seX; yAxis: seY; values: [7, 8] }
+        """
+      And 1 second passes
+      And the Tab key is pressed
+      When the Right key is pressed <right> times
+      And the Down key is pressed <down> times
+      And the Up key is pressed <up> times
+      Then the tooltip reads:
+        """
+        <category>
+        <series>
+        """
+
+      Examples:
+        | right | down | up | category | series        |
+        | 1     | 1    | 0  | A        | Lower left 5  |
+        | 3     | 0    | 0  | A        | Upper right 3 |
+        | 4     | 1    | 0  | B        | Lower right 8 |
+        | 4     | 1    | 1  | B        | Upper right 4 |
+        | 5     | 0    | 0  | A        | Lower left 5  |
+        | 9     | 0    | 0  | B        | Lower right 8 |
+
+    Scenario Outline: A plot area with nothing in it is passed over
+      Given a chart of:
+        """qml
+        Tooltip {
+            trigger: "axis"
+        }
+        PlotArea { id: first; bottom: "70%" }
+        PlotArea { id: none; top: "40%"; bottom: "40%" }
+        PlotArea { id: last; top: "70%" }
+        CategoryAxis { id: firstX; dimension: "x"; plotArea: first; categories: ["A", "B"] }
+        CategoryAxis { dimension: "x"; plotArea: none; categories: ["A", "B"] }
+        CategoryAxis { id: lastX; dimension: "x"; plotArea: last; categories: ["A", "B"] }
+        ValueAxis { id: firstY; dimension: "y"; plotArea: first }
+        ValueAxis { dimension: "y"; plotArea: none }
+        ValueAxis { id: lastY; dimension: "y"; plotArea: last }
+        BarSeries { name: "First"; xAxis: firstX; yAxis: firstY; values: [1, 2] }
+        BarSeries { name: "Last"; xAxis: lastX; yAxis: lastY; values: [3, 4] }
+        """
+      And 1 second passes
+      And the Tab key is pressed
+      When the Right key is pressed <right> times
+      And the Down key is pressed <down> times
+      Then the tooltip reads:
+        """
+        <category>
+        Last <value>
+        """
+
+      Examples:
+        | right | down | category | value |
+        | 2     | 1    | B        | 4     |
+        | 3     | 0    | A        | 3     |

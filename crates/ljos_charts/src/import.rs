@@ -281,6 +281,10 @@ impl Element<'_> {
             ("datasetIndex", "dataset", "dataset"),
         ];
         for (key, slot, prop) in refs {
+            // Not one this element has: said as not known below.
+            if !d.fields.iter().any(|(f, _, _)| camel(f) == prop) {
+                continue;
+            }
             if let Some(i) = indices(o.get(key)).first() {
                 let id = format!("{slot}{i}");
                 if self.ids.contains(&id) {
@@ -333,23 +337,13 @@ impl Element<'_> {
     fn data(&self, d: &Description, out: &mut Vec<String>, used: &mut Vec<String>) {
         let o = self.obj;
         let kind = d.kind.unwrap_or("line");
-        if let Some(Json::Object(enc)) = o.get("encode") {
-            for (key, prop) in [
-                ("x", "xRole"),
-                ("y", "valueRole"),
-                ("itemName", "nameRole"),
-                ("value", "valueRole"),
-            ] {
-                if let Some(v) = enc.get(key)
-                    && v.is_string()
-                {
-                    out.push(format!("{prop}: {}", literal(v, Kind::Text)));
-                    used.push(format!("encode.{key}"));
-                }
-            }
-        }
         let tree = matches!(kind, "tree" | "treemap" | "sunburst");
         let graph = matches!(kind, "graph" | "sankey");
+        // QML has no `null` for a text: `none` says it.
+        if kind == "sankey" && o.get("sort").is_some_and(Json::is_null) {
+            out.push("sort: \"none\"".into());
+            used.push("sort".into());
+        }
         if graph {
             for (key, prop) in [
                 ("data", "nodes"),
@@ -365,7 +359,8 @@ impl Element<'_> {
             return;
         }
         let Some(data) = o.get("data") else {
-            if self.has_dataset && !o.contains_key("datasetIndex") {
+            let reads = d.fields.iter().any(|(f, _, _)| *f == "dataset");
+            if self.has_dataset && reads && !o.contains_key("datasetIndex") {
                 out.push("dataset: dataset0".into());
             }
             return;
@@ -695,5 +690,32 @@ mod tests {
         ] {
             assert!(qml.lines().any(|l| l.trim() == line), "no {line} in {qml}");
         }
+    }
+
+    #[test]
+    fn a_table_is_named_by_the_series_that_read_one() {
+        let table = json!({ "source": [["day", "sold"], ["Mon", 3]] });
+        let qml = from_option(
+            &json!({
+                "dataset": table,
+                "series": [
+                    { "type": "funnel", "encode": { "value": "sold" } },
+                    { "type": "sankey", "data": [], "links": [], "sort": null }
+                ]
+            }),
+            "Chart",
+        )
+        .unwrap();
+        assert_eq!(qml.matches("dataset: dataset0").count(), 1, "{qml}");
+        assert!(qml.contains("encode: ({ value: \"sold\" })"), "{qml}");
+        assert!(qml.contains("sort: \"none\""), "{qml}");
+        let e = from_option(
+            &json!({ "dataset": table, "series": [{ "type": "graph", "datasetIndex": 0, "data": [] }] }),
+            "Chart",
+        );
+        assert_eq!(
+            e,
+            Err(ImportError::Unknown(vec!["series[0].datasetIndex".into()]))
+        );
     }
 }

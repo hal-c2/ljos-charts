@@ -610,6 +610,45 @@ fn fragment(engine: &Engine, state: &State, id: ObjectId) -> Json {
     Json::Object(f)
 }
 
+/// What the roles of a series of type `kind` are in a dataset's `encode`:
+/// those that are one key each, and those that are the columns of `y`.
+fn encoded_roles(
+    kind: &str,
+) -> (
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+) {
+    match kind {
+        "pie" | "funnel" | "gauge" => (&[("value_role", "value"), ("name_role", "itemName")], &[]),
+        "radar" | "parallel" => (&[("name_role", "itemName")], &[]),
+        "heatmap" => (
+            &[
+                ("x_role", "x"),
+                ("y_role", "y"),
+                ("value_role", "value"),
+                ("name_role", "itemName"),
+            ],
+            &[],
+        ),
+        "candlestick" => (
+            &[("x_role", "x"), ("name_role", "itemName")],
+            &["open_role", "close_role", "low_role", "high_role"],
+        ),
+        "boxplot" => (
+            &[("x_role", "x"), ("name_role", "itemName")],
+            &["min_role", "q1_role", "median_role", "q3_role", "max_role"],
+        ),
+        _ => (
+            &[
+                ("x_role", "x"),
+                ("value_role", "y"),
+                ("name_role", "itemName"),
+            ],
+            &[],
+        ),
+    }
+}
+
 fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut Map<String, Json>) {
     let kind = p.kind.unwrap_or("line");
     let structured = |name| p.structured(name).cloned();
@@ -647,14 +686,17 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
             Some(Json::Object(given)) => given,
             _ => Map::new(),
         };
-        for (word, key) in [
-            ("x_role", "x"),
-            ("value_role", "y"),
-            ("name_role", "itemName"),
-        ] {
+        let (one, several) = encoded_roles(kind);
+        for (word, key) in one {
             if let Some(r) = p.word(word) {
-                encode.insert(key.into(), Json::String(r.to_owned()));
+                encode.insert((*key).into(), Json::String(r.to_owned()));
             }
+        }
+        // Values that are several columns: a role that is not told leaves
+        // its place empty, as `encode` would.
+        let roles: Vec<_> = several.iter().map(|word| p.word(word)).collect();
+        if roles.iter().any(Option::is_some) {
+            encode.insert("y".into(), json!(roles));
         }
         if !encode.is_empty() {
             f.insert("encode".into(), Json::Object(encode));

@@ -48,14 +48,9 @@ impl Cubic {
         box_of(points)
     }
 
-    /// Both halves.
+    /// Both halves, by de Casteljau.
     fn halves(&self) -> (Cubic, Cubic) {
-        self.cut(0.5)
-    }
-
-    /// Both sides of `t`, by de Casteljau.
-    fn cut(&self, t: f64) -> (Cubic, Cubic) {
-        let mid = |a: Point, b: Point| a.lerp(b, t);
+        let mid = |a: Point, b: Point| a.lerp(b, 0.5);
         let (a, b, c) = (
             mid(self.from, self.c1),
             mid(self.c1, self.c2),
@@ -256,13 +251,19 @@ pub fn flatten(start: Point, curve: &[Cubic]) -> Vec<Point> {
     out
 }
 
-/// The curve as a path.
+/// Whether `next` goes on where `c` ends.
+fn joins(c: &Cubic, next: &Cubic) -> bool {
+    (c.to.x - next.from.x).abs() < 1e-6 && (c.to.y - next.from.y).abs() < 1e-6
+}
+
+/// The curve as a path, broken where a piece does not start at the end of
+/// the one before it.
 pub fn path(curve: &[Cubic]) -> Path {
     let mut path = Path::new();
-    if let Some(c) = curve.first() {
-        path.move_to(c.from);
-    }
-    for c in curve {
+    for (i, c) in curve.iter().enumerate() {
+        if i == 0 || !joins(&curve[i - 1], c) {
+            path.move_to(c.from);
+        }
         path.cubic_to(c.c1, c.c2, c.to);
     }
     path
@@ -283,11 +284,7 @@ pub fn clip(curve: &[Cubic], r: &Rect) -> Vec<Vec<Cubic>> {
     let mut runs: Vec<Vec<Cubic>> = Vec::new();
     for c in pieces {
         match runs.last_mut() {
-            Some(run)
-                if run.last().is_some_and(|l| {
-                    (l.to.x - c.from.x).abs() < 1e-6 && (l.to.y - c.from.y).abs() < 1e-6
-                }) =>
-            {
+            Some(run) if run.last().is_some_and(|l| joins(l, &c)) => {
                 run.push(c);
             }
             _ => runs.push(vec![c]),
@@ -334,26 +331,11 @@ pub fn bezier(points: &[Point], smooth: f64) -> Vec<Cubic> {
         .collect()
 }
 
-/// The part of a curve that goes rightwards which is left of `x`.
-pub fn up_to(curve: Vec<Cubic>, x: f64) -> Vec<Cubic> {
-    let mut out = Vec::with_capacity(curve.len());
-    for c in curve {
-        if c.to.x <= x {
-            out.push(c);
-            continue;
-        }
-        if c.from.x < x {
-            // Where the piece crosses `x`, by halves: it goes one way.
-            let (mut lo, mut hi) = (0.0, 1.0);
-            for _ in 0..24 {
-                let t = (lo + hi) / 2.0;
-                if c.at(t).x < x { lo = t } else { hi = t }
-            }
-            out.push(c.cut(lo).0);
-        }
-        break;
-    }
-    out
+/// What of a curve is left of `x`, in as many runs as it goes there and back.
+pub fn left_of(curve: &[Cubic], x: f64) -> Vec<Cubic> {
+    let all = box_of(curve.iter().flat_map(|c| [c.from, c.c1, c.c2, c.to]));
+    let left = Rect::new(all.x - 1.0, all.y - 1.0, x - all.x + 1.0, all.h + 2.0);
+    clip(curve, &left).concat()
 }
 
 #[cfg(test)]
@@ -367,6 +349,33 @@ mod tests {
 
     fn smoothing(opt: Value) -> Smoothing {
         Smoothing::of(&opt)
+    }
+
+    #[test]
+    fn what_is_left_of_a_line_is_all_of_it_where_a_curve_turns_back() {
+        let ends = points(&[(0.0, 0.0), (100.0, 0.0), (200.0, 1000.0), (300.0, 1000.0)]);
+        let curve = bezier(&ends, 0.8);
+        // The middle piece swings out to the right, back and out again.
+        let whole = flatten(curve[0].from, &curve);
+        let turns = whole.windows(2).any(|w| w[1].x < w[0].x);
+        assert!(turns, "the curve goes one way");
+        let left = left_of(&curve, 155.0);
+        assert!(left.iter().all(|c| c.from.x < 155.5 && c.to.x < 155.5));
+        // Each point of the whole that is left of the line is on what is left.
+        let drawn: Vec<Point> = left.iter().flat_map(|c| flatten(c.from, &[*c])).collect();
+        for p in whole.iter().filter(|p| p.x < 154.0) {
+            let off = drawn.windows(2).map(|w| {
+                let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+                let along = (p.x - w[0].x) * dx + (p.y - w[0].y) * dy;
+                let t = (along / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
+                (w[0].x + dx * t - p.x).hypot(w[0].y + dy * t - p.y)
+            });
+            let off = off.fold(f64::INFINITY, f64::min);
+            assert!(off < 1.0, "{p:?} is {off} from what is drawn");
+        }
+        // Two runs, and a path that lifts its pen between them.
+        let starts = 1 + left.windows(2).filter(|w| !joins(&w[0], &w[1])).count();
+        assert_eq!(starts, 2);
     }
 
     /// Values 0, 0, 10, 0, 0 a hundred pixels apart on a hundred high.

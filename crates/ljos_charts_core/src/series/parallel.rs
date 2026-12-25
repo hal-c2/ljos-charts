@@ -126,7 +126,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         .iter()
         .map(|a| {
             let dim = num(a, "dim").unwrap_or(0.0) as usize;
-            if get(a, "type").as_ref().and_then(Value::as_str) == Some("category") {
+            // `getAxisType`: with names and no type it is one of categories.
+            let kind = get(a, "type");
+            let named = match kind.as_ref().and_then(Value::as_str) {
+                Some(kind) => kind == "category",
+                None => get(a, "data").is_some(),
+            };
+            if named {
                 let cats = get(a, "data")
                     .and_then(|d| d.as_array().cloned())
                     .unwrap_or_default()
@@ -315,7 +321,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         Some(v) => v.as_f64().unwrap_or(0.0),
         None => 0.0,
     };
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let hover = ctx.hover.filter(|(si, _)| *si == s.index).map(|(_, i)| i);
     for (k, row) in raw.iter().enumerate() {
         let vals = values(row);
@@ -338,7 +344,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let path = if smooth > 0.0 {
             let mut curve = crate::curve::bezier(&pts, smooth);
             if !vertical && grow < 1.0 {
-                curve = crate::curve::up_to(curve, reach);
+                curve = crate::curve::left_of(&curve, reach);
             }
             crate::curve::path(&curve)
         } else {

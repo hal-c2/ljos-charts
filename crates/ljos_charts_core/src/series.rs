@@ -15,8 +15,10 @@ mod treemap;
 
 use crate::cartesian::{CLAMP, Reach, hold, label_box};
 use crate::color::Color;
-use crate::model::{Ctx, Layout};
+use crate::layout::{Fields, template};
+use crate::model::{Ctx, Layout, SeriesRef};
 use crate::number::parse_percent;
+use crate::option::text;
 use crate::scene::{Point, Rect, Scene, Text};
 use serde_json::Value;
 
@@ -38,13 +40,40 @@ pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
             "parallel" => parallel::draw(ctx, scene, out, area, &s),
             _ => continue,
         }
-        scene.fade_from(first, ctx.entrance_opacity());
+        scene.fade_from(first, ctx.entrance_opacity(s.opt, marks(s.opt)));
         // These two draw what their series share, so they fade their own.
         if !matches!(s.kind, "radar" | "parallel") {
             scene.fade_from(first, ctx.blur_series(&s));
         }
     }
     crate::visual_map::draw(ctx, scene, out, area);
+}
+
+/// [`value_of`] in words, empty for an item without one.
+pub(crate) fn value_text(item: &Value) -> String {
+    value_of(item).map(number).unwrap_or_default()
+}
+
+/// An item's label as `label.formatter` writes it, where the series has one.
+pub(crate) fn formatted(s: &SeriesRef, name: &str, value: &str, percent: &str) -> Option<String> {
+    let fields = Fields {
+        series: s.display_name(),
+        name,
+        value,
+        percent,
+    };
+    text(s.opt, "label.formatter").map(|f| template(f, &fields))
+}
+
+/// How many items a series has, as `animationThreshold` counts them: its
+/// `data` or `nodes`, with the children of each.
+pub(crate) fn marks(opt: &Value) -> usize {
+    let items = opt.get("data").or_else(|| opt.get("nodes"));
+    fn count(items: Option<&Value>) -> usize {
+        let items = items.and_then(Value::as_array);
+        items.map_or(0, |l| l.iter().map(|i| 1 + count(i.get("children"))).sum())
+    }
+    count(items)
 }
 
 /// `center` and `radius` as pie, radar, gauge and sunburst read them: the

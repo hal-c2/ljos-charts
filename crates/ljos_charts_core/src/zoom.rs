@@ -312,7 +312,7 @@ pub fn sliders(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, active: Option<us
         let defaults = if horizontal {
             serde_json::json!({"right": cw - g.right(), "width": g.w, "top": ch - FILLER_SIZE - EDGE_GAP - move_handle, "height": FILLER_SIZE})
         } else {
-            serde_json::json!({"right": EDGE_GAP, "width": FILLER_SIZE, "top": g.y, "height": g.h})
+            serde_json::json!({"right": EDGE_GAP + move_handle, "width": FILLER_SIZE, "top": g.y, "height": g.h})
         };
         let o = crate::layout::merged(&defaults, &z.opt);
         let frame =

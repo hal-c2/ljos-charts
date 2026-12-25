@@ -172,28 +172,18 @@ pub fn title(ctx: &Ctx, scene: &mut Scene, area: Rect) {
 /// A legend's entries: every named series, and every item of a pie.
 pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
     let mut out: Vec<(String, Color, &'static str)> = Vec::new();
-    let mut nth_pie = 0;
     for s in ctx.series() {
         if matches!(s.kind, "pie" | "funnel" | "radar") {
-            let on_dataset = s.opt.get("data").is_none();
-            for sl in crate::pie::slices(ctx, s.opt, nth_pie) {
+            for sl in crate::pie::slices(ctx, s.opt) {
                 if !sl.name.is_empty() && !out.iter().any(|o| o.0 == sl.name) {
                     out.push((sl.name, sl.color, "roundRect"));
                 }
             }
-            if on_dataset {
-                nth_pie += 1;
-            }
             continue;
         }
         let name = if s.name.contains('\u{0}') {
-            crate::data::dataset_series_name(
-                s.opt,
-                &ctx.datasets,
-                crate::data::Shape::Cartesian { base_is_y: false },
-                nth_dataset(ctx, s.index),
-            )
-            .unwrap_or_default()
+            let read = ctx.reads.get(&s.index);
+            read.and_then(|r| r.series_name.clone()).unwrap_or_default()
         } else {
             s.name.clone()
         };
@@ -210,18 +200,6 @@ pub fn legend_names(ctx: &Ctx) -> Vec<(String, Color, &'static str)> {
         }
     }
     out
-}
-
-/// Which of the series reading a dataset a series is, so it takes its own column.
-fn nth_dataset(ctx: &Ctx, index: usize) -> usize {
-    list(ctx.option, "series")
-        .iter()
-        .take(index)
-        .filter(|s| {
-            s.get("data").is_none()
-                && crate::cartesian::is_cartesian(text(s, "type").unwrap_or("line"))
-        })
-        .count()
 }
 
 /// The legend and the names it shows, unless there are none.

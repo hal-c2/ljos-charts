@@ -9,7 +9,7 @@
 //! `SankeyView.ts` (the ribbons) and `sankeyVisual.ts` (node colours along
 //! the palette by value).
 
-use super::{boxed, item_color, number};
+use super::{boxed, formatted, item_color, number};
 use crate::color::Color;
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, flag, list, num, text};
@@ -239,6 +239,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 .copied(),
         }
     };
+    let moved = ctx.moves(s.index, opt, nodes.len());
     for item in link_items {
         let (Some(from), Some(to)) = (
             find(item.get("source"), &by_name, nodes.len()),
@@ -246,12 +247,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         ) else {
             continue;
         };
-        let value = ctx.tween_value(
-            s.index,
-            10_000 + edges.len(),
-            0,
-            num(item, "value").unwrap_or(0.0),
-        );
+        let value = num(item, "value").unwrap_or(0.0);
+        let value = moved(10_000 + edges.len(), 0, value, None);
         nodes[from].outs.push(edges.len());
         nodes[to].ins.push(edges.len());
         edges.push(E {
@@ -353,7 +350,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let flow = Flow {
         node_w,
         gap,
-        sort: !matches!(opt.get("sort"), Some(Value::Null)),
+        // ECharts' `null`; `none` is how a property says it.
+        sort: opt
+            .get("sort")
+            .is_none_or(|s| !s.is_null() && s.as_str() != Some("none")),
         rounds: num(opt, "layoutIterations").unwrap_or(32.0) as usize,
         max_depth,
         columns,
@@ -370,7 +370,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
     };
     // The name of a node drawn at `r`.
-    let name_at = |r: Rect, name: &str, size: f32| {
+    let name_at = |r: Rect, n: &N, size: f32| {
         let (at_p, align, baseline) = match label_pos {
             "left" => (
                 Point::new(r.x - 5.0, r.y + r.h / 2.0),
@@ -400,7 +400,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         Text {
             at: at_p,
-            text: name.to_owned(),
+            text: formatted(s, &n.name, &number(n.value), "").unwrap_or_else(|| n.name.clone()),
             size,
             color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
             align,
@@ -431,7 +431,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                     let t = n.depth as f64 / max_depth.max(1) as f64;
                     let (u, v) = if vertical { (0.5, t) } else { (t, 0.5) };
                     let held = Point::new(r.x + r.w * u, r.y + r.h * v);
-                    (held, name_at(r, &n.name, size))
+                    (held, name_at(r, n, size))
                 })
                 .collect()
         })
@@ -464,7 +464,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         })
         .collect();
 
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let to_screen = |px: f64, py: f64| {
         if vertical {
             Point::new(b.x + py, b.y + px)
@@ -475,13 +475,21 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let curve = num(opt, "lineStyle.curveness").unwrap_or(0.5);
     let base_opacity = num(opt, "lineStyle.opacity").unwrap_or(0.2) as f32;
     let hover = ctx.hover.filter(|(si, _)| *si == s.index);
-    // What the focus holds of the nodes and links, when something is hovered.
-    let ends: Vec<(usize, usize)> = edges.iter().map(|e| (e.from, e.to)).collect();
+    // What the focus holds of the nodes and links, when something is
+    // hovered: found once, for every node and link to ask.
+    let focus = hover.and_then(|(_, h)| {
+        let far = match text(opt, "emphasis.focus")? {
+            "adjacency" => false,
+            "trajectory" => true,
+            _ => return None,
+        };
+        let ends: Vec<(usize, usize)> = edges.iter().map(|e| (e.from, e.to)).collect();
+        Some(joined(&ends, nodes.len(), h, far))
+    });
     let held = |i: usize| {
-        ctx.blur_item(s, |focus, h| match focus {
-            "adjacency" => joined(&ends, nodes.len(), h, false).contains(&i),
-            "trajectory" => joined(&ends, nodes.len(), h, true).contains(&i),
-            _ => h == i,
+        ctx.blur_item(s, |_, h| match &focus {
+            Some(focus) => focus.contains(&i),
+            None => h == i,
         })
     };
     for (k, e) in edges.iter().enumerate() {
@@ -559,7 +567,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let first = scene.len();
         scene.rect(r, Fill::Solid(colors[k].faded(grow.max(0.0) as f32)));
         if label_show {
-            scene.text(name_at(r, &n.name, size));
+            scene.text(name_at(r, n, size));
         }
         scene.fade_from(first, held(k));
         out.hits.push(Hit {
@@ -586,6 +594,8 @@ fn joined(
     h: usize,
     far: bool,
 ) -> std::collections::BTreeSet<usize> {
+    #[cfg(test)]
+    tests::JOINED.with(|n| n.set(n.get() + 1));
     let mut out = std::collections::BTreeSet::from([h]);
     let own: Vec<usize> = match h.checked_sub(nodes) {
         Some(link) => vec![link],
@@ -631,4 +641,38 @@ fn joined(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::chart::Chart;
+    use crate::model::Anim;
+    use crate::scene::Estimate;
+    use serde_json::json;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// How many times a focus was looked up.
+        pub(super) static JOINED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn what_a_focus_holds_is_found_once_for_a_drawing() {
+        for focus in ["adjacency", "trajectory"] {
+            let links: Vec<_> = (0..20)
+                .map(|i| json!({"source": "a", "target": format!("b{i}"), "value": 1}))
+                .collect();
+            let mut nodes = vec![json!({"name": "a"})];
+            nodes.extend((0..20).map(|i| json!({"name": format!("b{i}")})));
+            let mut c = Chart::new();
+            c.replace_option(json!({"series": [{
+                "type": "sankey", "data": nodes, "links": links, "emphasis": {"focus": focus},
+            }]}));
+            c.build((640.0, 400.0), &Estimate, Anim::default());
+            c.pointer_move(c.point_of("item:0:0").unwrap());
+            JOINED.set(0);
+            c.build((640.0, 400.0), &Estimate, Anim::default());
+            assert_eq!(JOINED.get(), 1, "{focus}");
+        }
+    }
 }

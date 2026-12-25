@@ -17,7 +17,7 @@
 
 use crate::color::Color;
 use crate::curve::{self, Smoothing};
-use crate::data::{Cell, Shape, dataset_series_name};
+use crate::data::{Cell, Shape, cell_json};
 use crate::formatter::Formatters;
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
@@ -175,6 +175,26 @@ fn axis_kind(opt: &Value) -> Kind {
     }
 }
 
+/// Whether an axis is one of names, on a grid or in a parallel.
+pub fn holds_names(axis: &Value) -> bool {
+    axis_kind(axis) == Kind::Category
+}
+
+/// Whether the x (or the y) axis `series` is on is one of names. An x axis
+/// no one wrote is, as [`layout`] has it.
+pub fn names_along(option: &Value, series: &Value, x: bool) -> bool {
+    let (axes, index) = if x {
+        ("xAxis", "xAxisIndex")
+    } else {
+        ("yAxis", "yAxisIndex")
+    };
+    let axes = list(option, axes);
+    match axes.get(num(series, index).unwrap_or(0.0) as usize) {
+        Some(axis) => holds_names(axis),
+        None => x && axes.is_empty(),
+    }
+}
+
 fn axis_defs<'a>(option: &'a Value, x: bool, defaults: &'a Value) -> Vec<AxisDef<'a>> {
     let key = if x { "xAxis" } else { "yAxis" };
     let mut opts = list(option, key);
@@ -287,7 +307,6 @@ fn grid<'a>(
 ) {
     let in_grid = |defs: &[AxisDef], i: usize| defs.get(i).is_some_and(|a| axis_grid(a.opt) == g);
     let mut laid: Vec<Laid> = Vec::new();
-    let mut nth_on_dataset = 0usize;
     for s in all_series {
         let xi = num(s.opt, "xAxisIndex").unwrap_or(0.0) as usize;
         let yi = num(s.opt, "yAxisIndex").unwrap_or(0.0) as usize;
@@ -300,16 +319,10 @@ fn grid<'a>(
             k if is_multi(k) => Shape::Tuple { width: 5 },
             _ => Shape::Cartesian { base_is_y },
         };
-        let nth = if s.opt.get("data").is_none() {
-            nth_on_dataset += 1;
-            nth_on_dataset - 1
-        } else {
-            0
-        };
-        let data = ctx.series_data(s, shape, nth);
+        let data = ctx.series_data(s, shape);
         let mut s = s.clone();
         if s.name.contains('\u{0}')
-            && let Some(n) = dataset_series_name(s.opt, &ctx.datasets, shape, nth)
+            && let Some(n) = ctx.reads.get(&s.index).and_then(|r| r.series_name.clone())
         {
             s.visible = !ctx.hidden.contains(&n);
             out.dataset_names.insert(s.index, n.clone());
@@ -975,8 +988,6 @@ fn grid<'a>(
         });
         (z * 100.0) as i64
     });
-    let grow = ctx.grow();
-    let reveal = reveal_rect(rect, &laid, grow);
     let mut tracks = Vec::new();
     // An area's foot is smoothed as much as the series before it in the stack,
     // on whichever side of zero that is, and along the area's own
@@ -1000,6 +1011,7 @@ fn grid<'a>(
             continue;
         }
         let first = scene.len();
+        let grow = ctx.grow(l.s.opt, l.items.len());
         let base_key = axis_of(l, true);
         let value_key = axis_of(l, false);
         // The axes found once per series, not once per point.
@@ -1024,6 +1036,14 @@ fn grid<'a>(
                 },
                 _ => 0.0,
             }
+        };
+        // Where an item stands: on what is under it in its stack, else on the
+        // axis, as does the first of a stack on a log axis, which has no 0.
+        let on_log = value_info.log.is_some();
+        let foot_of = |it: &Item| {
+            it.from
+                .filter(|from| !on_log || *from > 0.0)
+                .unwrap_or(value_base)
         };
         let mut track = Track {
             series: l.s.index,
@@ -1051,7 +1071,7 @@ fn grid<'a>(
                 &infos[&base_key],
                 rect,
                 grow,
-                value_base,
+                &foot_of,
                 &point,
                 &mut track,
             ),
@@ -1063,8 +1083,8 @@ fn grid<'a>(
                 foot(li).unwrap_or_default(),
                 &infos[&base_key],
                 rect,
-                reveal,
-                value_base,
+                reveal_rect(rect, l.base_is_y, grow),
+                &foot_of,
                 &point,
                 &mut track,
             ),
@@ -1079,6 +1099,7 @@ fn grid<'a>(
                     rect,
                     width,
                     0.0,
+                    grow,
                     &point,
                     &mut track,
                 );
@@ -1094,6 +1115,7 @@ fn grid<'a>(
                     rect,
                     width,
                     offset,
+                    grow,
                     &point,
                     &mut track,
                 );
@@ -1117,7 +1139,7 @@ fn grid<'a>(
                 &mut track,
             ),
         }
-        scene.fade_from(first, ctx.entrance_opacity());
+        scene.fade_from(first, ctx.entrance_opacity(l.s.opt, l.items.len()));
         scene.fade_from(first, ctx.blur_series(&l.s));
         track.items.shrink_to_fit();
         tracks.push(track);
@@ -1148,14 +1170,6 @@ fn cell_raw(c: &Cell) -> Raw {
     match c {
         Cell::Num(n) if n.is_finite() => Raw::Num(*n),
         c => Raw::Json(cell_json(c)),
-    }
-}
-
-fn cell_json(c: &Cell) -> Value {
-    match c {
-        Cell::Empty => Value::Null,
-        Cell::Num(n) => json!(n),
-        Cell::Str(s) => json!(s),
     }
 }
 
@@ -1204,7 +1218,7 @@ fn morphs(ctx: &Ctx, laid: &[Laid], def: &AxisDef) -> bool {
 /// The totals each stack reaches, by its items' places in `laid`, for an
 /// extent wanted before the stacks are laid.
 fn stack_totals(laid: &[Laid]) -> HashMap<(usize, usize), f64> {
-    let mut sums: HashMap<(&str, usize, u64, bool), f64> = HashMap::new();
+    let mut sums: HashMap<(&str, bool, usize, u64, bool), f64> = HashMap::new();
     let mut out = HashMap::new();
     for (li, l) in laid.iter().enumerate() {
         let Some(stack) = text(l.s.opt, "stack") else {
@@ -1217,7 +1231,7 @@ fn stack_totals(laid: &[Laid]) -> HashMap<(usize, usize), f64> {
         for (k, it) in l.items.iter().enumerate() {
             if it.to.is_finite() {
                 let sum = sums
-                    .entry((stack, axis, it.base.to_bits(), it.to >= 0.0))
+                    .entry((stack, l.base_is_y, axis, it.base.to_bits(), it.to >= 0.0))
                     .or_default();
                 *sum += it.to;
                 out.insert((li, k), *sum);
@@ -1311,7 +1325,9 @@ fn data_extent(
                 [it.from.unwrap_or(it.to), to, lo, hi]
             };
             for v in vals {
-                if v.is_finite() {
+                // A log axis has no place for nothing and what is under it:
+                // the foot of a stack, say.
+                if v.is_finite() && (is_base || def.kind != Kind::Log || v > 0.0) {
                     e[0] = e[0].min(v);
                     e[1] = e[1].max(v);
                 }
@@ -2352,8 +2368,7 @@ fn bar_layout(
 }
 
 /// How much of the grid the entrance has uncovered: lines are wiped in along their base axis.
-fn reveal_rect(rect: Rect, laid: &[Laid], t: f64) -> Rect {
-    let base_is_y = laid.first().is_some_and(|l| l.base_is_y);
+fn reveal_rect(rect: Rect, base_is_y: bool, t: f64) -> Rect {
     if base_is_y {
         Rect::new(
             rect.x - 50.0,
@@ -2385,7 +2400,7 @@ fn draw_bars(
     base_info: &AxisInfo,
     rect: Rect,
     grow: f64,
-    value_base: f64,
+    foot_of: &dyn Fn(&Item) -> f64,
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
@@ -2413,7 +2428,7 @@ fn draw_bars(
         if !v.is_finite() {
             continue;
         }
-        let from = it.from.unwrap_or(value_base);
+        let from = foot_of(it);
         let p0 = point(it.base, from);
         let p1 = point(it.base, v);
         let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
@@ -2523,20 +2538,18 @@ fn draw_bars(
         }
         let value_text = display_value(l, k, it);
         let label = label_on.then(|| {
-            // Outside the bar, the label stands past the range too, so the
-            // two never overlap.
-            let outer = whisker.map_or(clipped, |w| clipped.union(&w));
-            bar_label(
-                ctx,
-                scene,
-                l,
-                clipped,
-                outer,
-                &value_text.value_text(),
-                k,
-                l.base_is_y,
-                v < from,
-            )
+            let value = value_text.value_text();
+            let words = label_text(l, k, base_info, &value, &value);
+            let place = LabelPlace {
+                mark: clipped,
+                // Outside the bar, the label stands past the range too, so
+                // the two never overlap.
+                outer: whisker.map_or(clipped, |w| clipped.union(&w)),
+                position: if l.base_is_y { "right" } else { "top" },
+                negative: v < from,
+                inside: ctx.theme.text_on(l.s.color),
+            };
+            item_label(ctx, scene, l.s.opt, words, place)
         });
         scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         if whisker.is_some() || label.is_some() {
@@ -2640,48 +2653,47 @@ fn point_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
     own.cloned().unwrap_or_else(|| base.category(value))
 }
 
-/// A bar's value label, placed by `label.position`: inside `bar`, or
-/// outside `outer` (the bar and whatever it draws beside it).
-#[allow(clippy::too_many_arguments)]
-fn bar_label(
+/// The words of item `k`'s label: `label.formatter` filled in with `value`,
+/// or `plain`.
+fn label_text(l: &Laid, k: usize, base: &AxisInfo, value: &str, plain: &str) -> String {
+    let name = point_name(l, k, base, l.items[k].base);
+    crate::series::formatted(&l.s, &name, value, "").unwrap_or_else(|| plain.to_owned())
+}
+
+/// Where an item's label may go.
+struct LabelPlace {
+    mark: Rect,
+    /// The mark and whatever is drawn beside it: what a label outside
+    /// keeps clear of.
+    outer: Rect,
+    /// Where it goes unless `label.position` says.
+    position: &'static str,
+    /// Whether the mark goes down or backwards, and its outside with it.
+    negative: bool,
+    /// Its colour inside the mark, unless `label.color` says.
+    inside: Color,
+}
+
+/// An item's label, placed by `label.position`: inside its mark, or
+/// outside of it.
+fn item_label(
     ctx: &Ctx,
     scene: &mut Scene,
-    l: &Laid,
-    bar: Rect,
-    outer: Rect,
-    value: &str,
-    k: usize,
-    horizontal: bool,
-    negative: bool,
+    opt: &Value,
+    label: String,
+    place: LabelPlace,
 ) -> LabelShown {
-    let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
-    let fmt = text(l.s.opt, "label.formatter");
-    let label = match fmt {
-        Some(f) => template(
-            f,
-            &Fields {
-                series: l.s.display_name(),
-                name: l.names.get(k).map_or("", String::as_str),
-                value,
-                percent: "",
-            },
-        ),
-        None => value.to_owned(),
-    };
-    let pos = text(l.s.opt, "label.position").unwrap_or(if horizontal { "right" } else { "top" });
-    let inside = pos.starts_with("inside");
-    let r = if matches!(pos, "top" | "bottom" | "left" | "right") {
-        outer
-    } else {
-        bar
-    };
-    let color = crate::option::color(l.s.opt, "label.color").unwrap_or(if inside {
-        ctx.theme.text_on(l.s.color)
-    } else {
+    let size = ctx.font(at(opt, "label"), ctx.theme.font_size);
+    let pos = text(opt, "label.position").unwrap_or(place.position);
+    let outside = matches!(pos, "top" | "bottom" | "left" | "right");
+    let r = if outside { place.outer } else { place.mark };
+    let color = crate::option::color(opt, "label.color").unwrap_or(if outside {
         ctx.theme.text_secondary
+    } else {
+        place.inside
     });
     let d = 5.0;
-    let (at_pt, align, baseline) = match (pos, negative) {
+    let (at_pt, align, baseline) = match (pos, place.negative) {
         ("top", false) | ("bottom", true) => (
             Point::new(r.x + r.w / 2.0, r.y - d),
             Align::Center,
@@ -2750,7 +2762,8 @@ fn bar_label(
         align,
         baseline,
         bold: false,
-        rotate: 0.0,
+        // ECharts' degrees go anticlockwise, the scene's angle clockwise.
+        rotate: -num(opt, "label.rotate").unwrap_or(0.0).to_radians(),
     });
     shown
 }
@@ -2796,7 +2809,7 @@ fn draw_line(
     base: &AxisInfo,
     rect: Rect,
     reveal: Rect,
-    value_base: f64,
+    foot_of: &dyn Fn(&Item) -> f64,
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
@@ -2859,7 +2872,7 @@ fn draw_line(
         }
         let top = point(it.base, it.to);
         let bottom = if area.is_some() {
-            point(it.base, it.from.unwrap_or(value_base))
+            point(it.base, foot_of(it))
         } else {
             top
         };
@@ -2967,17 +2980,21 @@ fn draw_line(
             draw_symbol(scene, symbol, p, s, color, ctx.theme.surface);
         }
         if label_on && !dense {
-            let size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
-            scene.text(Text {
-                at: Point::new(p.x, p.y - size_of(l.s.opt) / 2.0 - 5.0),
-                text: value_text.to_string(),
-                size,
-                color: crate::option::color(l.s.opt, "label.color")
-                    .unwrap_or(ctx.theme.text_secondary),
-                align: Align::Center,
-                baseline: Baseline::Bottom,
-                bold: false,
-                rotate: 0.0,
+            let value = value_text.text();
+            let words = label_text(l, k, base, &value, &value);
+            let mark = Rect::new(p.x - size / 2.0, p.y - size / 2.0, size, size);
+            let place = LabelPlace {
+                mark,
+                outer: mark,
+                position: "top",
+                negative: false,
+                inside: ctx.theme.text_primary,
+            };
+            out.extras.push(ItemExtras {
+                series: l.s.index,
+                index: it.index,
+                whisker: None,
+                label: Some(item_label(ctx, scene, l.s.opt, words, place)),
             });
         }
         scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
@@ -3009,10 +3026,6 @@ fn draw_line(
         run.points.shrink_to_fit();
         out.runs.push(run);
     }
-}
-
-fn size_of(opt: &Value) -> f64 {
-    symbol_size(opt, 6.0)
 }
 
 fn symbol_size(opt: &Value, default: f64) -> f64 {
@@ -3146,6 +3159,7 @@ fn draw_scatter(
     let size = symbol_size(l.s.opt, 10.0);
     let symbol = text(l.s.opt, "symbol").unwrap_or("circle");
     let opacity = num(l.s.opt, "itemStyle.opacity").unwrap_or(0.8) as f32;
+    let label_on = flag(l.s.opt, "label.show").unwrap_or(false);
     let large = flag(l.s.opt, "large") == Some(true)
         && l.items.len() > num(l.s.opt, "largeThreshold").unwrap_or(2000.0) as usize;
     // A border is one that has a colour, a pixel wide unless it says.
@@ -3178,8 +3192,34 @@ fn draw_scatter(
         } else {
             draw_edged_symbol(scene, symbol, p, s, color, ctx.theme.surface, border);
         }
-        scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         let value_text = display_value(l, k, it);
+        if label_on && !large {
+            // On its own the label is the last coordinate alone, as
+            // ECharts' `getDefaultLabel` has it.
+            let plain = crate::series::number(it.to);
+            let words = label_text(l, k, base, &value_text.text(), &plain);
+            let mark = Rect::new(p.x - size / 2.0, p.y - size / 2.0, size, size);
+            let label_size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
+            let place = LabelPlace {
+                mark,
+                outer: mark,
+                position: "inside",
+                negative: false,
+                // One wider than its symbol is read against the chart.
+                inside: if ctx.measure.width(&words, label_size, false) <= size {
+                    ctx.theme.text_on(l.s.color)
+                } else {
+                    ctx.theme.text_primary
+                },
+            };
+            out.extras.push(ItemExtras {
+                series: l.s.index,
+                index: it.index,
+                whisker: None,
+                label: Some(item_label(ctx, scene, l.s.opt, words, place)),
+            });
+        }
+        scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         track.items.push((it.base, value_text.clone(), p, it.index));
         if !large || out.hit_count() < 20_000 {
             out.hits.push(Hit {
@@ -3194,7 +3234,6 @@ fn draw_scatter(
                 raw: l.raw[k].clone(),
             });
         }
-        let _ = it.extra;
     }
 }
 
@@ -3320,6 +3359,7 @@ fn draw_multi(
     rect: Rect,
     width: f64,
     offset: f64,
+    grow: f64,
     point: &dyn Fn(f64, f64) -> Point,
     track: &mut Track,
 ) {
@@ -3351,7 +3391,11 @@ fn draw_multi(
             prev_close = None;
             continue;
         }
-        let px = |value: f64| across_px(point(it.base, value));
+        let at_rest = |value: f64| across_px(point(it.base, value));
+        // It comes in from where it opens, a box from its median
+        // (`initBaseline`).
+        let from = at_rest(if candle { v[0] } else { v[2] });
+        let px = |value: f64| from + (at_rest(value) - from) * grow;
         let c = along(point(it.base, v[0])) + offset;
         let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let hovered = ctx.hover == Some((l.s.index, it.index));
@@ -3395,7 +3439,10 @@ fn draw_multi(
             let (a, b) = wick(b1, px(low));
             scene.line(a, b, stroke);
             scene.rounded(body, 0.0, Some(Fill::Solid(fill)), Some(stroke));
-            (across(l.base_is_y, c, width, px(low), px(high)), fill)
+            (
+                across(l.base_is_y, c, width, at_rest(low), at_rest(high)),
+                fill,
+            )
         } else {
             let fill = style_color(style, "color").unwrap_or(up);
             let border = style_color(style, "borderColor").unwrap_or(up_border);
@@ -3423,7 +3470,10 @@ fn draw_multi(
             for value in [min, median, max] {
                 scene.line(at_v(c - half, value), at_v(c + half, value), stroke);
             }
-            (across(l.base_is_y, c, width, px(min), px(max)), border)
+            (
+                across(l.base_is_y, c, width, at_rest(min), at_rest(max)),
+                border,
+            )
         };
         scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         if rect.intersect(&shape).is_none() {
@@ -3476,7 +3526,19 @@ fn draw_heatmap(
     let border_c =
         crate::option::color(l.s.opt, "itemStyle.borderColor").unwrap_or(ctx.theme.surface);
     let label_show = flag(l.s.opt, "label.show").unwrap_or(false);
-    let label_size = ctx.font(at(l.s.opt, "label"), ctx.theme.font_size);
+    // Which of an item's values the colours go by: the last of them, or, of
+    // a series on a dataset, the last of its dimensions
+    // (`VisualMapModel.getDataDimensionIndex`).
+    let colored_by = map.as_ref().and_then(|m| {
+        if let Some(read) = ctx.reads.get(&l.s.index) {
+            return read.place(m.dimension);
+        }
+        let values = l.raw.iter().find_map(|raw| match raw {
+            Raw::Json(Value::Array(values)) => Some(values.len()),
+            _ => None,
+        });
+        Some(m.dimension.unwrap_or(values.unwrap_or(3).max(3) - 1))
+    });
     for (k, it) in l.items.iter().enumerate() {
         let Some(value) = it.extra.filter(|v| v.is_finite()) else {
             continue;
@@ -3485,6 +3547,12 @@ fn draw_heatmap(
             continue;
         }
         let p = point(it.base, it.to);
+        // Of two category axes either may be the base.
+        let (x, y) = if l.base_is_y {
+            (it.to, it.base)
+        } else {
+            (it.base, it.to)
+        };
         let cell = Rect::new(
             (p.x - w / 2.0).round(),
             (p.y - h / 2.0).round(),
@@ -3496,16 +3564,18 @@ fn draw_heatmap(
         };
         let color = match &map {
             Some(m) => {
-                let read = match m.dimension {
-                    Some(0) => it.base,
-                    Some(1) => it.to,
-                    Some(d) if d != 2 => match &l.raw[k] {
-                        Raw::Json(Value::Array(a)) => {
-                            a.get(d).and_then(Value::as_f64).unwrap_or(f64::NAN)
-                        }
+                let read = match colored_by {
+                    Some(0) => x,
+                    Some(1) => y,
+                    Some(2) => value,
+                    Some(place) => match &l.raw[k] {
+                        Raw::Json(Value::Array(values)) => values
+                            .get(place)
+                            .and_then(|v| Cell::from_json(v).num())
+                            .unwrap_or(f64::NAN),
                         _ => f64::NAN,
                     },
-                    _ => value,
+                    None => f64::NAN,
                 };
                 match m.color(read) {
                     Some(c) => c,
@@ -3538,23 +3608,27 @@ fn draw_heatmap(
         }
         let value_text = display_value(l, k, it);
         if label_show {
-            scene.text(Text {
-                at: Point::new(shown.x + shown.w / 2.0, shown.y + shown.h / 2.0),
-                text: value_text.to_string(),
-                size: label_size,
-                color: crate::option::color(l.s.opt, "label.color")
-                    .unwrap_or(ctx.theme.text_on(color)),
-                align: Align::Center,
-                baseline: Baseline::Middle,
-                bold: false,
-                rotate: 0.0,
+            let words = value_text.text();
+            let words = label_text(l, k, axes[usize::from(l.base_is_y)], &words, &words);
+            let place = LabelPlace {
+                mark: shown,
+                outer: shown,
+                position: "inside",
+                negative: false,
+                inside: ctx.theme.text_on(color),
+            };
+            out.extras.push(ItemExtras {
+                series: l.s.index,
+                index: it.index,
+                whisker: None,
+                label: Some(item_label(ctx, scene, l.s.opt, words, place)),
             });
         }
         scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         track.items.push((it.base, value_text.clone(), p, it.index));
         let name = match (
-            axes[0].categories.get(it.base as usize),
-            axes[1].categories.get(it.to as usize),
+            axes[0].categories.get(x as usize),
+            axes[1].categories.get(y as usize),
         ) {
             (Some(x), Some(y)) => format!("{x}, {y}"),
             _ => l.names.get(k).cloned().unwrap_or_default(),

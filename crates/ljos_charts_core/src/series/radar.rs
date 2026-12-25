@@ -127,11 +127,13 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
 
     // The polygons, one per item, coloured by item.
     let polygons = scene.len();
-    let grow = ctx.grow();
+    let grow = ctx.grow(s.opt, super::marks(s.opt));
     let symbol = text(s.opt, "symbol").unwrap_or("circle");
     let symbol_size = num(s.opt, "symbolSize").unwrap_or(8.0);
     let width = num(s.opt, "lineStyle.width").unwrap_or(2.0);
-    for (k, item) in items(s.opt, "data").into_iter().enumerate() {
+    let data = items(s.opt, "data");
+    let moved = ctx.moves(s.index, s.opt, data.len());
+    for (k, item) in data.into_iter().enumerate() {
         let name = text(item, "name").unwrap_or_default().to_owned();
         if ctx.hidden.contains(&name) {
             continue;
@@ -146,7 +148,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             .enumerate()
             .map(|(i, v)| match v {
                 Some(v) => {
-                    let v = ctx.tween_value(s.index, k, i, *v);
+                    let v = moved(k, i, *v, None);
                     at_r(i, r0 + (to_r(i, v) - r0) * grow)
                 }
                 None => c,
@@ -232,13 +234,15 @@ fn grid(
             p
         }
     };
-    let colors_of = |path: &str, default: Vec<crate::color::Color>| match at(radar, path) {
-        Some(Value::Array(a)) => a
-            .iter()
-            .filter_map(|v| v.as_str().and_then(crate::color::Color::parse))
-            .collect(),
-        Some(Value::String(s)) => crate::color::Color::parse(s).into_iter().collect(),
-        _ => default,
+    // One colour or a list of them, as far as they are colours.
+    let colors_of = |path: &str, default: Vec<crate::color::Color>| {
+        let written: Vec<&Value> = match at(radar, path) {
+            Some(Value::Array(a)) => a.iter().collect(),
+            one => one.into_iter().collect(),
+        };
+        let parse = |v: &Value| v.as_str().and_then(crate::color::Color::parse);
+        let colors: Vec<_> = written.into_iter().filter_map(parse).collect();
+        if colors.is_empty() { default } else { colors }
     };
     if flag(radar, "splitArea.show").unwrap_or(true) {
         let light = crate::color::Color::from_u8(234, 237, 245, 0.5);
@@ -253,9 +257,7 @@ fn grid(
         let colors = colors_of("splitArea.areaStyle.color", default);
         let opacity = num(radar, "splitArea.areaStyle.opacity").unwrap_or(1.0) as f32;
         for i in 1..=split {
-            let Some(col) = colors.get((i - 1) % colors.len().max(1)) else {
-                break;
-            };
+            let col = colors[(i - 1) % colors.len()];
             if col.a <= 0.0 {
                 continue;
             }
@@ -290,7 +292,7 @@ fn grid(
             if ring(i) <= 0.0 {
                 continue;
             }
-            let col = colors[i % colors.len().max(1)];
+            let col = colors[i % colors.len()];
             scene.stroke_path(ring_path(i), Stroke { color: col, width });
         }
     }

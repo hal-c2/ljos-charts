@@ -59,7 +59,8 @@ pub struct Map {
     pub max: f64,
     pub stops: Vec<Color>,
     pub kind: Kind,
-    /// The dimension of an item it reads; the last by default.
+    /// The dimension of an item it reads: the one a heatmap is told its
+    /// values are in, else the last.
     pub dimension: Option<usize>,
 }
 

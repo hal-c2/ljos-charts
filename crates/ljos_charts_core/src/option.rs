@@ -75,7 +75,7 @@ pub fn num_or(v: &Value, paths: &[&str], default: f64) -> f64 {
 }
 
 /// Keys whose lists merge item by item; any other list is replaced.
-const COMPONENT_LISTS: [&str; 12] = [
+const COMPONENT_LISTS: [&str; 14] = [
     "series",
     "xAxis",
     "yAxis",
@@ -88,6 +88,8 @@ const COMPONENT_LISTS: [&str; 12] = [
     "visualMap",
     "radar",
     "polar",
+    "parallel",
+    "parallelAxis",
 ];
 
 /// `setOption(next)` without `notMerge`: `next` laid over `base`.
@@ -160,5 +162,11 @@ mod tests {
         assert_eq!(o["series"][0]["type"], "bar");
         assert_eq!(o["series"][0]["data"], json!([4, 5]));
         assert_eq!(o["title"]["text"], "x");
+        let mut o = json!({"parallelAxis": [{"dim": 0, "name": "p"}, {"dim": 1, "name": "q"}]});
+        merge(&mut o, &json!({"parallelAxis": [{"min": 3}]}));
+        assert_eq!(
+            o["parallelAxis"],
+            json!([{"dim": 0, "name": "p", "min": 3}, {"dim": 1, "name": "q"}])
+        );
     }
 }

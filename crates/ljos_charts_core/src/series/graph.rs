@@ -16,7 +16,7 @@
 //! `graphHelper.ts` (`nodeScaleRatio`: nodes grow more slowly than the
 //! view) and `roamHelper.ts` (the view panned and zoomed by `roam`).
 
-use super::{boxed_plain, item_color, number, value_of};
+use super::{boxed_plain, formatted, item_color, number, value_of, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::layout::{Fields, template};
@@ -291,7 +291,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             }
         }
     }
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     // The person's pan and zoom, `[x, y, scale]`: a drawn point is
     // `scale * p + (x, y)`. It moves at once, not by a tween.
     let roam = ctx
@@ -300,14 +300,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         .and_then(|v| v.roam)
         .unwrap_or([0.0, 0.0, 1.0]);
     let view = |p: Point| Point::new(roam[0] + p.x * roam[2], roam[1] + p.y * roam[2]);
+    let moved = ctx.moves(s.index, opt, pos.len());
     let pos: Vec<Point> = pos
         .iter()
         .enumerate()
         .map(|(k, p)| {
-            let p = Point::new(
-                ctx.tween_value(s.index, k, 0, p.x),
-                ctx.tween_value(s.index, k, 1, p.y),
-            );
+            let p = Point::new(moved(k, 0, p.x, None), moved(k, 1, p.y, None));
             view(Point::new(
                 c.x + (p.x - c.x) * grow,
                 c.y + (p.y - c.y) * grow,
@@ -536,7 +534,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             scene.text(Text {
                 at: at_p,
-                text: name.clone(),
+                text: formatted(s, &name, &value_text(it), "").unwrap_or_else(|| name.clone()),
                 size,
                 color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
                 align,
@@ -555,7 +553,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             shape: HitShape::Circle(p, (sz / 2.0).max(5.0)),
             series_name: s.display_name().into(),
             name,
-            value: value_of(it).map(number).unwrap_or_default().into(),
+            value: value_text(it).into(),
             percent: None,
             color: colors[k],
             raw: it.get("value").cloned().unwrap_or(Value::Null).into(),

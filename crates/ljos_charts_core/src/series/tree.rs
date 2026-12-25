@@ -12,7 +12,7 @@
 //! Not ported: the roam, and folded nodes shrinking into their parent
 //! (they go at once; unfolded ones grow out of it).
 
-use super::{boxed, number, value_of};
+use super::{boxed, formatted, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef, path_key};
@@ -325,7 +325,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         };
         Text {
             at: at_p,
-            text: n.name.clone(),
+            text: formatted(s, &n.name, &value_text(n.item), "").unwrap_or_else(|| n.name.clone()),
             size,
             color: color(opt, "label.color").unwrap_or(ctx.theme.text_secondary),
             align,
@@ -358,7 +358,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     } else {
         own
     };
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let polar = |at: (f64, f64)| polar_in(b, at);
     let place = |n: &T| place_in(b, n);
     let horizontal = !matches!(orient, "TB" | "vertical" | "BT");
@@ -493,7 +493,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             shape,
             series_name: s.display_name().into(),
             name: n.name.clone(),
-            value: value_of(n.item).map(number).unwrap_or_default().into(),
+            value: value_text(n.item).into(),
             percent: None,
             color: col,
             raw: n.item.get("value").cloned().unwrap_or(Value::Null).into(),

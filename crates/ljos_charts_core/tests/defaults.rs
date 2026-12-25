@@ -2,6 +2,7 @@
 //! that go with it. The numbers are what ECharts 6 gives for the same options.
 
 use ljos_charts_core::chart::Chart;
+use ljos_charts_core::color::Color;
 use ljos_charts_core::model::HitShape;
 use ljos_charts_core::scene::{Estimate, Fill, Mark, Point, Seg};
 use ljos_charts_core::{Anim, Step};
@@ -129,6 +130,50 @@ fn a_log_axis_goes_by_the_powers_of_its_base() {
 }
 
 #[test]
+fn a_stack_on_a_log_axis_has_no_foot_to_make_room_for() {
+    let bars = |series: Value| {
+        built(json!({"xAxis": {"data": ["A"]}, "yAxis": {"type": "log"}, "series": series}))
+    };
+    let bar = |v: f64| json!({"type": "bar", "stack": "s", "data": [v], "animation": false});
+    let c = bars(json!([bar(10.0), bar(100.0)]));
+    let [from, to] = ends(&c, "y0");
+    assert!(
+        (0.0..=1.0).contains(&from) && (2.0..=3.0).contains(&to),
+        "{from} {to}"
+    );
+    // The first stands on the axis, the second on the first.
+    let grid = c.layout().grids[0].rect;
+    let rects: Vec<_> = c
+        .layout()
+        .all_hits()
+        .map(|h| match h.shape {
+            HitShape::Rect(r) => r,
+            ref s => panic!("{s:?}"),
+        })
+        .collect();
+    assert!((rects[0].bottom() - grid.bottom()).abs() < 1.0, "{rects:?}");
+    assert!((rects[1].bottom() - rects[0].y).abs() < 1.0, "{rects:?}");
+
+    // Nor has a range that starts at nothing.
+    let c = bars(json!([{"type": "bar", "data": [{"value": 10, "low": 0, "high": 100}]}]));
+    assert!(ends(&c, "y0")[0] >= -1.0, "{:?}", ends(&c, "y0"));
+}
+
+#[test]
+fn a_stack_s_total_is_of_the_bars_that_go_the_same_way() {
+    let c = built(json!({
+        "xAxis": [{"data": ["A", "B"]}, {"type": "value"}],
+        "yAxis": [{"data": ["A", "B"]}, {"type": "value"}],
+        "dataZoom": {"type": "inside", "xAxisIndex": 1, "start": 0, "end": 50, "filterMode": "none"},
+        "series": [
+            {"type": "bar", "stack": "s", "data": [0, 10], "xAxisIndex": 0, "yAxisIndex": 1},
+            {"type": "bar", "stack": "s", "data": [0, 100], "xAxisIndex": 1, "yAxisIndex": 0},
+        ],
+    }));
+    assert!(close(ends(&c, "x1"), [0.0, 50.0]), "{:?}", ends(&c, "x1"));
+}
+
+#[test]
 fn boundary_gap_gives_an_axis_room_round_its_data() {
     let at = |y: Value| {
         let mut axis = json!({"type": "value"});
@@ -234,6 +279,42 @@ fn a_weak_filter_keeps_an_item_that_spans_the_window() {
     };
     assert!(open("filter").is_empty());
     assert_eq!(open("weakFilter"), [0]);
+}
+
+#[test]
+fn an_axis_that_comes_later_shares_the_window_of_a_zoom_without_one() {
+    let x = |names: &str| json!({"data": names.split(' ').collect::<Vec<_>>()});
+    let line = |x: usize| json!({"type": "line", "data": [1, 2, 3, 4], "xAxisIndex": x});
+    let two = json!({
+        "xAxis": [x("A B C D"), x("a b c d")], "series": [line(0), line(1)],
+    });
+    let start = || {
+        built(json!({
+            "xAxis": [x("A B C D")], "yAxis": {}, "series": [line(0)],
+            "dataZoom": {"type": "slider", "start": 50, "end": 100},
+        }))
+    };
+    let ticks = |c: &mut Chart| {
+        c.build(SIZE, &Estimate, Anim::default());
+        ["x0", "x1"].map(|k| axis(c, k)["ticks"].clone())
+    };
+    // As the option has it.
+    let mut c = start();
+    c.set_option(&two, false);
+    assert_eq!(ticks(&mut c), [json!(["C", "D"]), json!(["c", "d"])]);
+    // As it was moved since, and by a part on its own.
+    let mut c = start();
+    let frame = c.layout().sliders[0].frame;
+    let at = |part: f64| Point::new(frame.x + frame.w * part, frame.y + frame.h / 2.0);
+    c.press(at(0.75));
+    c.pointer_move(at(0.25));
+    c.release(at(0.25));
+    c.set_part("xAxis", 1, x("a b c d"));
+    c.set_part("series", 1, line(1));
+    let [first, second] = ticks(&mut c);
+    // The window ends half way between two names, which rounds up.
+    assert_eq!(first, json!(["A", "B", "C"]));
+    assert_eq!(second, json!(["a", "b", "c"]));
 }
 
 #[test]
@@ -358,6 +439,25 @@ fn a_focus_fades_what_it_does_not_hold() {
 }
 
 #[test]
+fn a_focus_reaches_a_series_whatever_its_type_is_called() {
+    let beside = |more: Value| {
+        let mut other = json!({"itemStyle": {"color": "#ff0000"}});
+        for (k, v) in more.as_object().unwrap() {
+            other[k] = v.clone();
+        }
+        json!({
+            "xAxis": {"data": ["A", "B"]}, "yAxis": {},
+            "series": [{"type": "bar", "data": [1, 2], "emphasis": {"focus": "series"}}, other],
+        })
+    };
+    // `k` is a candlestick, here clear of the bars, and a series that says
+    // nothing a line.
+    let candles = json!({"type": "k", "data": [[2, 3, 1.5, 4], [3, 4, 2.5, 5]]});
+    assert!(fades(beside(candles), "item:0:0"));
+    assert!(fades(beside(json!({"data": [3, 4]})), "item:0:0"));
+}
+
+#[test]
 fn a_focus_reaches_another_grid_only_with_the_whole_chart_for_its_scope() {
     let two = |scope: Value| {
         json!({
@@ -411,13 +511,31 @@ fn a_heatmap_is_coloured_by_the_dimension_its_visual_map_names() {
             .collect::<Vec<_>>()
     };
     let map = |d: Value| json!({"min": 0, "max": 10, "dimension": d, "inRange": {"color": ["#000000", "#ffffff"]}});
+    // With none named it is the last, as in ECharts.
     let own = colours(map(Value::Null));
-    assert_eq!(own[0], own[1]);
-    assert_eq!(colours(map(json!(2))), own);
-    for d in [1, 3] {
-        let c = colours(map(json!(d)));
-        assert_ne!(c[0], c[1], "dimension {d}");
-    }
+    assert_ne!(own[0], own[1]);
+    assert_eq!(colours(map(json!(3))), own);
+    let value = colours(map(json!(2)));
+    assert_eq!(value[0], value[1]);
+    let across = colours(map(json!(1)));
+    assert_ne!(across[0], across[1]);
+}
+
+#[test]
+fn a_heatmap_s_first_two_dimensions_are_x_and_y_whichever_is_the_base() {
+    let colours = |d: usize| {
+        let c = built(json!({
+            "xAxis": {"type": "value", "min": 0, "max": 10}, "yAxis": {"data": ["m", "n"]},
+            "visualMap": {"min": 0, "max": 10, "dimension": d, "inRange": {"color": ["#000000", "#ffffff"]}},
+            "series": [{"type": "heatmap", "data": [[2, 0, 5], [8, 1, 5]]}],
+        }));
+        let colours = c.layout().all_hits().map(|h| h.color.css());
+        colours.collect::<Vec<_>>()
+    };
+    assert_eq!(colours(0), ["rgba(51,51,51,1)", "rgba(204,204,204,1)"]);
+    assert_eq!(colours(1)[0], "rgba(0,0,0,1)");
+    assert_ne!(colours(1), colours(0));
+    assert_eq!(colours(2)[0], colours(2)[1]);
 }
 
 fn two_areas() -> Value {
@@ -454,6 +572,161 @@ fn keys_across_the_axis_go_to_the_next_plot_area_at_the_same_category() {
     assert_eq!(press(Step::Left).1, "A\nunder 4");
     assert_eq!(press(Step::Up), (true, "A\nover 1".into()));
     assert!(!press(Step::Up).0);
+}
+
+/// Charts of two bars each, in boxes of left, top, width and height; the
+/// bars of those that lie go to the right. One without a name is empty.
+fn areas(list: &[(&str, [f64; 4], bool)]) -> Chart {
+    let mut o =
+        json!({"tooltip": {"trigger": "axis"}, "grid": [], "xAxis": [], "yAxis": [], "series": []});
+    for (i, (name, [x, y, w, h], lies)) in list.iter().enumerate() {
+        let mut push = |key: &str, v: Value| o[key].as_array_mut().unwrap().push(v);
+        push(
+            "grid",
+            json!({"left": x, "top": y, "width": w, "height": h}),
+        );
+        let names = json!({"type": "category", "data": ["A", "B"], "gridIndex": i});
+        let values = json!({"type": "value", "gridIndex": i});
+        let empty = name.is_empty();
+        let (x, y) = match (empty, lies) {
+            (true, _) => (values.clone(), values),
+            (_, true) => (values, names),
+            _ => (names, values),
+        };
+        push("xAxis", x);
+        push("yAxis", y);
+        let data = if empty { json!([]) } else { json!([1, 2]) };
+        push(
+            "series",
+            json!({"type": "bar", "name": name, "data": data, "xAxisIndex": i, "yAxisIndex": i}),
+        );
+    }
+    built(o)
+}
+
+/// Where a key takes the tooltip, as "A left"; the key is not taken where
+/// it says so.
+fn key(c: &mut Chart, step: Step) -> String {
+    if c.step(step).is_none() {
+        return "not taken".into();
+    }
+    c.build(SIZE, &Estimate, Anim::default());
+    let words = c.tooltip_text().split_whitespace();
+    words.take(2).collect::<Vec<_>>().join(" ")
+}
+
+const HALF: [f64; 2] = [240.0, 140.0];
+
+fn quarter(right: bool, low: bool) -> [f64; 4] {
+    let at = |far: bool, by: f64| if far { by } else { 40.0 };
+    [at(right, 360.0), at(low, 230.0), HALF[0], HALF[1]]
+}
+
+#[test]
+fn keys_across_the_axis_keep_to_their_column_of_plot_areas() {
+    let four = || {
+        areas(&[
+            ("1", quarter(false, false), false),
+            ("2", quarter(true, false), false),
+            ("3", quarter(false, true), false),
+            ("4", quarter(true, true), false),
+        ])
+    };
+    let mut c = four();
+    // Along the axis, on into the next area: every stop there is.
+    let all: Vec<String> = (0..9).map(|_| key(&mut c, Step::Right)).collect();
+    assert_eq!(
+        all,
+        [
+            "A 1", "B 1", "A 2", "B 2", "A 3", "B 3", "A 4", "B 4", "B 4"
+        ]
+    );
+    assert_eq!(key(&mut c, Step::Up), "B 2");
+    assert_eq!(key(&mut c, Step::Up), "not taken");
+    assert_eq!(key(&mut c, Step::Down), "B 4");
+    assert_eq!(key(&mut c, Step::Down), "not taken");
+    let back: Vec<String> = (0..8).map(|_| key(&mut c, Step::Left)).collect();
+    assert_eq!(
+        back,
+        ["A 4", "B 3", "A 3", "B 2", "A 2", "B 1", "A 1", "A 1"]
+    );
+    // The ends are the area's own.
+    key(&mut c, Step::Down);
+    assert_eq!(key(&mut c, Step::Last), "B 3");
+}
+
+#[test]
+fn keys_go_between_plot_areas_side_by_side() {
+    let mut c = areas(&[
+        ("left", quarter(false, false), false),
+        ("right", quarter(true, false), false),
+    ]);
+    key(&mut c, Step::Last);
+    assert_eq!(key(&mut c, Step::Down), "not taken");
+    assert_eq!(key(&mut c, Step::Right), "A right");
+    assert_eq!(key(&mut c, Step::Left), "B left");
+    // Whose bars lie: across is to the side, at the same category.
+    let mut c = areas(&[
+        ("left", quarter(false, false), true),
+        ("right", quarter(true, false), true),
+    ]);
+    key(&mut c, Step::First);
+    assert_eq!(key(&mut c, Step::Right), "A right");
+    assert_eq!(key(&mut c, Step::Right), "not taken");
+    assert_eq!(key(&mut c, Step::Left), "A left");
+}
+
+#[test]
+fn keys_go_between_plot_areas_that_lie_and_that_stand() {
+    let mut c = areas(&[
+        ("stands", quarter(false, false), false),
+        ("lies", quarter(false, true), true),
+    ]);
+    key(&mut c, Step::First);
+    // The first category of the one that lies is at its foot: it is come
+    // into at its top.
+    assert_eq!(key(&mut c, Step::Down), "B lies");
+    assert_eq!(key(&mut c, Step::Down), "A lies");
+    // Past its end there is no other area in the list, so it stays.
+    assert_eq!(key(&mut c, Step::Down), "A lies");
+    assert_eq!(key(&mut c, Step::Up), "B lies");
+    assert_eq!(key(&mut c, Step::Up), "B stands");
+}
+
+#[test]
+fn keys_pass_over_a_plot_area_with_nowhere_to_stop() {
+    let high = |k: usize| [40.0, 30.0 + 120.0 * k as f64, 500.0, 70.0];
+    for empty in 0..3 {
+        let named = |k: usize, name: &'static str| if k == empty { "" } else { name };
+        let list = [(0, "0"), (1, "1"), (2, "2")].map(|(k, n)| (named(k, n), high(k), false));
+        let left: Vec<&str> = list.iter().map(|a| a.0).filter(|n| !n.is_empty()).collect();
+        let (first, last) = (format!("A {}", left[0]), format!("A {}", left[1]));
+        let mut c = areas(&list);
+        assert_eq!(key(&mut c, Step::Right), first, "{empty} is empty");
+        assert_eq!(key(&mut c, Step::Down), last, "{empty} is empty");
+        assert_eq!(key(&mut c, Step::Down), "not taken");
+        assert_eq!(key(&mut c, Step::Up), first, "{empty} is empty");
+        // With the pointer in the empty one the keys start as they would.
+        let mut c = areas(&list);
+        c.pointer_move(c.point_of(&format!("grid:{empty}")).unwrap());
+        assert_eq!(key(&mut c, Step::Right), first, "{empty} is empty");
+    }
+}
+
+#[test]
+fn an_upright_slider_leaves_room_for_its_move_handle() {
+    let right = |size: Value| {
+        let c = built(json!({
+            "xAxis": {"data": ["A", "B", "C"]}, "yAxis": {},
+            "dataZoom": {"type": "slider", "yAxisIndex": 0, "moveHandleSize": size},
+            "series": [{"type": "line", "data": [1, 2, 3]}],
+        }));
+        let s = &c.layout().sliders[0];
+        assert!(!s.horizontal);
+        SIZE.0 - s.frame.right() - s.move_handle
+    };
+    assert_eq!(right(json!(0)), right(json!(40)));
+    assert!(right(json!(40)) > 0.0);
 }
 
 #[test]
@@ -619,6 +892,55 @@ fn a_single_legend_shows_one_name_at_a_time() {
     // The first that the option leaves selected.
     let c = three(json!({"selectedMode": "single", "selected": {"A": false}}));
     assert_eq!(selected(&c), [false, true, false]);
+}
+
+#[test]
+fn a_single_legend_goes_by_the_option_as_it_is_now() {
+    type Tell = fn(&mut Chart, Value);
+    let legend = json!({"selectedMode": "single"});
+    let told: [(&str, Tell); 3] = [
+        ("set_option", |c, l| {
+            c.set_option(&json!({"legend": l}), false);
+        }),
+        ("replace_option", |c, l| {
+            let line = |n: &str| json!({"type": "line", "name": n, "data": [1, 2]});
+            c.replace_option(json!({
+                "legend": l, "xAxis": {"data": ["p", "q"]}, "yAxis": {},
+                "series": [line("A"), line("B"), line("C")],
+            }));
+        }),
+        ("set_part", |c, l| c.set_part("legend", 0, l)),
+    ];
+    for (how, tell) in told {
+        // To one at a time, and a name chosen before it is drawn again.
+        let mut c = three(json!({}));
+        tell(&mut c, legend.clone());
+        c.toggle_legend("B");
+        c.build(SIZE, &Estimate, Anim::default());
+        assert_eq!(selected(&c), [false, true, false], "{how}");
+        // And back to any number of them.
+        tell(&mut c, json!({"selectedMode": "multiple"}));
+        c.build(SIZE, &Estimate, Anim::default());
+        let mut then = selected(&c);
+        c.toggle_legend("C");
+        c.build(SIZE, &Estimate, Anim::default());
+        then[2] = !then[2];
+        assert_eq!(selected(&c), then, "{how}");
+    }
+}
+
+#[test]
+fn a_chart_is_told_with_the_one_name_its_legend_shows() {
+    let line = |n: &str| json!({"type": "line", "name": n, "data": [1, 2]});
+    let mut c = Chart::new();
+    c.replace_option(json!({
+        "legend": {"selectedMode": "single"}, "xAxis": {"data": ["p", "q"]}, "yAxis": {},
+        "series": [line("A"), line("B")],
+    }));
+    let before = c.spoken_at(SIZE);
+    c.build(SIZE, &Estimate, Anim::default());
+    assert_eq!(before, c.spoken());
+    assert!(!before.text.contains('B'), "{}", before.text);
 }
 
 #[test]
@@ -876,4 +1198,269 @@ fn an_item_of_a_pie_has_corners_of_its_own() {
     assert!(has(0, 200.0, 200.0 - 89.44), "{:?}", drawn[0]);
     assert!(has(0, 200.0 + 89.44, 200.0), "{:?}", drawn[0]);
     assert!(has(1, 300.0, 200.0), "{:?}", drawn[1]);
+}
+
+/// What is drawn, in words.
+fn drawn(c: &mut Chart, morph: f64) -> String {
+    let anim = Anim {
+        morph,
+        ..Anim::default()
+    };
+    format!("{:?}", c.build(SIZE, &Estimate, anim).marks)
+}
+
+#[test]
+fn a_series_that_does_not_animate_is_at_its_new_values_at_once() {
+    let slices = |a: f64| json!([{"name": "a", "value": a}, {"name": "b", "value": 1}]);
+    let ends = json!([{"name": "a"}, {"name": "b"}, {"name": "c"}]);
+    let links = |v: f64| json!([{"source": "a", "target": "b", "value": v}, {"source": "a", "target": "c", "value": 1}]);
+    let places = |x: f64| json!([{"name": "a", "x": x, "y": 0}, {"name": "b", "x": 9, "y": 9}, {"name": "c", "x": 0, "y": 5}]);
+    let kinds = [
+        (
+            "pie",
+            json!({"data": slices(1.0)}),
+            json!({"data": slices(3.0)}),
+        ),
+        (
+            "funnel",
+            json!({"data": slices(9.0)}),
+            json!({"data": slices(3.0)}),
+        ),
+        ("gauge", json!({"data": [10]}), json!({"data": [70]})),
+        (
+            "radar",
+            json!({"data": [[1, 2, 3]]}),
+            json!({"data": [[7, 8, 3]]}),
+        ),
+        (
+            "sankey",
+            json!({"data": ends, "links": links(1.0)}),
+            json!({"data": ends, "links": links(5.0)}),
+        ),
+        (
+            "graph",
+            json!({"data": places(0.0)}),
+            json!({"data": places(4.0)}),
+        ),
+    ];
+    for (kind, before, after) in kinds {
+        let half = |still: Value| {
+            let series = |values: &Value| {
+                let mut series = still.clone();
+                series["type"] = json!(kind);
+                for (k, v) in values.as_object().unwrap() {
+                    series[k] = v.clone();
+                }
+                json!({
+                    "radar": {"indicator": [{"max": 9}, {"max": 9}, {"max": 9}]},
+                    "series": [series],
+                })
+            };
+            let mut c = built(series(&before));
+            c.set_option(&series(&after), false);
+            (drawn(&mut c, 0.5), drawn(&mut c, 1.0))
+        };
+        let (on_the_way, there) = half(json!({}));
+        assert_ne!(on_the_way, there, "{kind} moves");
+        for still in [
+            json!({"animation": false}),
+            json!({"animationThreshold": 0}),
+        ] {
+            let (on_the_way, there) = half(still.clone());
+            assert_eq!(on_the_way, there, "{kind} with {still}");
+        }
+    }
+}
+
+#[test]
+fn colours_that_are_none_leave_a_radar_its_own() {
+    let radar = |line: Value, area: Value| {
+        let mut c = built(json!({
+            "radar": {
+                "indicator": [{"max": 9}, {"max": 9}, {"max": 9}],
+                "splitLine": {"lineStyle": {"color": line}},
+                "splitArea": {"show": true, "areaStyle": {"color": area}},
+            },
+            "series": [{"type": "radar", "data": [[1, 2, 3]]}],
+        }));
+        drawn(&mut c, 1.0)
+    };
+    let own = radar(Value::Null, Value::Null);
+    let none = json!(["not-a-color"]);
+    assert_eq!(radar(none.clone(), none), own);
+    assert_eq!(radar(json!([]), json!([])), own);
+    assert_ne!(radar(json!(["#ff0000"]), Value::Null), own);
+    assert_ne!(radar(Value::Null, json!(["#ff0000"])), own);
+}
+
+#[test]
+fn a_treemap_s_breadcrumb_is_at_the_edges_it_is_given() {
+    let at = |crumb: Value| {
+        let mut c = built(json!({"series": [{
+            "type": "treemap", "name": "All", "animation": false, "breadcrumb": crumb,
+            // Not on to the node in the middle: the root alone.
+            "leafDepth": 1,
+            "data": [{"name": "a", "value": 1}, {"name": "b", "value": 2}],
+        }]}));
+        c.build(SIZE, &Estimate, Anim::default());
+        c.point_of("breadcrumb:0:All").unwrap()
+    };
+    let own = at(json!({}));
+    assert!((own.x - SIZE.0 / 2.0).abs() < 1.0, "{own:?}");
+    let left = at(json!({"left": 10}));
+    let right = at(json!({"right": 10}));
+    assert!(left.x < own.x && own.x < right.x, "{left:?} {right:?}");
+    // As far from one side as from the other.
+    assert!(
+        (left.x - (SIZE.0 - right.x)).abs() < 12.0,
+        "{left:?} {right:?}"
+    );
+    let top = at(json!({"top": 10}));
+    assert!(top.y < 50.0 && own.y > 350.0, "{top:?} {own:?}");
+}
+
+#[test]
+fn a_parallel_axis_with_names_and_no_type_is_one_of_categories() {
+    let words = |more: Value| {
+        let mut named = json!({"dim": 1, "data": ["low", "high"]});
+        for (k, v) in more.as_object().unwrap() {
+            named[k] = v.clone();
+        }
+        texts(&mut built(json!({
+            "parallelAxis": [{"dim": 0}, named],
+            "series": [{"type": "parallel", "data": [[1, "low"], [2, "high"]]}],
+        })))
+    };
+    let has = |all: &[String]| ["low", "high"].iter().all(|w| all.iter().any(|t| t == w));
+    assert!(has(&words(json!({}))));
+    assert!(!has(&words(json!({"type": "value"}))));
+}
+
+/// The labels of a series over the categories `p` and `q`: what each says,
+/// where, and how far it is turned.
+fn label_of(series: Value) -> Vec<(String, f64, f64)> {
+    let mut c = built(json!({
+        "xAxis": {"type": "category", "data": ["p", "q"], "axisLabel": {"show": false}},
+        "yAxis": {"min": 0, "max": 10, "axisLabel": {"show": false}},
+        "series": [series],
+    }));
+    let scene = c.build(SIZE, &Estimate, Anim::default());
+    let text = |m: &Mark| match m {
+        Mark::Text(t) => Some((t.text.clone(), t.at.y.round(), t.rotate)),
+        _ => None,
+    };
+    scene.marks.iter().filter_map(text).collect()
+}
+
+#[test]
+fn every_series_on_two_axes_labels_its_items_by_the_same_options() {
+    for kind in ["line", "bar", "scatter"] {
+        let of = |label: Value| {
+            label_of(json!({"type": kind, "name": "s", "data": [4, 8], "label": label}))
+        };
+        let said = |l: &[(String, f64, f64)]| l.iter().map(|t| t.0.clone()).collect::<Vec<_>>();
+        assert!(of(json!({})).is_empty(), "{kind}: none unless asked for");
+        let plain = of(json!({"show": true}));
+        assert_eq!(said(&plain), ["4", "8"], "{kind}");
+        let told = of(json!({"show": true, "formatter": "{a} {b}"}));
+        assert_eq!(said(&told), ["s p", "s q"], "{kind}");
+        let at = |position: &str| of(json!({"show": true, "position": position}))[0].1;
+        assert!(at("top") < at("bottom"), "{kind}");
+        let turned = of(json!({"show": true, "rotate": 90}));
+        assert_ne!(turned[0].2, plain[0].2, "{kind}");
+    }
+}
+
+#[test]
+fn an_entrance_is_each_series_own() {
+    let entering = |series: Value, reveal: f64| {
+        let mut c = built(json!({
+            "xAxis": {"type": "category", "data": ["p", "q"]}, "yAxis": {},
+            "radar": {"indicator": [{"name": "a", "max": 9}, {"name": "b", "max": 9}, {"name": "c", "max": 9}]},
+            "parallelAxis": [{"dim": 0}, {"dim": 1}],
+            "series": [series],
+        }));
+        let anim = Anim {
+            reveal,
+            ..Anim::default()
+        };
+        format!("{:?}", c.build(SIZE, &Estimate, anim))
+    };
+    let tree = json!([{"name": "r", "value": 5, "children": [{"name": "a", "value": 3}, {"name": "b", "value": 2}]}]);
+    let links = json!([{"source": "a", "target": "b", "value": 2}]);
+    for (kind, data) in [
+        ("line", json!([4, 8])),
+        ("bar", json!([4, 8])),
+        ("scatter", json!([4, 8])),
+        ("candlestick", json!([[1, 4, 0, 6], [3, 2, 1, 5]])),
+        ("boxplot", json!([[1, 2, 3, 4, 5], [2, 3, 4, 5, 6]])),
+        ("pie", json!([4, 8])),
+        ("funnel", json!([4, 8])),
+        ("gauge", json!([4, 8])),
+        ("radar", json!([[4, 8, 2], [1, 2, 3]])),
+        ("parallel", json!([[4, 8], [1, 2]])),
+        ("treemap", tree.clone()),
+        ("sunburst", tree.clone()),
+        ("tree", tree.clone()),
+        (
+            "graph",
+            json!([{"name": "a", "x": 1, "y": 1}, {"name": "b", "x": 5, "y": 3}]),
+        ),
+        ("sankey", json!([{"name": "a"}, {"name": "b"}])),
+    ] {
+        let mut series = json!({"type": kind, "name": "s", "data": data, "layout": "none"});
+        if matches!(kind, "graph" | "sankey") {
+            series["links"] = links.clone();
+        }
+        if kind == "tree" {
+            series["layout"] = json!("orthogonal");
+        }
+        let rest = entering(series.clone(), 1.0);
+        assert_ne!(entering(series.clone(), 0.4), rest, "{kind} comes in");
+        for (key, value) in [
+            ("animation", json!(false)),
+            ("animationThreshold", json!(1)),
+        ] {
+            let mut still = series.clone();
+            still[key] = value;
+            assert_eq!(entering(still, 0.4), rest, "{kind} with {key}");
+        }
+    }
+}
+
+/// The colours a chart of one series fills with, each once.
+fn fills(series: Value) -> Vec<Color> {
+    let mut c = built(json!({"series": [series]}));
+    let mut found = Vec::new();
+    for mark in c.build(SIZE, &Estimate, Anim::default()).marks {
+        if let Mark::Path {
+            fill: Some(Fill::Solid(color)),
+            ..
+        } = mark
+            && !found.contains(&color)
+        {
+            found.push(color);
+        }
+    }
+    found
+}
+
+#[test]
+fn a_series_colour_is_every_slice_s_and_every_ring_s_that_has_none() {
+    let red = Color::parse("#ff0000").unwrap();
+    let blue = Color::parse("#0000ff").unwrap();
+    for kind in ["pie", "funnel", "sunburst"] {
+        let series = json!({
+            "type": kind, "animation": false, "label": {"show": false},
+            "itemStyle": {"color": "#ff0000"},
+            "data": [
+                {"name": "a", "value": 3, "children": [{"name": "x", "value": 3}]},
+                {"name": "b", "value": 4, "itemStyle": {"color": "#0000ff"}},
+                {"name": "c", "value": 2},
+            ],
+        });
+        let mut found = fills(series);
+        found.sort_by(|a, b| b.r.total_cmp(&a.r));
+        assert_eq!(found, [red, blue], "{kind}");
+    }
 }

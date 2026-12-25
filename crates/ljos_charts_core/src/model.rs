@@ -7,7 +7,7 @@
 //! `RadialGradient.ts`.
 
 use crate::color::Color;
-use crate::data::{Dataset, Datum, SeriesColumns, Shape};
+use crate::data::{Datum, Read, SeriesColumns, Shape};
 use crate::option::{at, list, num, text};
 use crate::scale::{IntervalScale, Scale};
 use crate::scene::{Fill, Measure, Point, Rect, Stop};
@@ -112,6 +112,8 @@ impl Shown {
 pub type AxisKey = String;
 
 pub struct Ctx<'a> {
+    /// The option, with `data` written for a pie or the like that reads it
+    /// from a dataset ([`crate::data::Tables`]).
     pub option: &'a Value,
     pub theme: &'a Theme,
     pub measure: &'a dyn Measure,
@@ -120,7 +122,8 @@ pub struct Ctx<'a> {
     pub hidden: &'a BTreeSet<String>,
     /// Zoom windows, per axis, as percentages.
     pub zoom: &'a BTreeMap<AxisKey, [f64; 2]>,
-    pub datasets: Vec<Dataset>,
+    /// What each series on a grid reads of its dataset, by series index.
+    pub reads: &'a BTreeMap<usize, Read>,
     /// The series handed their values as columns, by index.
     pub columns: &'a BTreeMap<usize, SeriesColumns>,
     pub anim: Anim,
@@ -360,11 +363,13 @@ impl RoamArea {
 }
 
 impl Ctx<'_> {
-    /// The items of series `s`: its columns, else what its option writes.
-    pub fn series_data(&self, s: &SeriesRef, shape: Shape, nth: usize) -> Vec<Datum> {
-        match self.columns.get(&s.index) {
-            Some(c) => c.data(shape),
-            None => crate::data::series_data(s.opt, &self.datasets, shape, nth),
+    /// The items of series `s` of a grid: its columns, what it reads of a
+    /// dataset, else what its option writes.
+    pub fn series_data(&self, s: &SeriesRef, shape: Shape) -> Vec<Datum> {
+        match (self.columns.get(&s.index), self.reads.get(&s.index)) {
+            (Some(c), _) => c.data(shape),
+            (_, Some(r)) => r.data(),
+            _ => crate::data::series_data(s.opt, shape),
         }
     }
 
@@ -378,6 +383,21 @@ impl Ctx<'_> {
                 <= crate::option::num(series, "animationThreshold")
                     .or_else(|| crate::option::num(self.option, "animationThreshold"))
                     .unwrap_or(2000.0)
+    }
+
+    /// How the `count` items of a series move when their values change:
+    /// [`Self::tween_value_from`], or at once where it does not animate.
+    pub fn moves(
+        &self,
+        series: usize,
+        opt: &Value,
+        count: usize,
+    ) -> impl Fn(usize, usize, f64, Option<f64>) -> f64 {
+        let animates = self.series_animates(opt, count);
+        move |index, dim, v, start| match animates {
+            true => self.tween_value_from(series, index, dim, v, start),
+            false => v,
+        }
     }
 
     /// `v`, moved from what the chart showed before as far as `tween` says.
@@ -440,10 +460,12 @@ impl Ctx<'_> {
         }
     }
 
-    /// How far the entrance has drawn things: 1 under reduced motion, which fades instead.
-    /// `reveal` comes eased by the app's animation, so it is used as it is.
-    pub fn grow(&self) -> f64 {
-        if self.anim.reduced {
+    /// How far the entrance has drawn a series of `count` items: all of it
+    /// where the series does not animate, and under reduced motion, which
+    /// fades instead. `reveal` comes eased by the app's animation, so it is
+    /// used as it is.
+    pub fn grow(&self, series: &Value, count: usize) -> f64 {
+        if self.anim.reduced || !self.series_animates(series, count) {
             1.0
         } else {
             self.anim.reveal.clamp(0.0, 1.0)
@@ -493,10 +515,10 @@ impl Ctx<'_> {
     /// across: a grid, a radar or a parallel. The others stand alone.
     fn coordinates(&self, opt: &Value) -> Option<(&'static str, usize)> {
         let index = |o: &Value, key: &str| num(o, key).unwrap_or(0.0) as usize;
-        match text(opt, "type")? {
+        match text(opt, "type").unwrap_or("line") {
             "radar" => Some(("radar", index(opt, "radarIndex"))),
             "parallel" => Some(("parallel", index(opt, "parallelIndex"))),
-            "line" | "bar" | "scatter" | "effectScatter" | "candlestick" | "boxplot"
+            "line" | "bar" | "scatter" | "effectScatter" | "candlestick" | "k" | "boxplot"
             | "heatmap" => {
                 let axes = list(self.option, "xAxis");
                 let axis = axes.get(index(opt, "xAxisIndex"));
@@ -506,9 +528,10 @@ impl Ctx<'_> {
         }
     }
 
-    /// The opacity of series marks during the entrance.
-    pub fn entrance_opacity(&self) -> f32 {
-        if self.anim.reduced {
+    /// The opacity of the marks of a series of `count` items during the
+    /// entrance.
+    pub fn entrance_opacity(&self, series: &Value, count: usize) -> f32 {
+        if self.anim.reduced && self.series_animates(series, count) {
             self.anim.reveal.clamp(0.0, 1.0) as f32
         } else {
             1.0

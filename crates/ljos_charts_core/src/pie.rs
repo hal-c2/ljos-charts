@@ -24,9 +24,11 @@ pub struct Slice {
 }
 
 /// The items of a pie series, coloured by item as `colorBy: 'data'` does.
-pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
-    let data = series_data(series, &ctx.datasets, Shape::Named, nth);
-    data.into_iter()
+/// The series' own colour, where it has one, is every item's.
+pub fn slices(ctx: &Ctx, series: &Value) -> Vec<Slice> {
+    let own = crate::option::color(series, "itemStyle.color");
+    series_data(series, Shape::Named)
+        .into_iter()
         .enumerate()
         .map(|(i, d)| {
             let value = d.get(0).num().unwrap_or(f64::NAN);
@@ -34,6 +36,7 @@ pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
             let style = d.item.as_ref().and_then(|v| v.get("itemStyle"));
             let color = style
                 .and_then(|s| crate::option::color(s, "color"))
+                .or(own)
                 .unwrap_or_else(|| ctx.theme.series_color(i));
             Slice {
                 name,
@@ -46,15 +49,10 @@ pub fn slices(ctx: &Ctx, series: &Value, nth: usize) -> Vec<Slice> {
 }
 
 pub fn layout(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect) {
-    let mut nth = 0;
     for s in ctx.series().into_iter().filter(|s| s.kind == "pie") {
-        let on_dataset = s.opt.get("data").is_none();
         let first = scene.len();
-        pie(ctx, scene, out, area, &s, nth);
+        pie(ctx, scene, out, area, &s);
         scene.fade_from(first, ctx.blur_series(&s));
-        if on_dataset {
-            nth += 1;
-        }
     }
 }
 
@@ -155,10 +153,9 @@ fn pie(
     out: &mut Layout,
     area: Rect,
     series: &crate::model::SeriesRef,
-    nth: usize,
 ) {
     let (si, opt, series_name) = (series.index, series.opt, series.display_name());
-    let items = slices(ctx, opt, nth);
+    let items = slices(ctx, opt);
     let (w, h) = (area.w, area.h);
     let center = match opt.get("center") {
         Some(Value::Array(c)) if c.len() == 2 => (
@@ -189,6 +186,7 @@ fn pie(
     let pad = num(opt, "padAngle").unwrap_or(0.0).to_radians();
     let rose = text(opt, "roseType");
 
+    let moved = ctx.moves(si, opt, items.len());
     let off = |s: &Slice| ctx.hidden.contains(&s.name) || !s.value.is_finite();
     let targets: Vec<Option<f64>> = items
         .iter()
@@ -197,11 +195,11 @@ fn pie(
     let values: Vec<f64> = targets
         .iter()
         .enumerate()
-        .map(|(k, v)| ctx.tween_value(si, k, 0, v.unwrap_or(0.0)))
+        .map(|(k, v)| moved(k, 0, v.unwrap_or(0.0), None))
         .collect();
     let max = values.iter().copied().fold(0.0, f64::max);
     let total: f64 = values.iter().sum();
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, items.len());
     let ends = Shares {
         start,
         sweep: sweep(start, end, clockwise),
@@ -222,8 +220,8 @@ fn pie(
         .map(|(k, ends)| {
             let to = ends.unwrap_or((settled, settled));
             settled = to.1;
-            let a0 = ctx.tween_value_from(si, k, 1, to.0, before);
-            let a1 = ctx.tween_value_from(si, k, 2, to.1, before);
+            let a0 = moved(k, 1, to.0, before);
+            let a1 = moved(k, 2, to.1, before);
             before = ctx.shown_before(si, k, 2).or(before);
             (ends.is_some() || a0 != a1).then_some((a0, a1))
         })
@@ -339,7 +337,7 @@ fn pie(
             labels.push((l, cc, mid, label));
         }
     }
-    scene.fade_from(first, ctx.entrance_opacity());
+    scene.fade_from(first, ctx.entrance_opacity(opt, items.len()));
 
     // Labels.
     let size = ctx.font(at(opt, "label"), ctx.theme.font_size);

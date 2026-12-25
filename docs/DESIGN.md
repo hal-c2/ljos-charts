@@ -94,11 +94,15 @@ declared in, which is the legend's order and the palette's.
 | `Legend` | `kind` (`plain`, `scroll`), `orient`, `left`, `top`, `right`, `bottom`, `width`, `selectedMode` (`multiple`, `single`, `false`), `names` (the order shown), `hidden` (names deselected), `icon`, `itemGap`, `scrollIndex`, `pageFormatter`, `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template, or a function), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `width`, `height`, `containLabel` |
-| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `nameLocation`, `min`, `max`, `scale`, `stable`, `splitNumber`, `inverse`, `position`, `offset`, `boundaryGap` (a bool on a `CategoryAxis`, else the room under and over the data: numbers or shares, `["10%", 5]`), `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter` (a template or a function), `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`; `categories` and `ticksAtLabels` on `CategoryAxis`; `minInterval` on `ValueAxis`; `logBase` on `LogAxis` |
+| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `nameLocation`, `inverse`, `position`, `offset`, `splitLines`, `splitAreas`, `labelRotate`, `labelFormatter` (a template or a function), `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`. Of the three with numbers `min`, `max`, `splitNumber`, and `boundaryGap`, the room under and over the data (numbers or shares, `["10%", 5]`) |
+| `ValueAxis` | also `scale`, `stable`, `minInterval` |
+| `TimeAxis` | also `stable`, `minInterval` |
+| `LogAxis` | also `logBase` |
+| `CategoryAxis` | also `categories`, `boundaryGap` (a bool), `ticksAtLabels`, `labelInterval` |
 | `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first along `orient` by default, with the others that way in its plot area), `orient`, `start`, `end`, `startValue`, `endValue`, `startCategory`, `endCategory`, `filterMode` (`filter`, `weakFilter`, `empty`, `none`), `minSpan`, `maxSpan`, `zoomLock`; of `inside` alone `disabled`, `zoomOnMouseWheel`; of `slider` alone `visible`, `left`, `right`, `top`, `bottom`, `width`, `height`, `backgroundColor`, `borderColor`, `fillerColor`, `handleColor`, `handleBorderColor`, `moveHandleSize`, `dataShadow`, `details`, `textSize`, `textColor` |
-| `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension` (the column of the data it colours by; the last one by default), `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `align`, `padding`, `visible`, `text`, `textGap`, `textSize`, `textColor`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight`, `handleSize`, `handleBorderColor`, `handleBorderWidth` |
-| `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `selected` (`{ key: false }`), `showLabel`, `itemGap`, the rest as `ColorScale` but `range`, `realtime` and the handles |
-| `Dataset` | a table several series read by column: `model` or `rows`, `dimensions`, `sourceHeader`; a series names it with `dataset` and its columns with `xRole`/`valueRole`, or with ECharts' `encode` and `seriesLayoutBy` (`column`, `row`) |
+| `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension` (the column of the data it colours by; the one a heatmap's `valueRole` names, else the last), `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `align`, `padding`, `visible`, `text`, `textGap`, `textSize`, `textColor`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight`, `handleSize`, `handleBorderColor`, `handleBorderWidth` |
+| `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `selected` (`{ key: false }`), `showLabel`, `itemGap`, the rest as `ColorScale` but `range`, `calculable`, `realtime` and the handles |
+| `Dataset` | a table several series read by column: `model` or `rows`, `dimensions`, `sourceHeader`; a series names it with `dataset`, and its columns with roles, or with ECharts' `encode` and `seriesLayoutBy` (`column`, `row`; 2.2) |
 | `RadarAxes` | the radar coordinate system: `indicators` (`[{ name, max }]`), `shape`, `center`, `radius`, `splitNumber`, `startAngle`, `clockwise`, `namesVisible`, `nameColor`, `nameSize`, `nameGap`, `linesVisible`, `lineColor`, `lineWidth`, `splitLines`, `splitLineColors`, `splitLineWidth`, `splitAreas`, `splitAreaColors`, `splitAreaOpacity` |
 | `ParallelArea` | the rectangle a parallel chart's axes stand in: `left`, `top`, `right`, `bottom`, `width`, `height`, `layout` (`horizontal`, `vertical`), `axisDefaults` (ECharts' `parallelAxisDefault`) |
 | `ParallelAxis` | one axis of a parallel chart: `name`, `nameGap`, `column` (the column of the rows it shows), `kind` (`value`, `category`), `categories`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `labelsVisible`, `labelColor`, `lineVisible`, `lineColor`, `brushWidth`, `brushColor`, `brushOpacity`, `brushBorderColor`, `brushBorderWidth`, `parallelArea` (the element; the first by default) |
@@ -125,13 +129,30 @@ the chart, the plot gives that side the room, down to a quarter of its width
 and height. That goes for a margin that is set too, which otherwise stays as
 set.
 
-Every series has `name`, `color`, `opacity`, the label properties
-(`labelVisible`, `labelPosition`, `labelFormatter`, `labelRotate`,
-`labelColor`, `labelSize`), `emphasisFocus` (`none`, `self`, `series`;
+Every series has `name`, `color`, `emphasisFocus` (`none`, `self`, `series`;
 `adjacency` in a graph or a sankey, `trajectory` in a sankey, `ancestor`,
-`descendant` and `relative` in a tree of any kind), `emphasisBlurScope` (`coordinateSystem`, `series`, `global`),
-`animation`, `animationThreshold`, and the data properties of 2.2. Cartesian series have `xAxis` and `yAxis` (an axis
-element; the first of each dimension by default).
+`descendant` and `relative` in a tree of any kind), `emphasisBlurScope`
+(`coordinateSystem`, `series`, `global`), `animation` and
+`animationThreshold`. What several of them have, each has only where it does
+something:
+
+| Properties | Series that have them |
+|---|---|
+| `xAxis`, `yAxis` (an axis element; the first of each dimension by default) | line, area, bar, scatter, candlestick, boxplot, heatmap |
+| `opacity` | bar, scatter, pie; elsewhere a colour with an alpha says it, or `lineOpacity` and `areaOpacity` |
+| `labelVisible`, `labelFormatter`, `labelColor`, `labelSize` | all but candlestick, boxplot, radar, gauge (its `detail…` and `title…`) and parallel |
+| `labelPosition` | those with a label but the graph, the tree, the treemap and the sunburst |
+| `labelRotate` (degrees, anticlockwise) | line, area, bar, scatter, heatmap, tree |
+| the data properties | 2.2 |
+
+A label stands as in ECharts: over a line's point (`top`, 5 pixels from it)
+and `inside` a bar, a symbol or a cell unless `labelPosition` says otherwise.
+It is the item's value: the y of a point, the last coordinate where both axes
+are numbers. In a `labelFormatter`, `{a}` is
+the series' name, `{b}` the item's own name or else its category, `{c}` its
+value (both coordinates of a scatter's) and `{d}` a slice's or a funnel's
+share in percent. Numbers keep their thousands separators. A scatter drawn as
+large has no labels.
 
 | Series | Its own properties |
 |---|---|
@@ -139,19 +160,19 @@ element; the first of each dimension by default).
 | `AreaSeries` | a `LineSeries` with `area` true |
 | `BarSeries` | `stack`, `barWidth`, `barMaxWidth`, `barMinWidth` (each a number of pixels or a share of the band, `"60%"`), `barMinHeight`, `barGap`, `barCategoryGap`, `borderRadius`, `cornerRadii` (one for each corner), `borderColor`, `borderWidth`, `showBackground`, `backgroundColor`, `backgroundRadius`, `z`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
 | `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large`, `largeThreshold`, `z` |
-| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `endAngle`, `clockwise`, `padAngle`, `minAngle`, `borderRadius`, `cornerRadii` (the inner edge's start and end, then the outer edge's; `[inner, outer]` for both ends alike), `borderColor`, `borderWidth`, `selectedOffset`, `emphasisScaleSize`, `labelLineVisible`, `labelLineLength`, `labelLineLength2`, `labelLineColor`, `avoidLabelOverlap` |
-| `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth`, `barMaxWidth`, `barMinWidth`, `z` |
+| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `endAngle`, `clockwise`, `padAngle`, `minAngle`, `borderRadius`, `cornerRadii` (the inner edge's start and end, then the outer edge's; `[inner, outer]` for both ends alike), `borderColor`, `borderWidth`, `selectedOffset`, `emphasisScaleSize`, `stillShowZeroSum`, `labelLineVisible`, `labelLineLength`, `labelLineLength2`, `labelLineColor`, `avoidLabelOverlap` |
+| `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `borderWidth`, `barWidth`, `barMaxWidth`, `barMinWidth`, `z` |
 | `BoxplotSeries` | `boxWidth`, `borderColor`, `borderWidth`, `z` |
-| `HeatmapSeries` | `z` (cell values; the colours come from a `ColorScale` or `ColorSteps`) |
-| `RadarSeries` | `radarAxes` (the element; the first by default), `symbol`, `symbolSize`, `lineWidth`, `area`, `areaOpacity` |
+| `HeatmapSeries` | `yValues` (or `yRole`), `borderColor`, `borderWidth`, `z` (cell values; the colours come from a `ColorScale` or `ColorSteps`) |
+| `RadarSeries` | `radarAxes` (the element; the first by default), `rows`, `symbol`, `symbolSize`, `lineWidth`, `lineColor`, `area`, `areaColor`, `areaOpacity` |
 | `GaugeSeries` | `min`, `max`, `startAngle`, `endAngle`, `clockwise`, `splitNumber`, `center`, `radius`; `progress`, `progressWidth`, `progressOverlap`; `pointer`, `pointerColor`, `pointerLength`, `pointerWidth`; `anchor`, `anchorSize`, `anchorColor`; `detailVisible`, `detailFormatter`, `detailAnimates` (the number counts up to its value; it stands there at once by default), `detailColor`, `detailSize`, `detailOffset`; `titleVisible`, `titleColor`, `titleSize`, `titleOffset`; `axisLineVisible`, `axisLineWidth`, `axisLineColors` (`[[0.3, "#…"], [1, "#…"]]`); `axisLabelsVisible`, `axisLabelColor`, `axisLabelSize`, `axisLabelDistance`, `axisLabelFormatter`; `splitLines`, `splitLineColor`, `splitLineWidth`, `splitLineLength`, `splitLineDistance`; `ticksVisible`, `tickSplitNumber`, `tickColor`, `tickWidth`, `tickLength`, `tickDistance` |
-| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient` (`vertical`, `horizontal`), `funnelAlign` (`left`, `center`, `right`; `top`, `center`, `bottom` when horizontal), `labelLineVisible`, `labelLineLength`, `left`, `top`, `right`, `bottom`, `width`, `height` |
-| `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbol`, `symbolSize`, `roam`, `roamTrigger`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `edgeLabelColor`, `edgeLabelFormatter`, `edgeLabelPosition`, `scaleMin`, `scaleMax`, `nodeScaleRatio`, `lineWidth`, `lineOpacity`, `lineColor`, `curveness`, `repulsion`, `edgeLength`, `gravity`, `friction`, `rotateLabels` (of `circular`), `left`, `top`, `right`, `bottom` |
-| `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `edgeShape` (`curve`, `polyline`), `lineColor`, `lineWidth`, `curveness`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom` |
-| `TreemapSeries` | `root`, `leafDepth`, `levels`, `sort`, `squareRatio`, `visibleMin`, `nodeClick` (`zoomToNode`, `link`, `false`), `zoomToNodeRatio`, `breadcrumb`, `breadcrumbColor`, `breadcrumbTextColor`, `breadcrumbTextSize`, `breadcrumbHeight`, `breadcrumbEmptyWidth`, `breadcrumbLeft`, `breadcrumbTop`, `breadcrumbRight`, `breadcrumbBottom`, `gapWidth`, `borderColor`, `borderWidth`, `left`, `top`, `right`, `bottom` |
-| `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick` (`rootToNode`, `false`), `labelTurn` (`radial`, `tangential`) |
-| `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `curveness`, `left`, `top`, `right`, `bottom` |
-| `ParallelSeries` | `rows` or `model`, `parallelArea` (the element; the first by default), `lineWidth`, `lineOpacity`, `smooth` (`true`, or 0 to 1), `activeOpacity`, `inactiveOpacity` |
+| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient` (`vertical`, `horizontal`), `funnelAlign` (`left`, `center`, `right`; `top`, `center`, `bottom` when horizontal), `labelLineVisible`, `labelLineLength`, `borderColor`, `borderWidth`, `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbol`, `symbolSize`, `roam`, `roamTrigger`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `edgeLabelColor`, `edgeLabelFormatter`, `edgeLabelPosition`, `edgeLabelDistance`, `scaleMin`, `scaleMax`, `nodeScaleRatio`, `lineWidth`, `lineOpacity`, `lineColor`, `curveness`, `repulsion`, `edgeLength`, `gravity`, `friction`, `rotateLabels` (of `circular`), `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `edgeShape` (`curve`, `polyline`), `lineColor`, `lineWidth`, `curveness`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `TreemapSeries` | `root`, `leafDepth`, `levels`, `sort`, `squareRatio`, `visibleMin`, `nodeClick` (`zoomToNode`, `link`, `false`), `zoomToNodeRatio`, `breadcrumb`, `breadcrumbColor`, `breadcrumbTextColor`, `breadcrumbTextSize`, `breadcrumbHeight`, `breadcrumbEmptyWidth`, `breadcrumbLeft`, `breadcrumbTop`, `breadcrumbRight`, `breadcrumbBottom`, `gapWidth`, `borderColor`, `borderWidth`, `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `SunburstSeries` | `root`, `radius`, `center`, `startAngle`, `clockwise`, `sort`, `borderColor`, `borderWidth`, `nodeClick` (`rootToNode`, `false`), `labelTurn` (`radial`, `tangential`) |
+| `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `sort` (`desc`, `none`), `curveness`, `lineColor`, `lineOpacity`, `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `ParallelSeries` | `rows`, `parallelArea` (the element; the first by default), `lineWidth`, `lineColor`, `lineOpacity`, `smooth` (`true`, or 0 to 1), `activeOpacity`, `inactiveOpacity` |
 
 A bar's range is Ljós' own. Its `low` and `high` are a whisker across the
 bar's end: a line from low to high through the bar's middle, with a cap at
@@ -167,32 +188,63 @@ in the bar. A bar's label and `{c}` are its value; the tooltip writes
 ### 2.2 Data
 
 A series takes its data from exactly one of these; the first one set wins,
-in this order:
+in this order. A type has only the properties of those it reads:
 
-1. **`source`**, a `ChartData` object: a column store in Rust. An app's Rust
+1. **Structured data** where the data is a tree, a graph or rows: `root` (a
+   tree of `{ name, value, children }`) on tree, treemap and sunburst;
+   `nodes` and `links` on graph and sankey; `rows` on radar
+   (`[{ name, value: […] }]`) and parallel (a list of values each). These are
+   plain QML values (`var`), not text.
+2. **`items`**, ECharts' per-item form (`{ name, value, itemStyle, label }`)
+   when items differ in style: on the types on two axes, pie, gauge and
+   funnel.
+3. **`dataset`**, a `Dataset` element several series share (below).
+4. **`model`**, any item model (`ListModel`, a `Ljos.Models` model, a model a
+   native type provides), with roles named by `xRole`, `valueRole` (the y, or
+   the value of a pie slice), `nameRole`, for a heatmap `yRole`, for a
+   candlestick `openRole`, `closeRole`, `lowRole`, `highRole`, and for a
+   boxplot `minRole`, `q1Role`, `medianRole`, `q3Role`, `maxRole`. The chart
+   listens to the model: rows inserted at the end are appended to the series'
+   columns and the chart draws the new points (`appendData`); other changes
+   re-read the rows the change names.
+5. **`source`**, a `ChartData` object: a column store in Rust. An app's Rust
    code (or a bench, or a stream) fills it with `ChartData::set_columns`,
    `ChartData::append` and `ChartData::update`, which hand over whole `f64`
    columns without a value per point crossing into QML. Script can fill one
    too, with `setColumns({ x: […], y: […] })` and `appendColumns(…)`. A
-   series names its columns with `xRole` and `valueRole`, as it names a
-   model's roles. This is the path for series of 10 000 points and more.
-2. **`model`**, any item model (`ListModel`, a `Ljos.Models` model, a model a
-   native type provides), with roles named by `xRole`, `valueRole` (the y, or
-   the value of a pie slice), `nameRole`, and for candlestick and boxplot
-   `openRole`, `closeRole`, `lowRole`, `highRole`. The chart listens to the
-   model: rows inserted at the end are appended to the series' columns and
-   the chart draws the new points (`appendData`); other changes re-read the
-   rows the change names.
-3. **Arrays**: `values` (`list<real>`), with `xValues` for a value x axis
+   series names its columns with the same roles. This is the path for series
+   of 10 000 points and more.
+6. **Arrays**: `values` (`list<real>`), with `xValues` for a value x axis
    (scatter, a line over numbers) and `names` for the item names (pie,
-   funnel, the categories a series brings). Candlestick takes `open`,
-   `close`, `low`, `high`; boxplot `min`, `q1`, `median`, `q3`, `max`.
-4. **Structured data** where the data is a tree or a graph: `root` (a tree of
-   `{ name, value, children }`) on tree, treemap and sunburst; `nodes` and
-   `links` on graph and sankey; `items` on any series for ECharts' per-item
-   form (`{ name, value, itemStyle, label }`) when items differ in style.
-   These are plain QML values (`var`), not text.
+   funnel, the categories a series brings). A heatmap has `yValues` too.
+   Candlestick takes `open`, `close`, `low`, `high`; boxplot `min`, `q1`,
+   `median`, `q3`, `max`.
 
+In a dataset a role names a column, by its name or its place: `xRole` the one
+along the x axis and `valueRole` the one along the y axis, whichever way the
+chart stands, so horizontal bars have their numbers in `xRole`. A heatmap's
+`valueRole` is the column of its colours, and its `yRole` the one along the y
+axis. `encode` says the same in ECharts' words, and says more: names, and the
+columns of a radar or a parallel chart.
+
+| Series | Keys of `encode` |
+|---|---|
+| line, area, bar, scatter | `x`, `y`, `itemName`, `seriesName` |
+| candlestick, boxplot | the same, with the four or five columns on the axis of values: `{ y: ["open", "close", "low", "high"] }`, `{ y: ["min", "q1", "median", "q3", "max"] }` |
+| heatmap | `x`, `y`, `value` |
+| pie, funnel, gauge | `value`, `itemName` |
+| radar | `indicator_0`, `indicator_1` …, `itemName` |
+| parallel | `dim0`, `dim1` …, `itemName` |
+
+What neither says is guessed as ECharts does: the first column that is not
+numbers is the names or the categories, and the series of a chart take the
+columns after it in turn. Graph, tree, treemap, sunburst and sankey have no
+`dataset`, here as in ECharts: a table has no links and no children.
+
+- DECISION: rows that are objects, in a `Dataset` without `dimensions`, have
+  their columns in the order of their names and not of the first row's keys,
+  which are not kept in order on their way through the core. Name the columns
+  with `dimensions`, a role or `encode` where the order counts.
 - DECISION: the API keeps a series' numbers as columns (`Vec<f64>` per
   dimension), as ECharts' `SeriesData` does (`src/data/DataStore.ts`).
 - Not yet: the core still reads a series' data as ECharts' JSON array of
@@ -367,10 +419,21 @@ gauge's, a `ColorScale`'s) are templates.
   tooltip has a function, which is told of it. A key the
   chart has no use for is its parent's, and a chart without a `Tooltip` takes
   none.
-- In a chart of several plot areas, Up and Down (Left and Right where the
-  categories go up) go to the next plot area that way, to the value on its
-  own axis nearest to where the pointer was. At the last one the key is the
-  parent's, so it still scrolls the page.
+- In a chart of several plot areas every one with something to stop at can be
+  reached. Along the axis, the key past a plot area's last stop goes on to the
+  first of the next one in the order they are declared (and back, to the last
+  of the one before); at the very end the pointer stays where it is. Across
+  the axis, Up and Down (Left and Right where the categories go up) go to the
+  nearest plot area that lies that way, one that overlaps this one sideways
+  before one that does not: from the upper right of four to the lower right.
+  There it stops at the same value where the two have the same kind of axis,
+  else at the place nearest on the screen; in a plot area that stands the
+  other way at its first stop, or its last when going back. With none that way
+  the key is the parent's, so it still scrolls the page. Home and End are the
+  plot area's own.
+- DECISION: that makes the keys along the axis the ones that reach every plot
+  area in any layout; those across it are the short way between plot areas
+  over and under each other.
 - `activeFocusOnTab: true` puts a chart in the tab order, as any item, and a
   press then gives it the focus too.
 
@@ -395,13 +458,24 @@ The elements become ECharts' option inside Rust, and the core reads it:
 An option that is not given takes ECharts 6.1's default, and so does a
 property that is not set. Where that is easy to miss:
 
-- An axis with no `type` holds categories when it has `data`, else values.
+- An axis with no `type` holds categories when it has `data`, else values;
+  a `parallelAxis` too.
 - A log axis' ticks are the powers of its base; `min` and `max` are values
   and end the axis where they are, a power or not. Its bars start at 1.
 - `emphasisFocus` fades what is not in focus to a tenth, in the series on the
   same coordinate system unless `emphasisBlurScope` says otherwise. A
   sunburst focuses `descendant` and fades its pieces to a fifth; every other
   series focuses nothing.
+- A `ColorScale` or `ColorSteps` without a `dimension` colours by the last
+  column of the data. DECISION: a heatmap told which column its values are in
+  (`valueRole`, or `encode.value`) is coloured by that one, where ECharts
+  takes the last whatever `encode` says.
+- A treemap's breadcrumb stands at the bottom in the middle; `breadcrumbRight`
+  and `breadcrumbTop` win over that default.
+- A sankey sorts the nodes of a column by size; `sort: "none"` (ECharts'
+  `null`) keeps the order of `nodes`.
+- `animation: false`, or more items than `animationThreshold` (2000), shows a
+  series at once, entering and changing, also when others in the chart move.
 - A scatter is drawn as large only when `large` is true, above
   `largeThreshold` points.
 - A `DataZoom`'s percent on a value axis is of the data's own extent, of a
@@ -416,11 +490,16 @@ It differs in these, each on purpose:
   at their index, 0, 1, 2. ECharts reads such a value as both x and y.
 - DECISION: a focus fades at once, without ECharts' 300 ms: the scene is
   drawn when something changes, and hover is not an animation.
+- DECISION: a scatter's label that is wider than its symbol is in the text's
+  colour and not in the white of a label inside a mark, which would stand on
+  the background.
+- DECISION: a `DataZoom` whose `minSpan` is over its `maxSpan` takes the
+  `minSpan`.
 
-A property the core would not read is not declared, so that setting it is an
-error rather than nothing. A test (`src/properties.rs` of `ljos_charts`) sets
-every declared property and expects a chart that differs. These options have
-no property:
+A property the core would not read is not declared, on the type where it
+would do nothing. QML that sets it still compiles: the compiler warns of the
+property and leaves it out. These options of ECharts' have no property, and are
+not read:
 
 | Option | Why |
 |---|---|
@@ -430,6 +509,29 @@ no property:
 | `stackStrategy`, `stackOrder` | not read: a stack is ECharts' default, `samesign` in the order of the series |
 | `grid.outerBoundsMode` | not read: a plot whose labels or names would leave the chart always gives them the room (`"auto"`), and `containLabel` keeps the labels inside its margins |
 | `emphasis`, `blur` and `select` styles but `emphasis.scaleSize` of a pie | not read: what is under the pointer is drawn in ECharts' default emphasis |
+
+And these the core reads, but the QML types say otherwise or not at all. The
+elements of a row are the ones it is about, or all.
+
+<!-- options-without-a-property -->
+
+| Option | Of | Why |
+|---|---|---|
+| `type` | | the element's own type says it |
+| `xAxisIndex`, `yAxisIndex`, `gridIndex`, `radarIndex`, `parallelIndex`, `datasetIndex`, `seriesIndex` | | the element itself is named: `xAxis`, `yAxis`, `plotArea`, `radarAxes`, `parallelArea`, `dataset`, `series` |
+| `data`, `nodes`, `links`, `edges`, `encode`, `source` | | the data properties of 2.2 |
+| `categories` | `ColorSteps` | not ported: pieces by category |
+| `color`, `backgroundColor`, `textColor`, `fontFamily`, `fontSize` | `Chart` | `Chart`'s own `palette`, `backgroundColor`, `textColor`, `fontFamily` and `fontSize`, which go into the theme |
+| `axisColor`, `splitLineColor`, `surfaceColor`, `tooltipBackgroundColor`, `accentColor` | `Chart` | a theme's, taken from `Ljos.Design`; an axis, a tooltip or a zoom has its own colours |
+| `animation`, `animationThreshold` | `Chart` | each series has both; a chart that is not to move at all leaves `reveal` and `morph` at 1 |
+
+Three tests in `src/properties.rs` of `ljos_charts` hold this. One sets every
+option a property stands for, type by type, on the charts of
+`src/properties.json`, and expects a chart that differs. One goes the other
+way: it sets every option whose name is in the core's source, on every type,
+and where the chart differs expects a property or a row of the last table. The
+third writes in QML each property that stands for no option of its own (the
+data, the roles, the elements named).
 
 ## 3. Layout and coordinate systems
 
@@ -715,7 +817,8 @@ way on every platform and every run, which a scenario or a picture test can rely
 - `cargo test -p ljos_charts_core`: the option model, scales, layout and
   interaction, with no window.
 - `cargo test -p ljos_charts --features picture,drive`: how the item paints
-  text, and what it tells a screen reader and when, in a window off-screen.
+  text, what it tells a screen reader and when, in a window off-screen, and
+  that every property does something and every option has one (2.8).
 - `features/`: Gherkin scenarios per behaviour, run against the native
   picture and the core's events, and in Chromium against ljos-web
   (`mise run features`).

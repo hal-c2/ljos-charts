@@ -61,3 +61,78 @@ Feature: A dataset feeds the series from one table
     And 1 second passes
     Then the chart describes "axes.0.ticks" as ["Tea", "Cake", "Milk"]
     And the chart describes "items.1.value" as 50
+
+  Rule: Every type that can be fed from a table names its columns
+    # https://echarts.apache.org/en/option.html#series-line.encode
+    # What makes one item of the type is what its columns are named by.
+
+    Scenario Outline: An item is the columns its series names
+      Given a chart of:
+        """qml
+        Dataset {
+            id: table
+            rows: [["day", "a", "b", "c", "d", "e"], ["Mon", 1, 2, 3, 4, 5], ["Tue", 2, 3, 4, 5, 6]]
+        }
+        <elements>
+        """
+      And 1 second passes
+      Then the chart describes "items.1" as <item>
+
+      Examples:
+        | elements                                                                                                                                                                                                                                 | item                              |
+        | CategoryAxis {} ValueAxis {} BarSeries { dataset: table; valueRole: "c" }                                                                                                                                                               | {"name": "Tue", "value": 4}       |
+        | CategoryAxis {} ValueAxis {} CandlestickSeries { dataset: table; openRole: "b"; closeRole: "c"; lowRole: "a"; highRole: "e" }                                                                                                            | {"value": [3, 4, 2, 6]}           |
+        | CategoryAxis {} ValueAxis {} CandlestickSeries { dataset: table; encode: ({ y: ["b", "c", "a", "e"] }) }                                                                                                                                 | {"value": [3, 4, 2, 6]}           |
+        | CategoryAxis {} ValueAxis {} BoxplotSeries { dataset: table; minRole: "a"; q1Role: "b"; medianRole: "c"; q3Role: "d"; maxRole: "e" }                                                                                                     | {"value": [2, 3, 4, 5, 6]}        |
+        | FunnelSeries { dataset: table; nameRole: "day"; valueRole: "d"; sort: "none" }                                                                                                                                                           | {"name": "Tue", "value": 5}       |
+        | PieSeries { dataset: table; nameRole: "day"; valueRole: "d" }                                                                                                                                                                            | {"name": "Tue", "value": 5}       |
+        | GaugeSeries { dataset: table; nameRole: "day"; valueRole: "d" }                                                                                                                                                                          | {"name": "Tue", "value": 5}       |
+        | ParallelAxis { column: 0 } ParallelAxis { column: 1 } ParallelSeries { dataset: table; encode: ({ dim0: "c", dim1: "a" }) }                                                                                                              | {"value": [3, 1, "Mon", 2, 4, 5]} |
+
+    Scenario: The cells of a heatmap have the values of their column
+      Given a chart of:
+        """qml
+        Dataset {
+            id: table
+            rows: [["day", "part", "sold", "left"], ["Mon", "am", 1, 90], ["Tue", "am", 9, 10], ["Tue", "pm", 5, 50]]
+        }
+        CategoryAxis {}
+        CategoryAxis {
+            dimension: "y"
+        }
+        ColorScale {
+            min: 0
+            max: 10
+            colors: ["#000000", "#ffffff"]
+        }
+        HeatmapSeries {
+            dataset: table
+            xRole: "day"
+            yRole: "part"
+            valueRole: "sold"
+        }
+        """
+      And 1 second passes
+      Then the chart describes "axes.0.ticks" as ["Mon", "Tue"]
+      And the chart describes "axes.1.ticks" as ["am", "pm"]
+      And the chart describes "items.2.color" as "rgba(128,128,128,1)"
+
+    Scenario: A radar has a polygon per row
+      Given a chart of:
+        """qml
+        Dataset {
+            id: table
+            rows: [["day", "a", "b", "c"], ["Mon", 1, 2, 3], ["Tue", 2, 3, 4]]
+        }
+        Legend {}
+        RadarAxes {
+            indicators: [{ name: "A", max: 9 }, { name: "B", max: 9 }, { name: "C", max: 9 }]
+        }
+        RadarSeries {
+            dataset: table
+            encode: ({ indicator_0: "c", indicator_1: "b", indicator_2: "a", itemName: "day" })
+        }
+        """
+      And 1 second passes
+      Then the chart describes "legend" as [{"name": "Mon", "selected": true}, {"name": "Tue", "selected": true}]
+      And the chart describes "items.3.value" as [4, 3, 2]

@@ -345,13 +345,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
     }
 
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let pointer_len = at(opt, "pointer.length")
         .and_then(|v| parse_percent(v, r))
         .unwrap_or(0.6 * r);
     let pointer_w = px("pointer.width", 6.0);
     let progress = flag(opt, "progress.show").unwrap_or(false);
     let progress_w = px("progress.width", 10.0);
+    let moved = ctx.moves(s.index, opt, data.len());
     for (k, item) in data.iter().enumerate() {
         let Some(v) = super::value_of(item) else {
             continue;
@@ -359,7 +360,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         // The number is the value itself at once; `valueAnimation` counts to
         // it as the pointer goes there.
         let told = v;
-        let v = ctx.tween_value(s.index, k, 0, v);
+        let v = moved(k, 0, v, None);
         let shown = min + (v - min) * grow;
         let a = angle_of(shown);
         let p = ((v - min) / span).clamp(0.0, 1.0);

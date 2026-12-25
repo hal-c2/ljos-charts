@@ -10,7 +10,7 @@
 //! node makes it the view's root (`nodeClick`), a ring of its own around a
 //! piece in the middle that goes back up.
 
-use super::{Node, item_color, number, polar, root};
+use super::{Node, formatted, item_color, number, polar, root};
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef, path_key};
 use crate::option::{at, color, flag, num, text};
@@ -34,6 +34,8 @@ struct Ring<'s> {
     /// The view's root, and the way down to the node being drawn.
     view: &'s NodePath,
     path: NodePath,
+    /// The colour the series has of its own.
+    color: Option<Color>,
     clicks: bool,
     animates: bool,
 }
@@ -72,7 +74,9 @@ impl Ring<'_> {
             let first = base.unwrap_or_else(|| ctx.theme.series_color(i));
             // Of the whole tree's height, whichever part of it is shown.
             let lift = (depth - 1) as f32 / self.height as f32 * 0.5;
-            let col = item_color(child.item, first.lerp(Color::WHITE, lift));
+            // The series' own colour is every ring's, without the lift.
+            let fallback = self.color.unwrap_or_else(|| first.lerp(Color::WHITE, lift));
+            let col = item_color(child.item, fallback);
             let hovered = ctx
                 .hover
                 .is_some_and(|(si, ii)| si == self.s.index && ii == index);
@@ -124,7 +128,9 @@ impl Ring<'_> {
                     scene.fade_from(mark, 0.2);
                 }
                 let mark = scene.len();
-                self.label(scene, &child.name, ri, ro, a0, a1, col);
+                let words = formatted(self.s, &child.name, &number(child.value), "");
+                let words = words.as_ref().unwrap_or(&child.name);
+                self.label(scene, words, ri, ro, a0, a1, col);
                 if blurred {
                     scene.fade_from(mark, crate::model::BLURRED);
                 }
@@ -290,7 +296,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         [root] if drilled => (root.height() + 1, root.value),
         _ => (height, tree.value),
     };
-    let grow = ctx.grow();
+    let grow = ctx.grow(opt, super::marks(opt));
     let clockwise = flag(opt, "clockwise").unwrap_or(true);
     // Option degrees go anticlockwise from 3 o'clock; the screen's y is down.
     let start = -num(opt, "startAngle").unwrap_or(90.0).to_radians();
@@ -313,6 +319,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             Some(Value::String(how)) => how == "rootToNode",
             _ => true,
         },
+        color: color(opt, "itemStyle.color"),
         animates: ctx.series_animates(opt, tree.count()),
     };
     if drilled {
