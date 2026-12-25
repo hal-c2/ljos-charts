@@ -465,6 +465,23 @@ fn grid<'a>(
             format!("y{}", l.y_axis)
         }
     };
+    // `empty` takes away where an item stands, not its value: the axis across
+    // still has room for it.
+    let has_room: HashMap<String, [f64; 2]> = xs
+        .iter()
+        .chain(ys.iter())
+        .filter(|a| axis_grid(a.opt) == g && a.kind != Kind::Category)
+        .filter(|a| {
+            laid.iter().any(|l| {
+                let base = axis_of(l, true);
+                l.s.visible
+                    && axis_of(l, false) == a.key
+                    && windows.contains_key(&base)
+                    && crate::zoom::filter_mode(ctx.option, &base) == FilterMode::Empty
+            })
+        })
+        .map(|a| (a.key.clone(), data_extent(&laid, a, false, &totals)))
+        .collect();
     for l in &mut laid {
         for base in [true, false] {
             let axis = axis_of(l, base);
@@ -587,8 +604,11 @@ fn grid<'a>(
                 offset,
             )
         } else {
-            let (mut data, mut fix) =
-                raw_extent(&laid, def, data_extent(&laid, def, false, &HashMap::new()));
+            let shown = has_room
+                .get(&def.key)
+                .copied()
+                .unwrap_or_else(|| data_extent(&laid, def, false, &HashMap::new()));
+            let (mut data, mut fix) = raw_extent(&laid, def, shown);
             if let (Some(w), Some(held)) = (windows.get(&def.key), holds.get(&def.key)) {
                 data = fulls[&def.key];
                 for end in 0..2 {
@@ -2373,11 +2393,8 @@ fn draw_bars(
     let Some(&(width, offset)) = slots.get(&l.s.index) else {
         return;
     };
-    let radius = match at(l.s.opt, "itemStyle.borderRadius") {
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
-        Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(0.0),
-        _ => 0.0,
-    };
+    let radii = radii_of(at(l.s.opt, "itemStyle.borderRadius"));
+    let bg_radii = radii_of(at(l.s.opt, "backgroundStyle.borderRadius"));
     let min_height = num(l.s.opt, "barMinHeight").unwrap_or(0.0);
     let show_bg = flag(l.s.opt, "showBackground").unwrap_or(false);
     let bg = crate::option::color(l.s.opt, "backgroundStyle.color")
@@ -2423,7 +2440,7 @@ fn draw_bars(
         r = r.normalized();
         let first = scene.len();
         if show_bg && let Some(b) = bg_rect.normalized().intersect(&rect) {
-            scene.rounded(b, radius, Some(Fill::Solid(bg)), None);
+            round_box(scene, b, bg_radii, Fill::Solid(bg), None);
         }
         let Some(clipped) = r
             .intersect(&rect.inset(-0.5))
@@ -2447,12 +2464,7 @@ fn draw_bars(
                 color: crate::option::color(l.s.opt, "itemStyle.borderColor").unwrap_or(color),
                 width: w,
             });
-        scene.rounded(
-            clipped,
-            radius.min(clipped.w / 2.0).min(clipped.h / 2.0),
-            Some(fill.faded(opacity)),
-            border,
-        );
+        round_box(scene, clipped, radii, fill.faded(opacity), border);
         // The range: a line along the value axis through the bar's middle,
         // from low to high, with a cap across each end half the bar wide.
         // It grows from the axis with the bar.
@@ -3011,6 +3023,37 @@ fn symbol_size(opt: &Value, default: f64) -> f64 {
     }
 }
 
+/// `borderRadius`: one for every corner, or one for each from the top left
+/// round, of which some may be left out as in CSS (`roundRect.ts`).
+fn radii_of(v: Option<&Value>) -> [f64; 4] {
+    let n = |v: &Value| v.as_f64().unwrap_or(0.0);
+    match v {
+        Some(Value::Array(a)) => match a.iter().map(n).collect::<Vec<_>>()[..] {
+            [] => [0.0; 4],
+            [a] => [a; 4],
+            [a, b] => [a, b, a, b],
+            [a, b, c] => [a, b, c, b],
+            [a, b, c, d, ..] => [a, b, c, d],
+        },
+        Some(v) => [n(v); 4],
+        None => [0.0; 4],
+    }
+}
+
+/// A box with round corners: a plain mark where all are alike.
+fn round_box(scene: &mut Scene, r: Rect, radii: [f64; 4], fill: Fill, border: Option<Stroke>) {
+    if radii.iter().all(|c| *c == radii[0]) {
+        let radius = radii[0].min(r.w / 2.0).min(r.h / 2.0);
+        scene.rounded(r, radius, Some(fill), border);
+    } else {
+        scene.marks.push(crate::scene::Mark::Path {
+            path: Path::round_rect(r, radii),
+            fill: Some(fill),
+            stroke: border,
+        });
+    }
+}
+
 /// `createSymbol` for the built-in symbols.
 pub fn draw_symbol(
     scene: &mut Scene,
@@ -3019,6 +3062,20 @@ pub fn draw_symbol(
     size: f64,
     color: Color,
     surface: Color,
+) {
+    draw_edged_symbol(scene, symbol, c, size, color, surface, None);
+}
+
+/// A symbol with `border` round it, which an `empty` one, whose edge is its
+/// own colour, does not take (`symbolPathSetColor` in `src/util/symbol.ts`).
+fn draw_edged_symbol(
+    scene: &mut Scene,
+    symbol: &str,
+    c: Point,
+    size: f64,
+    color: Color,
+    surface: Color,
+    border: Option<Stroke>,
 ) {
     let r = size / 2.0;
     let (empty, shape) = match symbol.strip_prefix("empty") {
@@ -3032,7 +3089,11 @@ pub fn draw_symbol(
                 Rect::new(c.x - r, c.y - r, size, size),
                 r / 4.0,
                 Some(Fill::Solid(if empty { surface } else { color })),
-                empty.then_some(Stroke { color, width: 1.5 }),
+                if empty {
+                    Some(Stroke { color, width: 1.5 })
+                } else {
+                    border
+                },
             );
             return;
         }
@@ -3058,6 +3119,12 @@ pub fn draw_symbol(
             fill: Some(Fill::Solid(surface)),
             stroke: Some(Stroke { color, width: 1.5 }),
         });
+    } else if border.is_some() {
+        scene.marks.push(crate::scene::Mark::Path {
+            path,
+            fill: Some(Fill::Solid(color)),
+            stroke: border,
+        });
     } else {
         scene.fill_path(path, Fill::Solid(color));
     }
@@ -3081,6 +3148,13 @@ fn draw_scatter(
     let opacity = num(l.s.opt, "itemStyle.opacity").unwrap_or(0.8) as f32;
     let large = flag(l.s.opt, "large") == Some(true)
         && l.items.len() > num(l.s.opt, "largeThreshold").unwrap_or(2000.0) as usize;
+    // A border is one that has a colour, a pixel wide unless it says.
+    let border = crate::option::color(l.s.opt, "itemStyle.borderColor")
+        .map(|c| Stroke {
+            color: c.faded(opacity),
+            width: num(l.s.opt, "itemStyle.borderWidth").unwrap_or(1.0),
+        })
+        .filter(|b| b.width > 0.0);
     for (k, it) in l.items.iter().enumerate() {
         if !it.to.is_finite() {
             continue;
@@ -3102,7 +3176,7 @@ fn draw_scatter(
                 Fill::Solid(color),
             );
         } else {
-            draw_symbol(scene, symbol, p, s, color, ctx.theme.surface);
+            draw_edged_symbol(scene, symbol, p, s, color, ctx.theme.surface, border);
         }
         scene.fade_from(first, ctx.blur_item(&l.s, |_, h| h == it.index));
         let value_text = display_value(l, k, it);

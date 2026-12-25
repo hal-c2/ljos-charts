@@ -18,10 +18,10 @@ use crate::elements::{Description, Kind, descriptions, put_path};
 const SIZE: (f64, f64) = (640.0, 400.0);
 
 /// How many steps a play has.
-const STEPS: usize = 18;
+const STEPS: usize = 20;
 
 /// A chart that is played: what it draws and answers while it enters, at
-/// rest, and as a person goes over it.
+/// rest, as a person goes over it, and as its values change.
 struct Played {
     chart: Chart,
 }
@@ -34,10 +34,13 @@ impl Played {
     }
 
     fn drawn(&mut self, reveal: f64) -> String {
-        let anim = Anim {
+        self.draw(Anim {
             reveal,
             ..Anim::default()
-        };
+        })
+    }
+
+    fn draw(&mut self, anim: Anim) -> String {
         let scene = self.chart.build(SIZE, &Estimate, anim);
         format!("{scene:?} {}", self.chart.tooltip_text())
     }
@@ -84,30 +87,45 @@ impl Played {
                     "legendPage:next",
                     "legend:A",
                 ][n - 10];
-                match c.point_of(part) {
-                    Some(at) => {
-                        let to = Point::new(at.x + 40.0, at.y - 40.0);
-                        format!(
-                            "{:?} {:?} {:?}",
-                            c.press(at),
-                            c.pointer_move(to),
-                            c.release(if n >= 13 { at } else { to })
-                        )
-                    }
-                    None => String::new(),
-                }
+                let Some(at) = c.point_of(part) else {
+                    return Some(String::new());
+                };
+                let to = Point::new(at.x + 40.0, at.y - 40.0);
+                let (pressed, moved) = (c.press(at), c.pointer_move(to));
+                // Some parts show only while they are held.
+                let held = self.drawn(1.0);
+                let released = self.chart.release(if n >= 13 { at } else { to });
+                format!("{pressed:?} {moved:?} {held} {released:?}")
             }
             16 => format!("{:?}", c.step(Step::Right)),
-            // A brush along the first axis of a parallel series.
+            // A brush along the first axis of a parallel series, over two
+            // rows: one of them is under the pointer, which shows it whole.
+            // Step 9 leaves a brush on an axis in the chart's middle, and a row
+            // has to be in both, so this needs a chart with none there.
             17 => {
                 let from = Point::new(c.point_of("item:0:0").map_or(64.0, |_| 80.0), 150.0);
-                let to = Point::new(from.x, 220.0);
+                let to = Point::new(from.x, 330.0);
                 format!(
                     "{:?} {:?} {:?}",
                     c.press(from),
                     c.pointer_move(to),
                     c.release(to)
                 )
+            }
+            // The first series' values change, part way and all the way there.
+            18 | 19 => {
+                let by = if n == 18 { 0.7 } else { 1.4 };
+                let mut data = c.option()["series"][0]["data"].clone();
+                for item in data.as_array_mut().into_iter().flatten() {
+                    scale(item, by);
+                }
+                if data.is_array() {
+                    c.set_option(&json!({ "series": [{ "data": data }] }), false);
+                }
+                self.draw(Anim {
+                    morph: 0.5,
+                    ..Anim::default()
+                })
             }
             _ => return None,
         };
@@ -122,6 +140,24 @@ impl Played {
             shape => shape.anchor(),
         };
         Some((at, h.index))
+    }
+}
+
+/// An item's value, the last where it has several, `by` times what it was.
+fn scale(item: &mut Json, by: f64) {
+    match item {
+        Json::Number(v) => *item = json!(v.as_f64().unwrap_or(0.0) * by),
+        Json::Array(a) => {
+            if let Some(last) = a.last_mut() {
+                scale(last, by);
+            }
+        }
+        Json::Object(o) => {
+            if let Some(v) = o.get_mut("value") {
+                scale(v, by);
+            }
+        }
+        _ => {}
     }
 }
 

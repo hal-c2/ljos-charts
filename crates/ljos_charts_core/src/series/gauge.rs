@@ -109,7 +109,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             let p = p.clamp(0.0, 1.0);
             let (s0, s1) = (a0 + (a1 - a0) * prev, a0 + (a1 - a0) * p);
             let (lo, hi) = if s0 <= s1 { (s0, s1) } else { (s1, s0) };
-            scene.fill_path(sector(c, r - line_w, r, lo, hi, 0.0), Fill::Solid(*col));
+            scene.fill_path(
+                sector(c, r - line_w, r, lo, hi, [0.0; 4]),
+                Fill::Solid(*col),
+            );
             prev = p;
         }
     }
@@ -380,7 +383,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 let step = w / data.len() as f64;
                 (r - (k as f64 + 1.0) * step, r - k as f64 * step)
             };
-            scene.fill_path(sector(c, rin, rout, lo, hi, 0.0), Fill::Solid(col));
+            scene.fill_path(sector(c, rin, rout, lo, hi, [0.0; 4]), Fill::Solid(col));
         }
         if flag(opt, "pointer.show").unwrap_or(true) {
             // PointerPath: a kite from a tail behind the centre to the tip.

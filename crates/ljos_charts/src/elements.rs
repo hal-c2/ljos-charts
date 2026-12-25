@@ -783,7 +783,9 @@ element! {
         top: Option<String> => "top",
         right: Option<String> => "right",
         bottom: Option<String> => "bottom",
-        /// `true`/`multiple`, `single`, or `false`: what a click selects.
+        /// `true`/`multiple`: a click shows or hides its entry. `single`: one
+        /// entry is shown at a time, the one clicked. `false`: a click does
+        /// nothing.
         selected_mode: Option<String> => "selectedMode",
         /// The names shown, in this order; all by default.
         names: Vec<String> => "data",
@@ -1228,6 +1230,8 @@ series! {
         border_width: Option<f64> => "itemStyle.borderWidth",
         show_background: Option<bool> => "showBackground",
         background_color: Option<String> => "backgroundStyle.color",
+        /// The background's own corners (0); the bar's are `borderRadius`.
+        background_radius: Option<f64> => "backgroundStyle.borderRadius",
         /// The low end of each bar's range, drawn as a whisker to `high`
         /// through the bar's middle; a bar without one has no range.
         low: Numbers => "@",
@@ -1249,6 +1253,7 @@ series! {
     ScatterSeries as "ScatterSeries" = "scatter" {
         symbol: Option<String> => "symbol",
         symbol_size: Option<f64> => "symbolSize",
+        /// The symbols have no border without a colour; it is 1 wide.
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
         /// Draws all the points as one shape, of one colour, once there are
@@ -1285,6 +1290,9 @@ series! {
         /// Labels are moved apart where they would meet (true).
         avoid_label_overlap: Option<bool> => "avoidLabelOverlap",
         border_radius: Option<f64> => "itemStyle.borderRadius",
+        /// Each corner's radius: the inner edge's start and end, then the
+        /// outer edge's.
+        corner_radii: Vec<f64> => "itemStyle.borderRadius",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
     }
@@ -1430,7 +1438,9 @@ series! {
         /// `descending`, `ascending` or `none`.
         sort: Option<String> => "sort",
         gap: Option<f64> => "gap",
+        /// `vertical`, or `horizontal`: from left to right.
         orient: Option<String> => "orient",
+        /// `left`, `right` or `center`; `top` or `bottom` when horizontal.
         funnel_align: Option<String> => "funnelAlign",
         label_line_visible: Option<bool> => "labelLine.show",
         label_line_length: Option<f64> => "labelLine.length",
@@ -1567,6 +1577,8 @@ series! {
         radius: Vec<String> => "radius",
         center: Vec<String> => "center",
         sort: Option<String> => "sort",
+        /// `rootToNode`: a click on a ring shows it alone, and one in the
+        /// middle goes back up. `false`: it does nothing.
         node_click: Option<String> => "nodeClick",
         /// `radial`, `tangential`, or none: how the labels turn with their ring.
         label_turn: Option<String> => "label.rotate",

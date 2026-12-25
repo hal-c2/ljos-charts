@@ -2,7 +2,8 @@
 //!
 //! Ported from ECharts `src/chart/funnel/funnelLayout.ts` (the trapezoids:
 //! equal heights less the gaps, widths mapped linearly from the values,
-//! sorted, aligned, each one's bottom the next one's top) and
+//! sorted, aligned, each one's bottom the next one's top, or from left to
+//! right when `orient` is `horizontal`) and
 //! `FunnelSeries.ts` / `FunnelView.ts` (the defaults: a box 80/60/80/65,
 //! descending, labels outside on the right with a guide line, white
 //! borders, one colour per item).
@@ -31,7 +32,14 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let label_show = flag(opt, "label.show").unwrap_or(true);
     let label_pos = text(opt, "label.position").unwrap_or("outer");
     let label_inside = matches!(label_pos, "inside" | "inner" | "center");
-    let label_left = matches!(label_pos, "left" | "outside-left");
+    let horizontal = text(opt, "orient") == Some("horizontal");
+    // Before the funnel, which is on its left or above it, else past it. A
+    // place the way it goes has none, and falls to one that has.
+    let label_before = match label_pos {
+        "top" => true,
+        "left" | "outside-left" | "bottom" => !horizontal,
+        _ => false,
+    };
     let line_len = num(opt, "labelLine.length").unwrap_or(20.0);
     let sort = text(opt, "sort").unwrap_or("descending");
     match sort {
@@ -47,16 +55,24 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let n = items.len();
     let align = text(opt, "funnelAlign").unwrap_or("center");
     let grow = ctx.grow();
-    // Ascending is laid from the bottom up, so that the widest is still at
-    // the top.
+    // Ascending has the narrowest first, so that each is as wide at its
+    // start as the one before it is at its end.
     let ascending = sort == "ascending";
     let total: f64 = items.iter().map(|i| i.2).sum();
     let border_w = num(opt, "itemStyle.borderWidth").unwrap_or(1.0);
     let border_c = color(opt, "itemStyle.borderColor").unwrap_or(theme.surface);
     let label_size = ctx.font(at(opt, "label"), theme.font_size);
     // The item at `i` in the box `b`, its value being `v` and the entrance
-    // `grow` through: the corners from the top left round.
+    // `grow` through: the corners from the top left round, or down the left
+    // side first when it goes to the right, which is the same funnel with its
+    // axes changed over.
+    let turned = |p: Point| if horizontal { Point::new(p.y, p.x) } else { p };
     let corners = |b: Rect, i: usize, v: f64, grow: f64| {
+        let b = if horizontal {
+            Rect::new(b.y, b.x, b.h, b.w)
+        } else {
+            b
+        };
         let size = |path: &str, default: f64| {
             at(opt, path)
                 .and_then(|v| parse_percent(v, b.w))
@@ -72,8 +88,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             (min_size + (max_size - min_size) * t.clamp(0.0, 1.0)) * grow
         };
         let x_of = |w: f64| match align {
-            "left" => b.x,
-            "right" => b.x + b.w - w,
+            "left" | "top" => b.x,
+            "right" | "bottom" => b.x + b.w - w,
             _ => b.x + (b.w - w) / 2.0,
         };
         let next = if ascending {
@@ -84,8 +100,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let (own, next) = (width_of(v), next.map_or(0.0, width_of));
         let (w_top, w_bottom) = if ascending { (next, own) } else { (own, next) };
         let item_h = ((b.h - gap * (n as f64 - 1.0)) / n as f64).max(0.0);
-        let slot = if ascending { n - 1 - i } else { i };
-        let y0 = b.y + slot as f64 * (item_h + gap);
+        let y0 = b.y + i as f64 * (item_h + gap);
         let y1 = y0 + item_h;
         [
             Point::new(x_of(w_top), y0),
@@ -93,22 +108,26 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             Point::new(x_of(w_bottom) + w_bottom, y1),
             Point::new(x_of(w_bottom), y1),
         ]
+        .map(turned)
     };
     // Its name, and where the guide line to it starts, or in its middle.
     let name_at = |pts: &[Point; 4], name: &str, size: f32| {
-        let y = (pts[0].y + pts[3].y) / 2.0;
-        let (from, x, align) = if label_inside {
-            let mid = pts.iter().map(|p| p.x).sum::<f64>() / 4.0;
-            (mid, mid, Align::Center)
-        } else if label_left {
-            let from = (pts[0].x + pts[3].x) / 2.0;
-            (from, from - line_len - 5.0, Align::Right)
+        let (from, away) = if label_inside {
+            let mid = pts[0].lerp(pts[2], 0.5).lerp(pts[1].lerp(pts[3], 0.5), 0.5);
+            (mid, 0.0)
+        } else if label_before {
+            (pts[0].lerp(pts[3], 0.5), -line_len - 5.0)
         } else {
-            let from = (pts[1].x + pts[2].x) / 2.0;
-            (from, from + line_len + 5.0, Align::Left)
+            (pts[1].lerp(pts[2], 0.5), line_len + 5.0)
+        };
+        let (at, align) = match away {
+            _ if horizontal => (Point::new(from.x, from.y + away), Align::Center),
+            0.0 => (from, Align::Center),
+            _ if label_before => (Point::new(from.x + away, from.y), Align::Right),
+            _ => (Point::new(from.x + away, from.y), Align::Left),
         };
         let label = Text {
-            at: Point::new(x, y),
+            at,
             text: name.to_owned(),
             size,
             color: theme.text_secondary,
@@ -117,7 +136,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             bold: false,
             rotate: 0.0,
         };
-        (Point::new(from, y), label)
+        (from, label)
     };
     let own = boxed_plain(
         opt,
@@ -140,7 +159,6 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     for (i, &(k, item, v)) in items.iter().enumerate() {
         let v = ctx.tween_value(s.index, k, 0, v);
         let pts = corners(b, i, v, grow);
-        let y0 = pts[0].y;
         let col = item_color(
             item,
             color(opt, "itemStyle.color").unwrap_or(theme.series_color(k)),
@@ -148,12 +166,17 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let hovered = ctx.hover.is_some_and(|(si, ii)| si == s.index && ii == k);
         let mut path = Path::polyline(&pts);
         path.close();
-        let bounds = Rect::new(
-            pts[0].x.min(pts[3].x),
-            y0,
-            (pts[1].x.max(pts[2].x) - pts[0].x.min(pts[3].x)).max(1.0),
-            pts[3].y - y0,
-        );
+        let edge = |of: fn(&Point) -> f64, pick: fn(f64, f64) -> f64| {
+            pts[1..].iter().map(of).fold(of(&pts[0]), pick)
+        };
+        let (x0, y0) = (edge(|p| p.x, f64::min), edge(|p| p.y, f64::min));
+        let (w, h) = (edge(|p| p.x, f64::max) - x0, edge(|p| p.y, f64::max) - y0);
+        // One with no width still takes the pointer.
+        let bounds = if horizontal {
+            Rect::new(x0, y0, w, h.max(1.0))
+        } else {
+            Rect::new(x0, y0, w.max(1.0), h)
+        };
         let first = scene.len();
         if hovered {
             scene.marks.push(crate::scene::Mark::Shadow {
@@ -179,11 +202,16 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             if label_inside {
                 t.color = color(opt, "label.color").unwrap_or_else(|| theme.text_on(col));
             } else {
-                let len = if label_left { -line_len } else { line_len };
+                let len = if label_before { -line_len } else { line_len };
+                let end = if horizontal {
+                    Point::new(from.x, from.y + len)
+                } else {
+                    Point::new(from.x + len, from.y)
+                };
                 if flag(opt, "labelLine.show").unwrap_or(true) {
                     scene.line(
                         from,
-                        Point::new(from.x + len, from.y),
+                        end,
                         Stroke {
                             color: col,
                             width: 1.0,

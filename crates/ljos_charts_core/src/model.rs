@@ -172,8 +172,8 @@ pub fn path_key(path: &[usize]) -> usize {
 /// What the person has done to one series' view.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SeriesView {
-    /// Treemap: the node drilled down to (`treemapRootToNode`); the root
-    /// when empty.
+    /// Treemap and sunburst: the node drilled down to (`treemapRootToNode`,
+    /// `sunburstRootToNode`); the root when empty.
     pub root: NodePath,
     /// Treemap: the node zoomed to (`treemapZoomToNode`), which the view
     /// root is laid out around.
@@ -191,7 +191,8 @@ pub struct SeriesView {
 /// What a click on a part of the chart does to a series' view.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// Treemap: drill to a node, or back up to it from the breadcrumb.
+    /// Treemap and sunburst: drill to a node, or back up to it from the
+    /// breadcrumb or the piece in the middle.
     RootToNode(NodePath),
     /// Treemap: zoom to a node.
     ZoomToNode(NodePath),

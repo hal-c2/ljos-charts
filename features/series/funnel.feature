@@ -24,3 +24,28 @@ Feature: A funnel narrows with its values
     When the legend item "Click" is clicked
     And 1 second passes
     Then the chart shows 4 items
+
+  Scenario Outline: A funnel goes down or across
+    Given a chart of:
+      """qml
+      FunnelSeries {
+          names: ["Seen", "Bought", "Asked"]
+          values: [60, 20, 40]
+          orient: "<orient>"
+          sort: "<sort>"
+          labelVisible: false
+          left: "80"
+          top: "60"
+          right: "80"
+          bottom: "60"
+      }
+      """
+    And 1 second passes
+    Then the chart describes "items.0" as <first>
+    And the chart describes "items.2" as <last>
+
+    Examples:
+      | orient     | sort       | first                                                                          | last                                                                             |
+      | vertical   | descending | {"name": "Seen", "shape": {"x": 80, "y": 60, "width": 480, "height": 93.3}}    | {"name": "Bought", "shape": {"x": 240, "y": 246.7, "width": 160, "height": 93.3}} |
+      | vertical   | ascending  | {"name": "Bought", "shape": {"x": 240, "y": 60, "width": 160, "height": 93.3}} | {"name": "Seen", "shape": {"x": 80, "y": 246.7, "width": 480, "height": 93.3}}    |
+      | horizontal | descending | {"name": "Seen", "shape": {"x": 80, "y": 60, "width": 160, "height": 280}}     | {"name": "Bought", "shape": {"x": 400, "y": 153.3, "width": 160, "height": 93.3}} |

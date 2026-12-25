@@ -91,7 +91,7 @@ declared in, which is the legend's order and the palette's.
 |---|---|
 | `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `fontSize` (what every text's size follows; 12), `cursor` (written by the chart) |
 | `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign`, `textSize`, `textColor`, `subtextSize`, `subtextColor`, `itemGap`, `visible` |
-| `Legend` | `kind` (`plain`, `scroll`), `orient`, `left`, `top`, `right`, `bottom`, `width`, `selectedMode`, `names` (the order shown), `hidden` (names deselected), `icon`, `itemGap`, `scrollIndex`, `pageFormatter`, `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
+| `Legend` | `kind` (`plain`, `scroll`), `orient`, `left`, `top`, `right`, `bottom`, `width`, `selectedMode` (`multiple`, `single`, `false`), `names` (the order shown), `hidden` (names deselected), `icon`, `itemGap`, `scrollIndex`, `pageFormatter`, `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template, or a function), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `width`, `height`, `containLabel` |
 | `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `nameLocation`, `min`, `max`, `scale`, `stable`, `splitNumber`, `inverse`, `position`, `offset`, `boundaryGap` (a bool on a `CategoryAxis`, else the room under and over the data: numbers or shares, `["10%", 5]`), `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter` (a template or a function), `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`; `categories` and `ticksAtLabels` on `CategoryAxis`; `minInterval` on `ValueAxis`; `logBase` on `LogAxis` |
@@ -137,19 +137,19 @@ element; the first of each dimension by default).
 |---|---|
 | `LineSeries` | `smooth` (`true`, or 0 to 1), `smoothMonotone` (`x`, `y`), `step` (`start`, `middle`, `end`), `stack`, `symbol`, `symbolSize`, `showSymbol`, `showAllSymbol`, `lineWidth`, `lineType` (`solid`, `dashed`, `dotted`), `lineOpacity`, `lineColor`, `connectNulls`, `sampling`, `area` (fill under the line), `areaColor`, `areaOpacity`, `clip`, `z` |
 | `AreaSeries` | a `LineSeries` with `area` true |
-| `BarSeries` | `stack`, `barWidth`, `barMaxWidth`, `barMinWidth` (each a number of pixels or a share of the band, `"60%"`), `barMinHeight`, `barGap`, `barCategoryGap`, `borderRadius`, `cornerRadii` (one for each corner), `borderColor`, `borderWidth`, `showBackground`, `backgroundColor`, `z`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
+| `BarSeries` | `stack`, `barWidth`, `barMaxWidth`, `barMinWidth` (each a number of pixels or a share of the band, `"60%"`), `barMinHeight`, `barGap`, `barCategoryGap`, `borderRadius`, `cornerRadii` (one for each corner), `borderColor`, `borderWidth`, `showBackground`, `backgroundColor`, `backgroundRadius`, `z`; a range per bar, which ECharts has not: `low`, `high` (or `lowRole`, `highRole`), `rangeColor`, `rangeWidth` |
 | `ScatterSeries` | `symbol`, `symbolSize`, `borderColor`, `borderWidth`, `large`, `largeThreshold`, `z` |
-| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `endAngle`, `clockwise`, `padAngle`, `minAngle`, `borderRadius`, `borderColor`, `borderWidth`, `selectedOffset`, `emphasisScaleSize`, `labelLineVisible`, `labelLineLength`, `labelLineLength2`, `labelLineColor`, `avoidLabelOverlap` |
+| `PieSeries` | `radius` (`[inner, outer]`), `center`, `roseType`, `startAngle`, `endAngle`, `clockwise`, `padAngle`, `minAngle`, `borderRadius`, `cornerRadii` (the inner edge's start and end, then the outer edge's; `[inner, outer]` for both ends alike), `borderColor`, `borderWidth`, `selectedOffset`, `emphasisScaleSize`, `labelLineVisible`, `labelLineLength`, `labelLineLength2`, `labelLineColor`, `avoidLabelOverlap` |
 | `CandlestickSeries` | `upColor`, `downColor`, `upBorderColor`, `downBorderColor`, `barWidth`, `barMaxWidth`, `barMinWidth`, `z` |
 | `BoxplotSeries` | `boxWidth`, `borderColor`, `borderWidth`, `z` |
 | `HeatmapSeries` | `z` (cell values; the colours come from a `ColorScale` or `ColorSteps`) |
 | `RadarSeries` | `radarAxes` (the element; the first by default), `symbol`, `symbolSize`, `lineWidth`, `area`, `areaOpacity` |
 | `GaugeSeries` | `min`, `max`, `startAngle`, `endAngle`, `clockwise`, `splitNumber`, `center`, `radius`; `progress`, `progressWidth`, `progressOverlap`; `pointer`, `pointerColor`, `pointerLength`, `pointerWidth`; `anchor`, `anchorSize`, `anchorColor`; `detailVisible`, `detailFormatter`, `detailAnimates` (the number counts up to its value; it stands there at once by default), `detailColor`, `detailSize`, `detailOffset`; `titleVisible`, `titleColor`, `titleSize`, `titleOffset`; `axisLineVisible`, `axisLineWidth`, `axisLineColors` (`[[0.3, "#…"], [1, "#…"]]`); `axisLabelsVisible`, `axisLabelColor`, `axisLabelSize`, `axisLabelDistance`, `axisLabelFormatter`; `splitLines`, `splitLineColor`, `splitLineWidth`, `splitLineLength`, `splitLineDistance`; `ticksVisible`, `tickSplitNumber`, `tickColor`, `tickWidth`, `tickLength`, `tickDistance` |
-| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient`, `funnelAlign`, `labelLineVisible`, `labelLineLength`, `left`, `top`, `right`, `bottom`, `width`, `height` |
+| `FunnelSeries` | `min`, `max`, `minSize`, `maxSize`, `sort` (`descending`, `ascending`, `none`), `gap`, `orient` (`vertical`, `horizontal`), `funnelAlign` (`left`, `center`, `right`; `top`, `center`, `bottom` when horizontal), `labelLineVisible`, `labelLineLength`, `left`, `top`, `right`, `bottom`, `width`, `height` |
 | `GraphSeries` | `layout` (`none`, `circular`, `force`), `nodes`, `links`, `categories`, `symbol`, `symbolSize`, `roam`, `roamTrigger`, `edgeSymbols`, `edgeSymbolSize`, `edgeLabelVisible`, `edgeLabelSize`, `edgeLabelColor`, `edgeLabelFormatter`, `edgeLabelPosition`, `scaleMin`, `scaleMax`, `nodeScaleRatio`, `lineWidth`, `lineOpacity`, `lineColor`, `curveness`, `repulsion`, `edgeLength`, `gravity`, `friction`, `rotateLabels` (of `circular`), `left`, `top`, `right`, `bottom` |
 | `TreeSeries` | `root`, `layout` (`orthogonal`, `radial`), `orient`, `edgeShape` (`curve`, `polyline`), `lineColor`, `lineWidth`, `curveness`, `initialTreeDepth`, `expandAndCollapse`, `symbol`, `symbolSize`, `left`, `top`, `right`, `bottom` |
 | `TreemapSeries` | `root`, `leafDepth`, `levels`, `sort`, `squareRatio`, `visibleMin`, `nodeClick` (`zoomToNode`, `link`, `false`), `zoomToNodeRatio`, `breadcrumb`, `breadcrumbColor`, `breadcrumbTextColor`, `breadcrumbTextSize`, `breadcrumbHeight`, `breadcrumbEmptyWidth`, `breadcrumbLeft`, `breadcrumbTop`, `breadcrumbRight`, `breadcrumbBottom`, `gapWidth`, `borderColor`, `borderWidth`, `left`, `top`, `right`, `bottom` |
-| `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick`, `labelTurn` (`radial`, `tangential`) |
+| `SunburstSeries` | `root`, `radius`, `center`, `sort`, `nodeClick` (`rootToNode`, `false`), `labelTurn` (`radial`, `tangential`) |
 | `SankeySeries` | `nodes`, `links`, `orient`, `nodeWidth`, `nodeGap`, `nodeAlign`, `layoutIterations`, `curveness`, `left`, `top`, `right`, `bottom` |
 | `ParallelSeries` | `rows` or `model`, `parallelArea` (the element; the first by default), `lineWidth`, `lineOpacity`, `smooth` (`true`, or 0 to 1), `activeOpacity`, `inactiveOpacity` |
 
@@ -218,8 +218,9 @@ moves to it (`morph`, section 6).
 Signals replace the event JSON: `clicked(seriesIndex, dataIndex, name,
 value)`, `hovered(seriesIndex, dataIndex)`, `legendToggled(name, shown)`,
 `zoomed(index, start, end)`, `navigated(seriesIndex, action, path)` (a
-treemap drilled into or zoomed to a node, or a tree node folded: ECharts'
-`treemapRootToNode`, `treemapZoomToNode` and `treeExpandAndCollapse`, with
+treemap or a sunburst drilled into, a treemap zoomed to a node, or a tree
+node folded: ECharts' `treemapRootToNode`, `sunburstRootToNode`,
+`treemapZoomToNode` and `treeExpandAndCollapse`, with
 `path` the node's index among its parent's children at each level; or a
 graph roamed: ECharts' `graphRoam`, with action `roam` and `path` the
 view's `[x, y, scale]`; or a parallel axis brushed: ECharts'
@@ -642,6 +643,12 @@ goes back up. Each rectangle moves from where it was. Its roam is not
 ported. Where the person has drilled to is the chart's, not an element's:
 setting the series' properties again keeps it while the node is still
 there.
+
+A sunburst drills as ECharts' does (`SunburstView.ts`, `SunburstPiece.ts`,
+`sunburstLayout.ts`): a click on a sector gives it the whole circle, with
+its descendants in the rings outside, and a click on the middle goes one
+level back up. `describe()` lists the middle as a breadcrumb, with the name
+of the level it goes to.
 
 A tree folds as ECharts' does (`TreeView.ts`, `layoutHelper.ts`): levels
 deeper than `initialTreeDepth` start folded, a click on a node with

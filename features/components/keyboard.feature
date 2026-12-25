@@ -316,7 +316,7 @@ Feature: A chart's values can be read with the keyboard
       """
 
     Examples:
-      | down | up | series     |
-      | 1    | 0  | Volume: 50 |
-      | 2    | 0  | Volume: 50 |
-      | 1    | 1  | Price: 2   |
+      | down | up | series    |
+      | 1    | 0  | Volume 50 |
+      | 2    | 0  | Volume 50 |
+      | 1    | 1  | Price 2   |

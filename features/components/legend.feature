@@ -75,3 +75,57 @@ Feature: The legend names each series and switches it on and off
     When the legend item "Big" is clicked
     And 1 second passes
     Then the chart describes "axes.1.ticks" as [0, 5, 10, 15, 20, 25, 30]
+
+  Rule: What a click selects is the legend's to say
+    # Sources:
+    #   https://echarts.apache.org/en/option.html#legend.selectedMode
+
+    Scenario: A single legend shows one name at a time
+      Given a chart of:
+        """qml
+        Legend {
+            selectedMode: "single"
+        }
+        CategoryAxis {
+            categories: ["A", "B"]
+        }
+        ValueAxis {}
+        LineSeries {
+            name: "Tea"
+            values: [1, 2]
+        }
+        LineSeries {
+            name: "Coffee"
+            values: [3, 4]
+        }
+        """
+      And 1 second passes
+      Then the chart describes "legend" as [{"name": "Tea", "selected": true}, {"name": "Coffee", "selected": false}]
+      And the chart shows 0 items of series 1
+      When the legend item "Coffee" is clicked
+      And 1 second passes
+      Then the chart describes "legend" as [{"name": "Tea", "selected": false}, {"name": "Coffee", "selected": true}]
+      When the legend item "Coffee" is clicked
+      And 1 second passes
+      Then the chart describes "legend.1.selected" as true
+
+    Scenario: A legend can be only a key
+      Given a chart of:
+        """qml
+        Legend {
+            selectedMode: "false"
+        }
+        CategoryAxis {
+            categories: ["A", "B"]
+        }
+        ValueAxis {}
+        LineSeries {
+            name: "Tea"
+            values: [1, 2]
+        }
+        """
+      And 1 second passes
+      When the legend item "Tea" is clicked
+      And 1 second passes
+      Then the chart describes "legend.0.selected" as true
+      And the chart shows 2 items of series 0

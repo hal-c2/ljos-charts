@@ -7,6 +7,7 @@
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
 use crate::aria::Spoken;
+use crate::component::LegendMode;
 use crate::data::SeriesColumns;
 use crate::formatter::{Formatters, Question};
 use crate::model::{
@@ -149,6 +150,8 @@ pub struct Chart {
     theme_value: Value,
     system_dark: bool,
     hidden: BTreeSet<String>,
+    /// The names of a legend that shows one at a time, as of the last build.
+    single: Vec<String>,
     zoom: BTreeMap<AxisKey, [f64; 2]>,
     pointer: Option<Point>,
     /// What the keyboard put the tooltip on, where it did.
@@ -196,6 +199,7 @@ impl Chart {
             theme_value: Value::Null,
             system_dark: false,
             hidden: BTreeSet::new(),
+            single: Vec::new(),
             zoom: BTreeMap::new(),
             pointer: None,
             stepped: None,
@@ -424,6 +428,7 @@ impl Chart {
         let (scene, layout, record) = match ready {
             Some(p) => (p.scene, p.layout, p.record),
             None => {
+                self.settle_legend(size, measure);
                 self.formatters.begin();
                 self.compose(size, measure, anim)
             }
@@ -448,6 +453,7 @@ impl Chart {
         anim: Anim,
         keep: bool,
     ) -> Vec<Question> {
+        self.settle_legend(size, measure);
         self.formatters.begin();
         let (scene, layout, record) = self.compose(size, measure, anim);
         self.prepared = keep.then_some(Prepared {
@@ -485,17 +491,17 @@ impl Chart {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw(
-        &self,
+    fn ctx<'a>(
+        &'a self,
         size: (f64, f64),
-        measure: &dyn Measure,
-        theme: &Theme,
+        measure: &'a dyn Measure,
+        theme: &'a Theme,
         anim: Anim,
-        prev: Option<&Snapshot>,
+        prev: Option<&'a Snapshot>,
         tween: f64,
-        formatters: &Formatters,
-    ) -> (Scene, Layout, Snapshot) {
-        let ctx = Ctx {
+        formatters: &'a Formatters,
+    ) -> Ctx<'a> {
+        Ctx {
             option: &self.option,
             theme,
             measure,
@@ -515,7 +521,62 @@ impl Chart {
             visual: &self.visual,
             legend_scroll: self.legend_scroll,
             formatters,
-        };
+        }
+    }
+
+    /// A legend of which one name is shown at a time shows one from the
+    /// start: the first that is selected, else its first
+    /// (`LegendModel.optionUpdated`).
+    fn settle_legend(&mut self, size: (f64, f64), measure: &dyn Measure) {
+        self.single.clear();
+        if crate::component::legend_mode(&self.option) != LegendMode::Single {
+            return;
+        }
+        let theme = self.theme();
+        let ctx = self.ctx(
+            size,
+            measure,
+            &theme,
+            Anim::default(),
+            None,
+            1.0,
+            &self.formatters,
+        );
+        let legend = list(&self.option, "legend");
+        let names: Vec<String> = crate::component::legend_listed(&ctx, legend[0])
+            .into_iter()
+            .map(|(name, ..)| name)
+            .collect();
+        let shown = names.iter().position(|n| !self.hidden.contains(n));
+        self.single = names;
+        if let Some(name) = self.single.get(shown.unwrap_or(0)).cloned() {
+            self.select_legend(&name);
+        }
+    }
+
+    /// `LegendModel.toggleSelected`: a name shown or hidden, or the one that
+    /// is shown where only one is.
+    fn select_legend(&mut self, name: &str) {
+        if !self.single.is_empty() {
+            self.hidden.extend(self.single.iter().cloned());
+            self.hidden.remove(name);
+        } else if !self.hidden.remove(name) {
+            self.hidden.insert(name.to_owned());
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
+        &self,
+        size: (f64, f64),
+        measure: &dyn Measure,
+        theme: &Theme,
+        anim: Anim,
+        prev: Option<&Snapshot>,
+        tween: f64,
+        formatters: &Formatters,
+    ) -> (Scene, Layout, Snapshot) {
+        let ctx = self.ctx(size, measure, theme, anim, prev, tween, formatters);
         let mut scene = Scene::default();
         let mut layout = Layout::default();
         let area = Rect::new(0.0, 0.0, size.0, size.1);
@@ -735,7 +796,7 @@ impl Chart {
         } else if let Some(a) = self.visual_at(p) {
             Some(visual_cursor(&a.part))
         } else if hover.is_some()
-            || self.layout.legend.iter().any(|(r, _)| r.contains(p))
+            || self.legend_at(p).is_some()
             || self.page_at(p).is_some()
             || self.action_at(p).is_some()
         {
@@ -1101,9 +1162,9 @@ impl Chart {
                     .actions
                     .iter()
                     .find(|x| x.series == series && x.label.as_deref() == Some(label.as_str()))
-                    .and_then(|x| match &x.shape {
-                        HitShape::Rect(r) => Some(mid(r)),
-                        _ => None,
+                    .map(|x| match &x.shape {
+                        HitShape::Rect(r) => mid(r),
+                        shape => shape.anchor(),
                     })
             }
             _ => None,
@@ -1161,7 +1222,12 @@ impl Chart {
                     }
                     l
                 }).collect();
-                json!({"axis": a.key, "type": if a.time { "time" } else if a.categories.is_empty() { "value" } else { "category" }, "ticks": ticks, "labels": labels})
+                let kind = match a.scale {
+                    Scale::Category { .. } => "category",
+                    _ if a.time => "time",
+                    _ => "value",
+                };
+                json!({"axis": a.key, "type": kind, "ticks": ticks, "labels": labels})
             })
             .collect();
         json!({
@@ -1235,16 +1301,8 @@ impl Chart {
             self.turn_legend(step, &mut r);
             return r;
         }
-        if let Some(name) = self
-            .layout
-            .legend
-            .iter()
-            .find(|(rect, _)| rect.contains(p))
-            .map(|(_, n)| n.clone())
-        {
-            if !self.hidden.remove(&name) {
-                self.hidden.insert(name.clone());
-            }
+        if let Some(name) = self.legend_at(p).map(str::to_owned) {
+            self.select_legend(&name);
             self.prev = Some(self.shown.clone());
             let selected: serde_json::Map<String, Value> = self
                 .legend_entries()
@@ -1454,6 +1512,15 @@ impl Chart {
         }
     }
 
+    /// The legend's name under `p`, if pressing it does something.
+    fn legend_at(&self, p: Point) -> Option<&str> {
+        if crate::component::legend_mode(&self.option) == LegendMode::None {
+            return None;
+        }
+        let mut names = self.layout.legend.iter();
+        names.find(|(r, _)| r.contains(p)).map(|(_, n)| n.as_str())
+    }
+
     /// Which way the scroll legend's arrow under `p` turns, if it can.
     fn page_at(&self, p: Point) -> Option<isize> {
         let pages = self.layout.legend_pages.as_ref()?;
@@ -1498,9 +1565,7 @@ impl Chart {
 
     /// `dispatchAction({type: 'legendToggleSelect'})`.
     pub fn toggle_legend(&mut self, name: &str) -> Response {
-        if !self.hidden.remove(name) {
-            self.hidden.insert(name.to_owned());
-        }
+        self.select_legend(name);
         self.prev = Some(self.shown.clone());
         Response {
             repaint: true,
@@ -1515,8 +1580,12 @@ impl Chart {
     }
 
     /// `dispatchAction` of a series' own action: `treemapRootToNode`,
-    /// `treemapZoomToNode`, or a tree node folded or unfolded.
+    /// `sunburstRootToNode`, `treemapZoomToNode`, or a tree node folded or
+    /// unfolded.
     pub fn act(&mut self, series: usize, action: Action, r: &mut Response) {
+        let sunburst = list(&self.option, "series")
+            .get(series)
+            .is_some_and(|s| text(s, "type") == Some("sunburst"));
         let view = self.views.entry(series).or_default();
         let event = match &action {
             Action::RootToNode(path) => {
@@ -1525,7 +1594,11 @@ impl Chart {
                 }
                 view.root = path.clone();
                 view.target = None;
-                json!({"type": "treemapRootToNode", "seriesIndex": series, "path": path})
+                let kind = match sunburst {
+                    true => "sunburstRootToNode",
+                    false => "treemapRootToNode",
+                };
+                json!({"type": kind, "seriesIndex": series, "path": path})
             }
             Action::ZoomToNode(path) => {
                 if view.target.as_ref() == Some(path) {

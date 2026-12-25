@@ -142,6 +142,44 @@ impl Path {
         }
         p
     }
+    /// A box with a radius for each corner, from the top left round (zrender
+    /// `src/graphic/helper/roundRect.ts`): two that do not fit on a side
+    /// share it as they are to each other.
+    pub fn round_rect(r: Rect, radii: [f64; 4]) -> Self {
+        use std::f64::consts::{FRAC_PI_2, PI, TAU};
+        let [mut tl, mut tr, mut br, mut bl] = radii.map(|v| v.max(0.0));
+        let fit = |a: &mut f64, b: &mut f64, side: f64| {
+            let sum = *a + *b;
+            if sum > side {
+                *a *= side / sum;
+                *b *= side / sum;
+            }
+        };
+        fit(&mut tl, &mut tr, r.w);
+        fit(&mut br, &mut bl, r.w);
+        fit(&mut tr, &mut br, r.h);
+        fit(&mut tl, &mut bl, r.h);
+        let mut p = Path::new();
+        let at = |x: f64, y: f64| Point::new(x, y);
+        p.arc(at(r.x + tl, r.y + tl), tl, PI, PI + FRAC_PI_2, true);
+        p.arc(at(r.right() - tr, r.y + tr), tr, -FRAC_PI_2, 0.0, false);
+        p.arc(
+            at(r.right() - br, r.bottom() - br),
+            br,
+            0.0,
+            FRAC_PI_2,
+            false,
+        );
+        p.arc(
+            at(r.x + bl, r.bottom() - bl),
+            bl,
+            FRAC_PI_2,
+            TAU / 2.0,
+            false,
+        );
+        p.close();
+        p
+    }
     pub fn rect(r: Rect) -> Self {
         let mut p = Path::new();
         p.move_to(Point::new(r.x, r.y));

@@ -3,7 +3,7 @@
 
 use ljos_charts_core::chart::Chart;
 use ljos_charts_core::model::HitShape;
-use ljos_charts_core::scene::{Estimate, Fill, Mark, Point};
+use ljos_charts_core::scene::{Estimate, Fill, Mark, Point, Seg};
 use ljos_charts_core::{Anim, Step};
 use serde_json::{Value, json};
 
@@ -175,9 +175,7 @@ fn windowed(zoom: Value, y: Value, stack: bool) -> [f64; 2] {
     let c = built(json!({
         "xAxis": {"data": ["A", "B"]}, "yAxis": axis, "dataZoom": z, "series": series,
     }));
-    let a = &c.layout().grids[0].axes.iter().find(|a| a.key == "y0");
-    let a = a.unwrap();
-    [a.start, a.end]
+    ends(&c, "y0")
 }
 
 #[test]
@@ -216,10 +214,10 @@ fn a_filter_mode_says_what_becomes_of_an_item_outside_the_window() {
         (drawn, ends(&c, "y0")[1])
     };
     // The y axis fits what is left.
-    assert_eq!(items("filter"), (vec![1], 8.0));
-    assert_eq!(items("weakFilter"), (vec![1], 8.0));
-    assert_eq!(items("empty").0, [1]);
-    // None is taken out, so the axis still has room for all.
+    assert_eq!(items("filter"), (vec![1], 7.0));
+    assert_eq!(items("weakFilter"), (vec![1], 7.0));
+    // Only its place is taken away, or nothing: the axis has room for all.
+    assert_eq!(items("empty"), (vec![1], 40.0));
     assert_eq!(items("none").1, 40.0);
 }
 
@@ -325,7 +323,8 @@ fn faint(c: &mut Chart) -> usize {
         _ => 1.0,
     };
     let alphas = scene.marks.iter().map(alpha);
-    alphas.filter(|a| *a > 0.0 && *a <= 0.11).count()
+    // A sunburst's pieces are left a fifth, all others a tenth.
+    alphas.filter(|a| *a > 0.0 && *a <= 0.21).count()
 }
 
 /// Whether anything fades with the pointer over `over`.
@@ -448,12 +447,12 @@ fn keys_across_the_axis_go_to_the_next_plot_area_at_the_same_category() {
     // Nothing is shown yet, so there is nowhere to go down from.
     assert!(!press(Step::Down).0);
     press(Step::First);
-    assert_eq!(press(Step::Right).1, "B\nover: 2");
-    assert_eq!(press(Step::Down), (true, "B\nunder: 5".into()));
+    assert_eq!(press(Step::Right).1, "B\nover 2");
+    assert_eq!(press(Step::Down), (true, "B\nunder 5".into()));
     // At the last one the key is not taken, and the tooltip stays.
-    assert_eq!(press(Step::Down), (false, "B\nunder: 5".into()));
-    assert_eq!(press(Step::Left).1, "A\nunder: 4");
-    assert_eq!(press(Step::Up), (true, "A\nover: 1".into()));
+    assert_eq!(press(Step::Down), (false, "B\nunder 5".into()));
+    assert_eq!(press(Step::Left).1, "A\nunder 4");
+    assert_eq!(press(Step::Up), (true, "A\nover 1".into()));
     assert!(!press(Step::Up).0);
 }
 
@@ -472,4 +471,409 @@ fn a_slider_s_handle_is_as_thick_as_it_is_told_and_gone_at_nothing() {
     assert_eq!(slider(Value::Null).0, 7.0);
     assert_eq!(slider(json!(20)), (20.0, true));
     assert_eq!(slider(json!(0)), (0.0, false));
+}
+
+/// A sunburst of two rings and a third under one node, and its picture.
+fn rings(more: Value) -> Chart {
+    let mut series = json!({"type": "sunburst", "name": "All", "animation": false, "data": [
+        {"name": "a", "children": [
+            {"name": "a1", "value": 3, "children": [{"name": "x", "value": 3}]},
+            {"name": "a2", "value": 1},
+        ]},
+        {"name": "b", "value": 4},
+    ]});
+    for (k, v) in more.as_object().unwrap() {
+        series[k] = v.clone();
+    }
+    built(json!({"series": [series]}))
+}
+
+/// Each item's name, its number, its inner and outer radius and its sweep in degrees.
+fn sectors(c: &Chart) -> Vec<(String, usize, [f64; 3])> {
+    let of = |h: &ljos_charts_core::model::Hit| match h.shape {
+        HitShape::Sector { r0, r1, a0, a1, .. } => {
+            let round = |v: f64| (v * 10.0).round() / 10.0;
+            let sweep = round((a1 - a0).to_degrees());
+            (h.name.clone(), h.index, [round(r0), round(r1), sweep])
+        }
+        ref s => panic!("{s:?}"),
+    };
+    c.layout().all_hits().map(|h| of(&h)).collect()
+}
+
+#[test]
+fn a_click_on_a_sunburst_goes_into_the_node_and_its_middle_back_up() {
+    let mut c = rings(json!({}));
+    let whole = sectors(&c);
+    let named = |n: &str, i, at| (n.to_owned(), i, at);
+    assert_eq!(whole[0], named("a", 0, [0.0, 50.0, 180.0]));
+    assert_eq!(whole[2], named("x", 2, [100.0, 150.0, 135.0]));
+
+    let click = |c: &mut Chart, at: Point| {
+        c.press(at);
+        let r = c.release(at);
+        c.build(SIZE, &Estimate, Anim::default());
+        r.events.into_iter().find(|e| e["path"].is_array())
+    };
+    let at = c.point_of("item:0:0").unwrap();
+    let told = click(&mut c, at).unwrap();
+    assert_eq!(told["type"], "sunburstRootToNode");
+    assert_eq!(told["path"], json!([0]));
+    // ECharts' numbers: the middle takes a ring of its own.
+    assert_eq!(
+        sectors(&c),
+        [
+            named("a", 0, [37.5, 75.0, 360.0]),
+            named("a1", 1, [75.0, 112.5, 270.0]),
+            named("x", 2, [112.5, 150.0, 270.0]),
+            named("a2", 3, [75.0, 112.5, 90.0]),
+        ]
+    );
+    // The view's own root goes nowhere.
+    let at = c.point_of("item:0:0").unwrap();
+    assert_eq!(click(&mut c, at), None);
+
+    let at = c.point_of("item:0:1").unwrap();
+    assert_eq!(click(&mut c, at).unwrap()["path"], json!([0, 0]));
+    assert_eq!(sectors(&c)[0], named("a1", 1, [50.0, 100.0, 360.0]));
+    // Up a node at a time.
+    for path in [json!([0]), json!([])] {
+        let at = c.point_of("breadcrumb:0:All").unwrap();
+        assert_eq!(click(&mut c, at).unwrap()["path"], path);
+    }
+    assert_eq!(sectors(&c), whole);
+
+    for off in [json!(false), json!("link")] {
+        let mut c = rings(json!({"nodeClick": off}));
+        let at = c.point_of("item:0:0").unwrap();
+        assert_eq!(click(&mut c, at), None);
+    }
+}
+
+#[test]
+fn a_sunburst_s_rings_keep_their_colours_as_it_is_gone_into() {
+    let colours = |c: &Chart| {
+        let of = |h: &ljos_charts_core::model::Hit| h.color.css();
+        c.layout().all_hits().map(|h| of(&h)).collect::<Vec<_>>()
+    };
+    let mut c = rings(json!({}));
+    // ECharts lightens by the whole tree's height, its own root included.
+    let whole = colours(&c);
+    assert_eq!(whole[0], "rgba(80,112,221,1)");
+    // ECharts writes 109,135,226 and 138,159,232.
+    assert_eq!(whole[1], "rgba(109,136,227,1)");
+    assert_eq!(whole[2], "rgba(138,160,232,1)");
+    let at = c.point_of("item:0:0").unwrap();
+    c.press(at);
+    c.release(at);
+    c.build(SIZE, &Estimate, Anim::default());
+    assert_eq!(colours(&c), whole[..4]);
+}
+
+/// Three lines and a legend.
+fn three(legend: Value) -> Chart {
+    let line = |n: &str| json!({"type": "line", "name": n, "data": [1, 2]});
+    built(json!({
+        "legend": legend,
+        "xAxis": {"type": "category", "data": ["p", "q"]}, "yAxis": {},
+        "series": [line("A"), line("B"), line("C")],
+    }))
+}
+
+/// Which of the legend's names are shown.
+fn selected(c: &Chart) -> Vec<bool> {
+    let legend = c.describe()["legend"].clone();
+    let on = |e: &Value| e["selected"].as_bool().unwrap();
+    legend.as_array().unwrap().iter().map(on).collect()
+}
+
+#[test]
+fn a_single_legend_shows_one_name_at_a_time() {
+    let mut c = three(json!({"selectedMode": "single"}));
+    assert_eq!(
+        selected(&c),
+        [true, false, false],
+        "the first to begin with"
+    );
+    assert!(c.layout().all_hits().all(|h| h.series == 0));
+
+    let click = |c: &mut Chart, name: &str| {
+        let at = c.point_of(&format!("legend:{name}")).unwrap();
+        let told = c.press(at).events;
+        c.release(at);
+        c.build(SIZE, &Estimate, Anim::default());
+        told
+    };
+    let told = click(&mut c, "C");
+    assert_eq!(told[0]["name"], "C");
+    let only_c = json!({"A": false, "B": false, "C": true});
+    assert_eq!(told[0]["selected"], only_c);
+    assert_eq!(selected(&c), [false, false, true]);
+    // The one that is shown stays.
+    assert_eq!(click(&mut c, "C")[0]["selected"], only_c);
+    assert_eq!(selected(&c), [false, false, true]);
+    c.toggle_legend("B");
+    c.build(SIZE, &Estimate, Anim::default());
+    assert_eq!(selected(&c), [false, true, false]);
+
+    // The first that the option leaves selected.
+    let c = three(json!({"selectedMode": "single", "selected": {"A": false}}));
+    assert_eq!(selected(&c), [false, true, false]);
+}
+
+#[test]
+fn a_legend_without_a_selected_mode_does_nothing_when_clicked() {
+    for off in [json!(false), json!("false")] {
+        let mut c = three(json!({"selectedMode": off}));
+        let at = c.point_of("legend:B").unwrap();
+        assert_eq!(c.pointer_move(at).cursor, None);
+        assert_eq!(c.press(at).events, Vec::<Value>::new());
+        c.release(at);
+        c.build(SIZE, &Estimate, Anim::default());
+        assert_eq!(selected(&c), [true; 3]);
+    }
+    let mut c = three(json!({}));
+    let at = c.point_of("legend:B").unwrap();
+    assert_eq!(c.pointer_move(at).cursor, Some("pointer"));
+}
+
+/// The corners of each path that is filled, to a hundredth.
+fn filled(c: &mut Chart) -> Vec<Vec<[f64; 2]>> {
+    let scene = c.build(SIZE, &Estimate, Anim::default());
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    let corner = |s: &Seg| match s {
+        Seg::Move(p) | Seg::Line(p) | Seg::Quad(_, p) | Seg::Cubic(_, _, p) => {
+            Some([round(p.x), round(p.y)])
+        }
+        Seg::Close => None,
+    };
+    let path = |m: &Mark| match m {
+        Mark::Path {
+            path,
+            fill: Some(_),
+            ..
+        } => Some(path.segs.iter().filter_map(corner).collect()),
+        _ => None,
+    };
+    scene.marks.iter().filter_map(path).collect()
+}
+
+/// A funnel of 60, 20 and 40 in a box from 80, 60 to 560, 340.
+fn funnel(more: Value) -> Chart {
+    let mut series = json!({
+        "type": "funnel", "animation": false,
+        "left": 80, "top": 60, "right": 80, "bottom": 60,
+        "data": [
+            {"name": "A", "value": 60}, {"name": "B", "value": 20}, {"name": "C", "value": 40},
+        ],
+    });
+    for (k, v) in more.as_object().unwrap() {
+        series[k] = v.clone();
+    }
+    built(json!({"series": [series]}))
+}
+
+#[test]
+fn a_horizontal_funnel_goes_from_left_to_right() {
+    let box_of = |more: Value| {
+        let mut all = more;
+        all["orient"] = json!("horizontal");
+        all["label"] = json!({"show": false});
+        filled(&mut funnel(all))
+    };
+    // ECharts' own corners, from the wide end's top left round.
+    assert_eq!(
+        box_of(json!({})),
+        [
+            [
+                [80.0, 60.0],
+                [80.0, 340.0],
+                [240.0, 293.33],
+                [240.0, 106.67]
+            ],
+            [
+                [240.0, 106.67],
+                [240.0, 293.33],
+                [400.0, 246.67],
+                [400.0, 153.33]
+            ],
+            [
+                [400.0, 153.33],
+                [400.0, 246.67],
+                [560.0, 200.0],
+                [560.0, 200.0]
+            ],
+        ]
+    );
+    assert_eq!(
+        box_of(json!({"funnelAlign": "top", "gap": 4}))[0],
+        [
+            [80.0, 60.0],
+            [80.0, 340.0],
+            [237.33, 246.67],
+            [237.33, 60.0]
+        ]
+    );
+    // The widest is A again, on the right and against the bottom.
+    assert_eq!(
+        box_of(json!({"funnelAlign": "bottom", "sort": "ascending"}))[2],
+        [
+            [400.0, 153.33],
+            [400.0, 340.0],
+            [560.0, 340.0],
+            [560.0, 60.0]
+        ]
+    );
+    assert_eq!(
+        box_of(json!({"minSize": "20%", "maxSize": "50%"}))[0],
+        [[80.0, 130.0], [80.0, 270.0], [240.0, 256.0], [240.0, 144.0]]
+    );
+}
+
+#[test]
+fn an_ascending_funnel_widens_to_its_foot() {
+    let laid = filled(&mut funnel(
+        json!({"sort": "ascending", "label": {"show": false}}),
+    ));
+    assert_eq!(
+        laid,
+        [
+            [
+                [320.0, 60.0],
+                [320.0, 60.0],
+                [400.0, 153.33],
+                [240.0, 153.33]
+            ],
+            [
+                [240.0, 153.33],
+                [400.0, 153.33],
+                [480.0, 246.67],
+                [160.0, 246.67]
+            ],
+            [
+                [160.0, 246.67],
+                [480.0, 246.67],
+                [560.0, 340.0],
+                [80.0, 340.0]
+            ],
+        ]
+    );
+}
+
+#[test]
+fn a_funnel_s_names_stand_beside_it_or_under_it() {
+    let name_of_a = |more: Value| {
+        let mut c = funnel(more);
+        let scene = c.build(SIZE, &Estimate, Anim::default());
+        let text = |m: &Mark| match m {
+            Mark::Text(t) if t.text == "A" => Some((t.at, t.align)),
+            _ => None,
+        };
+        let (at, align) = scene.marks.iter().find_map(text).unwrap();
+        ([at.x.round(), at.y.round()], align)
+    };
+    let at = |orient: &str, position: &str| {
+        name_of_a(json!({"orient": orient, "label": {"position": position}}))
+    };
+    let centre = ljos_charts_core::scene::Align::Center;
+    assert_eq!(at("horizontal", "outer"), ([160.0, 342.0], centre));
+    assert_eq!(at("horizontal", "left"), ([160.0, 342.0], centre));
+    assert_eq!(at("horizontal", "top"), ([160.0, 58.0], centre));
+    assert_eq!(at("horizontal", "inside"), ([160.0, 200.0], centre));
+    let right = ljos_charts_core::scene::Align::Right;
+    for position in ["left", "top", "bottom"] {
+        assert_eq!(at("vertical", position), ([95.0, 107.0], right));
+    }
+}
+
+#[test]
+fn a_scatter_s_symbols_have_a_border_when_it_has_a_colour() {
+    let borders = |style: Value, more: Value| {
+        let mut series = json!({"type": "scatter", "data": [[1, 2], [2, 4]], "itemStyle": style});
+        for (k, v) in more.as_object().unwrap() {
+            series[k] = v.clone();
+        }
+        let mut c = built(json!({"xAxis": {}, "yAxis": {}, "series": [series]}));
+        let scene = c.build(SIZE, &Estimate, Anim::default());
+        let edge = |m: &Mark| match m {
+            Mark::Path {
+                fill: Some(_),
+                stroke: Some(s),
+                ..
+            }
+            | Mark::Rect {
+                fill: Some(_),
+                stroke: Some(s),
+                ..
+            } => Some(s.width),
+            _ => None,
+        };
+        scene.marks.iter().filter_map(edge).collect::<Vec<_>>()
+    };
+    let none = json!({});
+    assert_eq!(
+        borders(json!({"borderColor": "#111111"}), none.clone()),
+        [1.0; 2]
+    );
+    let wide = json!({"borderColor": "#111111", "borderWidth": 3});
+    assert_eq!(borders(wide.clone(), none.clone()), [3.0; 2]);
+    assert_eq!(borders(wide.clone(), json!({"symbol": "rect"})), [3.0; 2]);
+    assert!(borders(json!({"borderWidth": 3}), none).is_empty());
+    let large = json!({"large": true, "largeThreshold": 1});
+    assert!(borders(wide, large).is_empty(), "many are one shape");
+}
+
+#[test]
+fn a_bar_s_corners_are_round_one_by_one_and_its_background_s_apart() {
+    let mut c = built(json!({
+        "xAxis": {"type": "category", "data": ["p"]}, "yAxis": {},
+        "series": [{
+            "type": "bar", "data": [4], "animation": false, "barWidth": 40,
+            "itemStyle": {"borderRadius": [8, 0]},
+            "showBackground": true, "backgroundStyle": {"borderRadius": 5},
+        }],
+    }));
+    let bar = match c.layout().all_hits().next().unwrap().shape {
+        HitShape::Rect(r) => r,
+        ref s => panic!("{s:?}"),
+    };
+    let at = |x: f64, y: f64| [(x * 100.0).round() / 100.0, (y * 100.0).round() / 100.0];
+    let drawn = filled(&mut c);
+    assert_eq!(drawn.len(), 1);
+    // CSS' two: the top left and bottom right, then the other two.
+    let round = [at(bar.x, bar.y), at(bar.x + bar.w, bar.y + bar.h)];
+    let square = [at(bar.x + bar.w, bar.y), at(bar.x, bar.y + bar.h)];
+    assert!(round.iter().all(|p| !drawn[0].contains(p)), "{drawn:?}");
+    assert!(square.iter().all(|p| drawn[0].contains(p)), "{drawn:?}");
+    assert!(drawn[0].contains(&at(bar.x + 8.0, bar.y)));
+
+    let scene = c.build(SIZE, &Estimate, Anim::default());
+    let radii: Vec<f64> = scene
+        .marks
+        .iter()
+        .filter_map(|m| match m {
+            Mark::Rect { rect, radius, .. } if rect.w == 40.0 => Some(*radius),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(radii, [5.0]);
+}
+
+#[test]
+fn an_item_of_a_pie_has_corners_of_its_own() {
+    let mut c = built(json!({"series": [{
+        "type": "pie", "radius": [50, 100], "center": [200, 200], "animation": false,
+        "label": {"show": false}, "itemStyle": {"borderRadius": "10%"},
+        "data": [1, {"value": 1, "itemStyle": {"borderRadius": 0}}, 2],
+    }]}));
+    let drawn = filled(&mut c);
+    // The first quarter goes from the top to the right.
+    let has = |k: usize, x: f64, y: f64| {
+        let near = |p: &&[f64; 2]| (p[0] - x).abs() < 0.02 && (p[1] - y).abs() < 0.02;
+        drawn[k].iter().any(|p| near(&p))
+    };
+    assert!(!has(0, 200.0, 100.0));
+    assert!(has(0, 200.0, 200.0 - 89.44), "{:?}", drawn[0]);
+    assert!(has(0, 200.0 + 89.44, 200.0), "{:?}", drawn[0]);
+    assert!(has(1, 300.0, 200.0), "{:?}", drawn[1]);
 }

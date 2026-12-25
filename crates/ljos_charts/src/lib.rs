@@ -166,7 +166,7 @@ impl Chart {
     fn zoomed(index: i32, start: f64, end: f64);
 
     /// A person moved a series' view: `action` is `rootToNode` (a
-    /// treemap drilled into, or back up to, the node at `path`),
+    /// treemap or a sunburst drilled into, or back up to, the node at `path`),
     /// `zoomToNode` or `toggle` (a tree node folded or unfolded), and
     /// `path` is the node's place, the index among its parent's children at
     /// each level from the root. For `roam` (a graph panned or zoomed),
@@ -426,13 +426,14 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
             ),
             Some(
                 t @ ("treemapRootToNode"
+                | "sunburstRootToNode"
                 | "treemapZoomToNode"
                 | "treeExpandAndCollapse"
                 | "graphRoam"
                 | "axisareaselected"),
             ) => {
                 let (action, key) = match t {
-                    "treemapRootToNode" => ("rootToNode", "path"),
+                    "treemapRootToNode" | "sunburstRootToNode" => ("rootToNode", "path"),
                     "treemapZoomToNode" => ("zoomToNode", "path"),
                     // A roam tells the view it came to, `[x, y, scale]`.
                     "graphRoam" => ("roam", "roam"),

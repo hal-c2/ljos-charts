@@ -231,6 +231,33 @@ fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'s
     if !flag(lg, "show").unwrap_or(true) {
         return None;
     }
+    let names = legend_listed(ctx, lg);
+    (!names.is_empty()).then_some((lg, names))
+}
+
+/// How many of a legend's names are shown at once, and who says which
+/// (`selectedMode`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LegendMode {
+    /// A click changes nothing.
+    None,
+    Single,
+    Multiple,
+}
+
+pub fn legend_mode(option: &Value) -> LegendMode {
+    let lg = list(option, "legend").into_iter().next();
+    match lg.and_then(|lg| lg.get("selectedMode")) {
+        Some(Value::Bool(false)) => LegendMode::None,
+        // A declared element writes `false` as a word.
+        Some(Value::String(s)) if s == "false" => LegendMode::None,
+        Some(Value::String(s)) if s == "single" => LegendMode::Single,
+        _ => LegendMode::Multiple,
+    }
+}
+
+/// The names a legend lists, drawn or not: its `data`, else all there are.
+pub fn legend_listed(ctx: &Ctx, lg: &Value) -> Vec<(String, Color, &'static str)> {
     let mut names = legend_names(ctx);
     if let Some(Value::Array(only)) = lg.get("data") {
         let want: Vec<String> = only
@@ -248,7 +275,7 @@ fn legend_shown<'a>(ctx: &Ctx<'a>) -> Option<(&'a Value, Vec<(String, Color, &'s
             .filter_map(|w| names.iter().find(|n| n.0 == w).cloned())
             .collect();
     }
-    (!names.is_empty()).then_some((lg, names))
+    names
 }
 
 /// How a legend's names lie: the size of their text, each one's width, the
