@@ -92,9 +92,9 @@ declared in, which is the legend's order and the palette's.
 | `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `fontSize` (what every text's size follows; 12), `cursor` (written by the chart) |
 | `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign`, `textSize`, `textColor`, `subtextSize`, `subtextColor`, `itemGap`, `visible` |
 | `Legend` | `orient`, `left`, `top`, `right`, `bottom`, `selectedMode`, `names` (the order shown), `hidden` (names deselected), `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
-| `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
+| `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template, or a function), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
 | `PlotArea` | the rectangle a cartesian chart plots in: `left`, `top`, `right`, `bottom`, `containLabel` |
-| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter`, `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`; `categories` and `ticksAtLabels` on `CategoryAxis`; `minInterval` on `ValueAxis`; `logBase` on `LogAxis` |
+| `ValueAxis`, `CategoryAxis`, `TimeAxis`, `LogAxis` | `dimension` (`x`, `y`), `name`, `min`, `max`, `scale`, `splitNumber`, `inverse`, `position`, `boundaryGap`, `splitLines`, `splitAreas`, `labelRotate`, `labelInterval`, `labelFormatter` (a template or a function), `labelSize` (in place of the chart's `fontSize`), `labelColor`, `labelMargin`, `labelsInside`, `labelsVisible`, `ticksVisible`, `ticksInside`, `tickLength`, `tickColor`, `lineVisible`, `lineColor`, `lineWidth`, `onZero`, `splitLineColor`, `splitLineWidth`, `splitLineType`, `nameGap`, `nameSize`, `nameColor`, `visible`, `plotArea`; `categories` and `ticksAtLabels` on `CategoryAxis`; `minInterval` on `ValueAxis`; `logBase` on `LogAxis` |
 | `DataZoom` | `kind` (`inside`, `slider`), `axis` (an axis element; the first x axis by default), `start`, `end`, `startValue`, `endValue`, `filterMode` |
 | `ColorScale` | a continuous visualMap: `min`, `max`, `range`, `colors`, `dimension`, `series`, `calculable`, `realtime`, `orient`, `left`, `top`, `right`, `bottom`, `text`, `precision`, `formatter`, `inactiveColor`, `itemWidth`, `itemHeight` |
 | `ColorSteps` | a piecewise visualMap: `pieces` or `splitNumber` over `min`/`max` with `minOpen`/`maxOpen`, `selectedMode` (`multiple`, `single`, `none`), `itemGap`, the rest as `ColorScale` but `range` and `realtime` |
@@ -312,7 +312,58 @@ fold into flat names by one rule each: `lineStyle.x` → `lineX`,
 | `color` (the palette), `backgroundColor`, `textStyle.color` | `Chart` `palette`, `backgroundColor`, `textColor` |
 | `animation` | `Chart.animation`, or a series' `animation` |
 
-### 2.6 What the core reads
+### 2.6 Formatters that are functions
+
+`labelFormatter` of an axis and `formatter` of the `Tooltip` take ECharts'
+template or a function, `(value, index) => text` and `points => text`, with
+the arguments ECharts gives them. The other formatters (a series' label, a
+gauge's, a `ColorScale`'s) are templates.
+
+- The core cannot call a script. A function stands in its option as a
+  number, a layout that needs a text it makes writes the question down, and
+  the item calls the function and lays out again until nothing is asked.
+  That happens as the item is read, before its paint, so a property a
+  function reads is a dependency of the chart.
+- An answer is kept while a drawing uses it, so a chart that stands still
+  calls nothing.
+- DECISION: every text is asked for again whenever the chart is drawn: a
+  handler of its own (`onHovered`, say) can write what one label's function
+  reads before the paint the pointer asked for. Only a frame of an entrance
+  or a morph asks each function for its first and its last text alone, and
+  for the texts not seen before. So a property that only a label in the
+  middle reads is not followed in the middle of an animation; it is from its
+  last frame on.
+- DECISION: a function that throws, or returns something that is neither
+  text nor a number, does not take the chart with it: that text is written
+  as it would be without a function, and the log says so once for each
+  option, however many functions a binding makes for it. Empty text from
+  the tooltip's shows no box.
+
+### 2.7 For who does not see it, or has no pointer
+
+- A chart is a graphic (`Accessible.Graphic`, `role="img"`), named by its
+  `Title`, or "Chart", and described in the words of ECharts' `aria`: its
+  series, and the first ten values of the first ten. `Accessible.name` and
+  `Accessible.description` replace them; an app in another language than
+  English gives its own. The words are taken from the drawing a paint has
+  made, when it changed what they say, so a change costs no layout for them;
+  natively they are made only once an assistive technology asks. There a
+  chart that is asked about before it was painted, or that changes out of
+  view, is laid out for its words alone, at most once in 100 ms.
+- With the focus, Left and Right (Up and Down where the categories go up)
+  move the axis pointer and its tooltip from category to category, Home and
+  End to the first and the last, and Escape takes them away; so does the
+  focus leaving. With an item tooltip they go from item to item. The place
+  is kept as the category, value or item it is and not as a pixel, so new
+  data or another size takes the tooltip along. On an axis of values the
+  keys, like the pointer, stop where a value is missing only when the
+  tooltip has a function, which is told of it. A key the
+  chart has no use for is its parent's, and a chart without a `Tooltip` takes
+  none.
+- `activeFocusOnTab: true` puts a chart in the tab order, as any item, and a
+  press then gives it the focus too.
+
+### 2.8 What the core reads
 
 The elements become ECharts' option inside Rust, and the core reads it:
 
@@ -322,7 +373,8 @@ The elements become ECharts' option inside Rust, and the core reads it:
 | `xAxis`/`yAxis` category, value, log, time | `src/coord/axisHelper.ts`, `src/scale/*` | working; time axis labels are plain dates |
 | `grid`, `containLabel` | `src/coord/cartesian/Grid.ts` | working |
 | `legend` plain, `selected`, `selectedMode` | `src/component/legend` | working; `type: scroll` pages on one line (`scrollDataIndex`, `pageFormatter`, `legendscroll`, `legendScroll`), horizontal only |
-| `tooltip` item and axis, `formatter` templates | `src/component/tooltip` | working; function formatters need JS |
+| `tooltip` item and axis, `formatter` as a template or a function | `src/component/tooltip` | working |
+| `aria` | `src/visual/aria.ts` | the description in ECharts' English, for `Accessible` |
 | `dataZoom` inside and slider | `src/component/dataZoom` | working |
 | `visualMap` continuous and piecewise | `src/component/visualMap` | working; pieces by category, `inverse` and the hover indicator not yet |
 | `dataset` with `source`, `dimensions`, `encode`, `seriesLayoutBy` | `src/data/helper/sourceHelper.ts` | working |
@@ -499,7 +551,16 @@ than in this repository:
    type writes its own read-only property with `set_internal`; the facade on
    wasm32 has only `set`. So `Chart.cursor`, which only the item should
    write, is a writable property for now.
-9. **An `Instantiator`'s objects in ljos-web's facade.** Closed: the facade
+9. **Text measured outside a paint in ljos-web's facade.** Natively
+   `item::with_text_engine` lends the text engine; the facade's is made only
+   for a paint, so a chart with a formatter function measures its labels on
+   a canvas of its own there.
+10. **A type's own accessible words in the `ljos` facade.** The hooks a
+    native type tells its role, name and description with
+    (`register_accessible_defaults`) are in `ljos_quick` and not in
+    `ljos::item`, so this crate depends on `ljos_quick` for them alone; the
+    web's facade has none, and the item writes its element's attributes.
+11. **An `Instantiator`'s objects in ljos-web's facade.** Closed: the facade
    calls a method by name (`Engine::invoke_by_name`, hal-c2/ljos-ui#869) and
    ljos-web's `objectAt` is tracked (hal-c2/ljos-web#233), so on the web, as
    natively, a chart lists what an `Instantiator` made and follows it.
@@ -596,6 +657,8 @@ way on every platform and every run, which a scenario or a picture test can rely
 
 - `cargo test -p ljos_charts_core`: the option model, scales, layout and
   interaction, with no window.
+- `cargo test -p ljos_charts --features picture,drive`: how the item paints
+  text, and what it tells a screen reader and when, in a window off-screen.
 - `features/`: Gherkin scenarios per behaviour, run against the native
   picture and the core's events, and in Chromium against ljos-web
   (`mise run features`).

@@ -24,8 +24,12 @@ if [ -n "${LJOS_WEB_DIR:-}" ] && [ ! -e .deps/ljos-web ]; then mkdir -p .deps; l
 """
 
 [tasks.test]
-description = "The core's tests: option model, scales, layout, interaction"
-run = "cargo test -p ljos_charts_core"
+description = "The core's tests (option model, scales, layout, interaction) and the item's"
+run = """
+set -euo pipefail
+cargo test -p ljos_charts_core
+cargo test -p ljos_charts --features picture,drive
+"""
 
 [tasks.check]
 description = "Format and clippy, native and wasm32"

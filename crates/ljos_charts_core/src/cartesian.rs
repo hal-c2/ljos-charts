@@ -18,12 +18,13 @@
 use crate::color::Color;
 use crate::curve::{self, Smoothing};
 use crate::data::{Cell, Shape, dataset_series_name};
+use crate::formatter::Formatters;
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
     AxisInfo, AxisLabel, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout,
     PointRun, Raw, RunPoint, SeriesRef, Track, fill_of,
 };
-use crate::number::{js_number, parse_percent};
+use crate::number::{js_number, parse_percent, round};
 use crate::option::{at, flag, list, num, text};
 use crate::scale::{Fixed, IntervalScale, Scale};
 use crate::scene::{
@@ -305,6 +306,7 @@ fn grid<'a>(
             && let Some(n) = dataset_series_name(s.opt, &ctx.datasets, shape, nth)
         {
             s.visible = !ctx.hidden.contains(&n);
+            out.dataset_names.insert(s.index, n.clone());
             s.name = n;
         }
         let mut items = Vec::new();
@@ -687,6 +689,7 @@ fn grid<'a>(
                     end,
                     categories: def.categories.clone(),
                     time: def.kind == Kind::Time,
+                    log: def.kind == Kind::Log,
                     full: fulls[&def.key],
                     shadow: Vec::new(),
                     precision: if def.kind == Kind::Time { 0 } else { precision },
@@ -840,12 +843,6 @@ fn grid<'a>(
 
     let mut infos = infos_at(rect);
 
-    let log_of = |key: &str| {
-        xs.iter()
-            .chain(ys.iter())
-            .any(|a| a.key == key && a.kind == Kind::Log)
-    };
-
     // Split lines and areas sit under everything.
     for def in xs.iter().chain(ys.iter()).filter(|a| axis_grid(a.opt) == g) {
         split_lines(ctx, scene, def, &infos[&def.key], rect);
@@ -943,17 +940,9 @@ fn grid<'a>(
         let base_key = axis_of(l, true);
         let value_key = axis_of(l, false);
         // The axes found once per series, not once per point.
-        let (base_info, base_log) = (&infos[&base_key], log_of(&base_key));
-        let (value_info, value_log) = (&infos[&value_key], log_of(&value_key));
-        let on = |a: &AxisInfo, log: bool, v: f64| {
-            if log {
-                a.to_px(v.max(1e-12).log10())
-            } else {
-                a.to_px(v)
-            }
-        };
+        let (base_info, value_info) = (&infos[&base_key], &infos[&value_key]);
         let point = |base: f64, v: f64| {
-            let (bx, vy) = (on(base_info, base_log, base), on(value_info, value_log, v));
+            let (bx, vy) = (base_info.px_of(base), value_info.px_of(v));
             if l.base_is_y {
                 Point::new(vy, bx)
             } else {
@@ -964,7 +953,7 @@ fn grid<'a>(
             let info = &infos[&value_key];
             match &info.scale {
                 Scale::Value(s) => {
-                    if log_of(&value_key) {
+                    if info.log {
                         10f64.powf(s.extent[0])
                     } else {
                         0f64.clamp(s.extent[0], s.extent[1])
@@ -981,6 +970,13 @@ fn grid<'a>(
             // At most one per item: grown by doubling, a million points
             // held up to twice the room for a moment.
             items: Vec::with_capacity(l.items.len()),
+            gaps: l
+                .items
+                .iter()
+                .zip(&l.raw)
+                .filter(|(it, raw)| !it.to.is_finite() && raw.is_missing())
+                .map(|(it, _)| (it.base, it.index))
+                .collect(),
         };
         match l.s.kind {
             "bar" => draw_bars(
@@ -1002,6 +998,7 @@ fn grid<'a>(
                 out,
                 l,
                 foot(li).unwrap_or_default(),
+                &infos[&base_key],
                 rect,
                 reveal,
                 value_base,
@@ -1045,7 +1042,17 @@ fn grid<'a>(
                 ];
                 draw_heatmap(ctx, scene, out, l, rect, axes, &point, &mut track);
             }
-            _ => draw_scatter(ctx, scene, out, l, rect, grow, &point, &mut track),
+            _ => draw_scatter(
+                ctx,
+                scene,
+                out,
+                l,
+                &infos[&base_key],
+                rect,
+                grow,
+                &point,
+                &mut track,
+            ),
         }
         scene.fade_from(first, ctx.entrance_opacity());
         track.items.shrink_to_fit();
@@ -1235,45 +1242,80 @@ fn on_zero(
     }
 }
 
+/// `makeLabelFormatter`: the text of an axis's label, from its plain text
+/// and what a function is given for it: the category's name or the number,
+/// and the label's place among the ticks.
+fn formatted(
+    ctx: &Ctx,
+    def: &AxisDef,
+    plain: String,
+    value: impl FnOnce() -> Value,
+    index: usize,
+) -> String {
+    const PATH: &str = "axisLabel.formatter";
+    if let Some(f) = text(def.opt, PATH) {
+        let fields = Fields {
+            value: &plain,
+            ..Default::default()
+        };
+        return template(f, &fields);
+    }
+    if !Formatters::is_function(def.opt, PATH) {
+        return plain;
+    }
+    ctx.formatters
+        .ask(def.opt, PATH, vec![value(), json!(index)])
+        .unwrap_or(plain)
+}
+
+/// The label of the `i`th category in view.
+fn category_label(ctx: &Ctx, def: &AxisDef, offset: f64, i: usize) -> String {
+    let v = i as f64 + offset;
+    let name = def
+        .categories
+        .get(v as usize)
+        .cloned()
+        .unwrap_or_else(|| js_number(v));
+    formatted(ctx, def, name.clone(), || Value::String(name), i)
+}
+
 /// `(value, label)` of each label an axis shows, every `step`th on a category axis.
-fn tick_labels(def: &AxisDef, scale: &Scale, offset: f64, step: usize) -> Vec<(f64, String)> {
-    let fmt = text(def.opt, "axisLabel.formatter");
-    let apply = |v: String| match fmt {
-        Some(f) => template(
-            f,
-            &Fields {
-                value: &v,
-                ..Default::default()
-            },
-        ),
-        None => v,
-    };
+fn tick_labels(
+    ctx: &Ctx,
+    def: &AxisDef,
+    scale: &Scale,
+    offset: f64,
+    step: usize,
+) -> Vec<(f64, String)> {
     match scale {
         Scale::Category { count, .. } => (0..*count)
             .step_by(step.max(1))
-            .map(|i| {
-                let v = i as f64 + offset;
-                let name = def
-                    .categories
-                    .get(v as usize)
-                    .cloned()
-                    .unwrap_or_else(|| js_number(v));
-                (v, apply(name))
-            })
+            .map(|i| (i as f64 + offset, category_label(ctx, def, offset, i)))
             .collect(),
         Scale::Value(s) => s
             .ticks()
             .into_iter()
-            .map(|v| {
-                let label = match def.kind {
-                    Kind::Time => time_label(v, s.interval),
-                    Kind::Log => value_label(10f64.powf(v), 0),
-                    _ => value_label(v, s.precision),
+            .enumerate()
+            .map(|(i, v)| {
+                let (plain, value) = match def.kind {
+                    Kind::Time => (time_label(v, s.interval), v),
+                    Kind::Log => {
+                        let v = 10f64.powf(v);
+                        (value_label(v, 0), v)
+                    }
+                    // Rounded as the label is: no `0.30000000000000004`.
+                    _ => (value_label(v, s.precision), round(v, s.precision.max(0))),
                 };
-                (v, apply(label))
+                (v, formatted(ctx, def, plain, || js_value(value), i))
             })
             .collect(),
     }
+}
+
+/// A number as a function is given it: a whole one without a fraction, and
+/// never a negative zero.
+fn js_value(v: f64) -> Value {
+    if v == 0.0 { json!(0.0) } else { json!(v) }
 }
 
 /// How an axis shows its labels: every `step`th, turned as `axisLabel.rotate`
@@ -1307,7 +1349,7 @@ fn plan(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, least: Plan) -> Plan {
         return upright();
     }
     let step = label_step(ctx, def, info, size, true).max(least.step);
-    let turns = tick_labels(def, &info.scale, info.offset, step)
+    let turns = tick_labels(ctx, def, &info.scale, info.offset, step)
         .iter()
         .all(|(_, label)| ctx.measure.turns(&line_feeds(label), size, false));
     if turns {
@@ -1331,11 +1373,22 @@ fn label_step(ctx: &Ctx, def: &AxisDef, info: &AxisInfo, size: f32, turned: bool
         return 1;
     }
     let need = if def.x && !turned {
-        def.categories
-            .iter()
-            .map(|c| ctx.measure.width(c, size, false))
-            .fold(0.0, f64::max)
-            + 4.0
+        // The labels as they read. A script writes a function's, so of
+        // many categories only some 40 are asked for, as ECharts' own
+        // interval measures (`calculateCategoryInterval`).
+        let width = |label: &str| ctx.measure.width(label, size, false);
+        let widest = if Formatters::is_function(def.opt, "axisLabel.formatter") {
+            (0..count)
+                .step_by((count / 40).max(1))
+                .map(|i| width(&category_label(ctx, def, info.offset, i)))
+                .fold(0.0, f64::max)
+        } else {
+            let names = def.categories.iter().enumerate();
+            names
+                .map(|(i, c)| width(&formatted(ctx, def, c.clone(), || Value::Null, i)))
+                .fold(0.0, f64::max)
+        };
+        widest + 4.0
     } else {
         f64::from(size) * 1.3
     };
@@ -1450,7 +1503,7 @@ fn axis_labels(
     let step = plan.step;
     let label_inside = flag(def.opt, "axisLabel.inside").unwrap_or(false);
     let ldir = if label_inside { -out_dir } else { out_dir };
-    tick_labels(def, &info.scale, info.offset, step)
+    tick_labels(ctx, def, &info.scale, info.offset, step)
         .into_iter()
         .map(|(v, label)| {
             let p = info.to_px(v);
@@ -2197,7 +2250,7 @@ fn draw_bars(
         -1.0
     };
     for (k, it) in l.items.iter().enumerate() {
-        let center = base_info.to_px(it.base);
+        let center = base_info.px_of(it.base);
         let lo_b = center + sign * offset;
         let v = it.to;
         if !v.is_finite() {
@@ -2427,6 +2480,12 @@ fn item_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
     l.names.get(k).cloned().unwrap_or_else(|| base.label(value))
 }
 
+/// A line's or a scatter's point's name: its own or its category's.
+fn point_name(l: &Laid, k: usize, base: &AxisInfo, value: f64) -> String {
+    let own = l.names.get(k).filter(|n| !n.is_empty());
+    own.cloned().unwrap_or_else(|| base.category(value))
+}
+
 /// A bar's value label, placed by `label.position`: inside `bar`, or
 /// outside `outer` (the bar and whatever it draws beside it).
 #[allow(clippy::too_many_arguments)]
@@ -2580,6 +2639,7 @@ fn draw_line(
     out: &mut Layout,
     l: &Laid,
     foot: Smoothing,
+    base: &AxisInfo,
     rect: Rect,
     reveal: Rect,
     value_base: f64,
@@ -2778,7 +2838,7 @@ fn draw_line(
             index: it.index,
             shape: HitShape::Circle(p, run.radius),
             series_name: series_name.clone(),
-            name: l.names.get(k).cloned().unwrap_or_default(),
+            name: point_name(l, k, base, it.base),
             value: value_text,
             percent: None,
             color,
@@ -2861,6 +2921,7 @@ fn draw_scatter(
     scene: &mut Scene,
     out: &mut Layout,
     l: &Laid,
+    base: &AxisInfo,
     rect: Rect,
     grow: f64,
     point: &dyn Fn(f64, f64) -> Point,
@@ -2901,7 +2962,7 @@ fn draw_scatter(
                 index: it.index,
                 shape: HitShape::Circle(p, (size / 2.0).max(4.0)),
                 series_name: series_name.clone(),
-                name: l.names.get(k).cloned().unwrap_or_default(),
+                name: point_name(l, k, base, it.base),
                 value: value_text,
                 percent: None,
                 color: l.s.color,

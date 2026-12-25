@@ -141,6 +141,8 @@ pub struct Ctx<'a> {
     /// The name a scroll legend's page starts from, when the person or the
     /// app turned it; else the option's `scrollDataIndex`.
     pub legend_scroll: Option<usize>,
+    /// What the option's functions make of labels and tooltips.
+    pub formatters: &'a crate::formatter::Formatters,
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -632,7 +634,8 @@ pub struct Hit {
 }
 
 /// The plain points of one series, which differ only in where they are and
-/// in their number: no name, the value written as one number.
+/// in their number: no name but their category's, the value written as one
+/// number.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PointRun {
     pub series: usize,
@@ -656,13 +659,13 @@ pub struct RunPoint {
 }
 
 impl PointRun {
-    fn hit(&self, q: &RunPoint) -> Hit {
+    fn hit(&self, q: &RunPoint, name: String) -> Hit {
         Hit {
             series: self.series,
             index: q.index,
             shape: HitShape::Circle(q.p, self.radius),
             series_name: self.series_name.clone(),
-            name: String::new(),
+            name,
             value: Label::Num(q.value),
             percent: None,
             color: self.color,
@@ -672,6 +675,21 @@ impl PointRun {
 }
 
 impl Layout {
+    /// A run's point as a hit, named by its category. The run keeps no name
+    /// and no base value for each of a million points; the grid's track,
+    /// in the order written too, has the value.
+    fn run_hit(&self, run: &PointRun, q: &RunPoint) -> Hit {
+        let named = self.grids.iter().find_map(|g| {
+            let track = g.tracks.iter().find(|t| t.series == run.series)?;
+            let i = track
+                .items
+                .binary_search_by_key(&q.index, |item| item.3)
+                .ok()?;
+            Some(g.base.as_ref()?.category(track.items[i].0))
+        });
+        run.hit(q, named.unwrap_or_default())
+    }
+
     /// The topmost item at `p`.
     pub fn hit_at(&self, p: Point) -> Option<std::borrow::Cow<'_, Hit>> {
         use std::borrow::Cow;
@@ -682,7 +700,7 @@ impl Layout {
         for i in (0..=self.hits.len()).rev() {
             while let Some(run) = runs.next_if(|r| r.at >= i) {
                 if let Some(q) = run.points.iter().rev().find(|q| r2(run, q)) {
-                    return Some(Cow::Owned(run.hit(q)));
+                    return Some(Cow::Owned(self.run_hit(run, q)));
                 }
             }
             if i > 0 && self.hits[i - 1].shape.contains(p) {
@@ -709,7 +727,7 @@ impl Layout {
                 r.points
                     .iter()
                     .find(|q| q.index == index)
-                    .map(|q| Cow::Owned(r.hit(q)))
+                    .map(|q| Cow::Owned(self.run_hit(r, q)))
             })
     }
 
@@ -720,13 +738,57 @@ impl Layout {
         let mut out = Vec::new();
         for i in 0..=self.hits.len() {
             while let Some(run) = runs.next_if(|r| r.at <= i) {
-                out.extend(run.points.iter().map(|q| Cow::Owned(run.hit(q))));
+                out.extend(run.points.iter().map(|q| Cow::Owned(self.run_hit(run, q))));
             }
             if let Some(h) = self.hits.get(i) {
                 out.push(Cow::Borrowed(h));
             }
         }
         out.into_iter()
+    }
+
+    /// The `most` items of `series` written first, in the order written,
+    /// and how many it has: without making a hit of each of a million.
+    pub fn first_hits(
+        &self,
+        series: usize,
+        most: usize,
+    ) -> (Vec<std::borrow::Cow<'_, Hit>>, usize) {
+        use std::borrow::Cow;
+        let mut own: Vec<&Hit> = self.hits.iter().filter(|h| h.series == series).collect();
+        own.sort_by_key(|h| h.index);
+        let runs = || self.runs.iter().filter(|r| r.series == series);
+        let count = own.len() + runs().map(|r| r.points.len()).sum::<usize>();
+        let mut out: Vec<Cow<'_, Hit>> = own.into_iter().take(most).map(Cow::Borrowed).collect();
+        for r in runs() {
+            // A run's points are in the order written.
+            out.extend(
+                r.points
+                    .iter()
+                    .take(most)
+                    .map(|q| Cow::Owned(self.run_hit(r, q))),
+            );
+        }
+        out.sort_by_key(|h| h.index);
+        out.truncate(most);
+        (out, count)
+    }
+
+    /// Every item's series and index, in the order written.
+    pub fn item_keys(&self) -> Vec<(usize, usize)> {
+        let runs = self
+            .runs
+            .iter()
+            .flat_map(|r| r.points.iter().map(|q| (r.series, q.index)));
+        let mut keys: Vec<(usize, usize)> = self
+            .hits
+            .iter()
+            .map(|h| (h.series, h.index))
+            .chain(runs)
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys
     }
 
     /// How many items there are.
@@ -746,6 +808,16 @@ pub enum Raw {
 }
 
 impl Raw {
+    /// Whether it is no value: `null`, `"-"`, or a pair missing one of its two.
+    pub fn is_missing(&self) -> bool {
+        match self {
+            Raw::Num(n) => !n.is_finite(),
+            Raw::Pair(a, b) => !a.is_finite() || !b.is_finite(),
+            Raw::Json(Value::Array(a)) => a.iter().any(Value::is_null),
+            Raw::Json(v) => v.is_null(),
+        }
+    }
+
     pub fn json(&self) -> Value {
         match self {
             Raw::Num(n) => serde_json::json!(n),
@@ -770,6 +842,10 @@ pub struct Track {
     pub kind: String,
     /// (base value, the value as text, where it is drawn, the item's index).
     pub items: Vec<(f64, Label, Point, usize)>,
+    /// The items written with no value, by base value and index: a gap in
+    /// a line, a bar that is not there. Drawn nowhere, but a tooltip's
+    /// function is told of them.
+    pub gaps: Vec<(f64, usize)>,
 }
 
 /// An item's value as a tooltip or a label shows it. A number is made into
@@ -851,6 +927,8 @@ pub struct AxisInfo {
     pub end: f64,
     pub categories: Vec<String>,
     pub time: bool,
+    /// Its scale is of the values' logarithms.
+    pub log: bool,
     /// Every category or the whole data extent, before zooming.
     pub full: [f64; 2],
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
@@ -872,9 +950,15 @@ pub struct AxisLabel {
 }
 
 impl AxisInfo {
+    /// Where `v` is, in the scale's own numbers: a tick's, which on a log
+    /// axis is an exponent. [`AxisInfo::px_of`] is for a value of the data.
     pub fn to_px(&self, v: f64) -> f64 {
         let t = self.scale.normalize(v - self.offset);
         self.start + t * (self.end - self.start)
+    }
+    /// Where a value of the data is.
+    pub fn px_of(&self, v: f64) -> f64 {
+        self.to_px(if self.log { v.max(1e-12).log10() } else { v })
     }
     pub fn from_px(&self, px: f64) -> f64 {
         let span = self.end - self.start;
@@ -884,6 +968,15 @@ impl AxisInfo {
             (px - self.start) / span
         };
         self.scale.value_at(t) + self.offset
+    }
+    /// The category at `v`, or nothing on an axis of values: `getName` of an
+    /// item written without a name of its own.
+    pub fn category(&self, v: f64) -> String {
+        if matches!(self.scale, Scale::Category { .. }) {
+            self.label(v)
+        } else {
+            String::new()
+        }
     }
     /// A value of this axis as its labels write it.
     pub fn label(&self, v: f64) -> String {
@@ -907,6 +1000,20 @@ pub struct GridInfo {
     pub base: Option<AxisInfo>,
     pub axes: Vec<AxisInfo>,
     pub tracks: Vec<Track>,
+}
+
+impl GridInfo {
+    /// The place in the plot at `px` along the base axis, in the middle of
+    /// the other way. The edges count as in it.
+    pub fn at(&self, px: f64) -> Option<Point> {
+        let r = self.rect;
+        let within = |from: f64, to: f64| px.clamp(from, (to - 0.01).max(from));
+        Some(if self.base.as_ref()?.horizontal {
+            Point::new(within(r.x, r.right()), r.y + r.h / 2.0)
+        } else {
+            Point::new(r.x + r.w / 2.0, within(r.y, r.bottom()))
+        })
+    }
 }
 
 /// A scroll legend's pages, as last laid out.
@@ -976,6 +1083,9 @@ pub struct Layout {
     /// The box of what each line series draws of its line, by series, for
     /// whoever observes the chart. A line out of sight has none.
     pub lines: Vec<(usize, Rect)>,
+    /// The names series without one of their own take from a dataset's
+    /// header, by series.
+    pub dataset_names: std::collections::BTreeMap<usize, String>,
 }
 
 /// What an item draws beside its shape, as last drawn.

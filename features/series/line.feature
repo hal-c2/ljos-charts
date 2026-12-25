@@ -49,6 +49,24 @@ Feature: A line joins its points across the categories
     Then the chart describes "items.0.shape.cx" as 96
     And the chart describes "items.2.shape.cx" as 576
 
+  Scenario: A null among the values is a gap, not a zero
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B", "C", "D"]
+      }
+      ValueAxis {
+          scale: true
+      }
+      LineSeries {
+          values: [30, null, 40, 35]
+      }
+      """
+    And 1 second passes
+    Then the chart shows 3 items of series 0
+    And the chart describes "items.1" as {"name": "C", "value": 40}
+    And the labels of axis "y0" read ["30", "32", "34", "36", "38", "40"]
+
   Scenario Outline: A smooth line stays between the values it joins
     The chart describes the box its line is drawn in: 0 stands at 320 and 10 at 65.
 

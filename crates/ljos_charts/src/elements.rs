@@ -57,6 +57,7 @@ pub(crate) fn appended(engine: &Engine, element: ObjectId, first: usize, count: 
 fn changed(engine: &Engine, element: ObjectId) {
     if let Some(chart) = CHART_OF.with(|c| c.borrow().get(&element).copied()) {
         item::repaint(engine, chart);
+        crate::access::reword(engine, chart);
         let _ = crate::Chart::emit_animate(&Cx::new(engine, chart));
     }
 }
@@ -103,6 +104,10 @@ pub(crate) struct Parts {
     pub words: Vec<(&'static str, String)>,
     /// A model to read the data from.
     pub model: Option<Value>,
+    /// Formatters that are functions, by the option path each stands at.
+    pub funcs: Vec<(&'static str, Value)>,
+    /// Just read, so `funcs` are still to be put in `frag`.
+    pub fresh: bool,
 }
 
 impl Parts {
@@ -136,7 +141,7 @@ impl Parts {
 }
 
 /// Sets `path` (`lineStyle.width`) in `out` to `v`, making the objects on the way.
-fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
+pub(crate) fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
     match path.split_once('.') {
         None => {
             out.insert(path.to_owned(), v);
@@ -271,6 +276,68 @@ impl Part for Option<String> {
     }
 }
 
+/// A column of a series' numbers. A `null` in it is no value, which the
+/// core holds as NaN: as plain numbers a list with one would be read as 0
+/// there natively, and as no list at all on the web.
+#[derive(Clone, Debug, Default)]
+pub struct Numbers(pub Vec<f64>);
+
+type Holed = Vec<Option<f64>>;
+
+impl Numbers {
+    fn of(v: Holed) -> Self {
+        Numbers(v.into_iter().map(|n| n.unwrap_or(f64::NAN)).collect())
+    }
+    fn holed(&self) -> Holed {
+        self.0.iter().map(|n| (!n.is_nan()).then_some(*n)).collect()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl QmlValue for Numbers {
+    fn type_tag() -> TypeTag {
+        Holed::type_tag()
+    }
+    fn to_value(&self) -> Value {
+        self.holed().to_value()
+    }
+    fn from_value(v: &Value) -> Result<Self, ConvertError> {
+        Holed::from_value(v).map(Self::of)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl QmlValue for Numbers {
+    type Wire = <Holed as QmlValue>::Wire;
+    fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
+        Holed::from_js(value).map(Self::of)
+    }
+    fn to_js(&self) -> ljos::ljos_web::wasm_bindgen::JsValue {
+        self.holed().to_js()
+    }
+    fn into_wire(self) -> Self::Wire {
+        self.holed().into_wire()
+    }
+    fn from_wire(wire: Self::Wire) -> Result<Self, ConvertError> {
+        Holed::from_wire(wire).map(Self::of)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len()
+            && self
+                .0
+                .iter()
+                .zip(&other.0)
+                .all(|(a, b)| a == b || (a.is_nan() && b.is_nan()))
+    }
+}
+
+impl Part for Numbers {
+    const KIND: Kind = Kind::Numbers;
+    fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
+        self.0.put(name, path, out);
+    }
+}
+
 impl Part for Vec<f64> {
     const KIND: Kind = Kind::Numbers;
     fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
@@ -357,6 +424,78 @@ impl Part for Json {
             out.structs.push((name, self.clone()));
         } else {
             put_path(&mut out.frag, path, self.clone());
+        }
+    }
+}
+
+/// A formatter: ECharts' template as text, or a function that makes the
+/// text. A `var`, as a property of either kind is in QML.
+#[derive(Clone, Debug, Default)]
+pub struct Formatter(pub Value);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl QmlValue for Formatter {
+    fn type_tag() -> TypeTag {
+        TypeTag::Var
+    }
+    fn to_value(&self) -> Value {
+        self.0.clone()
+    }
+    fn from_value(v: &Value) -> Result<Self, ConvertError> {
+        Ok(Formatter(v.clone()))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl QmlValue for Formatter {
+    type Wire = <Value as QmlValue>::Wire;
+    fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
+        Value::from_js(value).map(Formatter)
+    }
+    fn to_js(&self) -> ljos::ljos_web::wasm_bindgen::JsValue {
+        self.0.to_js()
+    }
+    fn into_wire(self) -> Self::Wire {
+        self.0.into_wire()
+    }
+    fn from_wire(wire: Self::Wire) -> Result<Self, ConvertError> {
+        Value::from_wire(wire).map(Formatter)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+}
+
+impl Part for Formatter {
+    const KIND: Kind = Kind::Text;
+    /// Puts a template as the option's text. Anything else that is no
+    /// function is no formatter, and the plain text is drawn.
+    fn put(&self, _: &'static str, path: &'static str, out: &mut Parts) {
+        #[cfg(target_arch = "wasm32")]
+        if crate::host::is_function(&self.0) {
+            out.funcs.push((path, self.0.clone()));
+            return;
+        }
+        if let Json::String(template) = crate::host::json_of(&self.0) {
+            put_path(&mut out.frag, path, Json::String(template));
+        }
+    }
+
+    /// A function stays the engine's own value, to be called: copied out
+    /// as data it would be none.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take(
+        engine: &Engine,
+        obj: ObjectId,
+        name: &'static str,
+        path: &'static str,
+        out: &mut Parts,
+    ) {
+        let v = engine.read_by_name(obj, &camel(name));
+        if engine.is_callable(&v) {
+            out.funcs.push((path, v));
+        } else {
+            Formatter(engine.deep_copy(&v)).put(name, path, out);
         }
     }
 }
@@ -479,11 +618,13 @@ macro_rules! series {
                 emphasis_focus: Option<String> => "emphasis.focus",
                 animation: Option<bool> => "animation",
                 /// The values: y on a cartesian chart, the size of a slice.
-                values: Vec<f64> => "@",
+                /// A `null` among them is no value: a gap in a line (which
+                /// `connectNulls` closes), a bar that is not there.
+                values: Numbers => "@",
                 /// The x of each value, on a value or time x axis.
-                x_values: Vec<f64> => "@",
+                x_values: Numbers => "@",
                 /// The y of each value, where `values` is a third dimension (heatmap).
-                y_values: Vec<f64> => "@",
+                y_values: Numbers => "@",
                 /// The name of each value (pie slices, funnel steps).
                 names: Vec<String> => "@",
                 /// ECharts' per-item form, `{ name, value, itemStyle, label }`.
@@ -545,7 +686,21 @@ macro_rules! axis {
                 /// Labels skipped between two shown on a category axis: 0
                 /// shows every one, 1 every other. Unset, as many as fit.
                 label_interval: Option<i32> => "axisLabel.interval",
-                label_formatter: Option<String> => "axisLabel.formatter",
+                /// ECharts' template, `{value} kg`, or a function that makes
+                /// each label: `(value, index) => text`. `value` is the
+                /// number, the milliseconds of a time or the category's name,
+                /// and `index` the label's place, or its category's.
+                ///
+                /// A label whose function throws, or returns something that
+                /// is neither text nor a number, is written as it would be
+                /// without one, and a warning says so once. The labels are
+                /// asked for again each time the chart is drawn anew: when
+                /// what they show changes, a property the function reads, or
+                /// the pointer moves over it. In between, during an entrance
+                /// or a morph, only the first and the last label are asked
+                /// for, so a property read for another label alone is
+                /// followed from its end.
+                label_formatter: Formatter => "axisLabel.formatter",
                 /// The labels' text size, in place of the chart's.
                 label_size: Option<f64> => "axisLabel.fontSize",
                 label_color: Option<String> => "axisLabel.color",
@@ -645,8 +800,19 @@ element! {
         trigger: Option<String> => "trigger",
         /// The axis pointer: `line`, `shadow`, `cross` or `none`.
         pointer: Option<String> => "axisPointer.type",
-        /// ECharts' template: `{a}` series, `{b}` name, `{c}` value.
-        formatter: Option<String> => "formatter",
+        /// ECharts' template, `{a}` series, `{b}` name, `{c}` value, or a
+        /// function that makes the text, line breaks and all. With `trigger:
+        /// "axis"` it is given an array, a point for each series at the
+        /// pointer; otherwise the one point under it. A point has
+        /// `seriesName`, `seriesIndex`, `seriesType`, `name`, `dataIndex`,
+        /// `value` (null where a `null` is written; a list that is too
+        /// short gives no point) and `color`, one of an axis `axisValue`
+        /// and `axisValueLabel` too, and a pie's `percent`.
+        ///
+        /// Empty text shows no box. Where the function throws, or returns
+        /// something that is neither text nor a number, the box reads as it
+        /// would without one, and a warning says so once.
+        formatter: Formatter => "formatter",
         text_size: Option<f64> => "textStyle.fontSize",
         text_color: Option<String> => "textStyle.color",
         background_color: Option<String> => "backgroundColor",
@@ -955,9 +1121,9 @@ series! {
         large_threshold: Option<f64> => "largeThreshold",
         /// The low end of each bar's range, drawn as a whisker to `high`
         /// through the bar's middle; a bar without one has no range.
-        low: Vec<f64> => "@",
+        low: Numbers => "@",
         /// The high end of each bar's range.
-        high: Vec<f64> => "@",
+        high: Numbers => "@",
         low_role: Option<String> => "@",
         high_role: Option<String> => "@",
         /// The whisker's colour; the theme's text colour by default.
@@ -1016,10 +1182,10 @@ series! {
 series! {
     /// Open, close, low and high per category (`type: "candlestick"`).
     CandlestickSeries as "CandlestickSeries" = "candlestick" {
-        open: Vec<f64> => "@",
-        close: Vec<f64> => "@",
-        low: Vec<f64> => "@",
-        high: Vec<f64> => "@",
+        open: Numbers => "@",
+        close: Numbers => "@",
+        low: Numbers => "@",
+        high: Numbers => "@",
         open_role: Option<String> => "@",
         close_role: Option<String> => "@",
         low_role: Option<String> => "@",
@@ -1039,11 +1205,11 @@ series! {
 series! {
     /// A box and whiskers per category (`type: "boxplot"`).
     BoxplotSeries as "BoxplotSeries" = "boxplot" {
-        min: Vec<f64> => "@",
-        q1: Vec<f64> => "@",
-        median: Vec<f64> => "@",
-        q3: Vec<f64> => "@",
-        max: Vec<f64> => "@",
+        min: Numbers => "@",
+        q1: Numbers => "@",
+        median: Numbers => "@",
+        q3: Numbers => "@",
+        max: Numbers => "@",
         box_width: Vec<String> => "boxWidth",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
@@ -1292,6 +1458,7 @@ pub(crate) fn parts_of(engine: &Engine, obj: ObjectId) -> Option<Parts> {
                     if stringify!($t) == "AreaSeries" {
                         p.words.push(("area", "true".to_owned()));
                     }
+                    p.fresh = true;
                     return Some(p);
                 }
             )*

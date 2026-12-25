@@ -2382,6 +2382,7 @@ dependencies = [
  "anyhow",
  "ljos",
  "ljos_charts_core",
+ "ljos_quick",
  "serde_json",
  "thiserror 2.0.21",
 ]

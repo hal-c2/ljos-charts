@@ -14,6 +14,7 @@
 //! - `{"wheel":[x,y,notches]}`: a wheel turned away from the person (up)
 //!   by `notches`.
 //! - `{"leave":true}`: the pointer leaves the window.
+//! - `{"key":"Right"}`: a key is pressed and let go.
 //! - `{"advance":ms}`: time passes.
 //! - `{"call":"name","args":[…]}`: calls a method of the demo's `chart`.
 //! - `{"read":"name"}`: a property of the demo's root, or of an object one
@@ -21,12 +22,17 @@
 //! - `{"write":"name","value":v}`: sets such a property.
 //! - `{"events":true}`: the rows of the demo's `events` model, what its
 //!   chart told.
+//! - `{"spoken":true}`: what a screen reader is told of the chart: its
+//!   `role`, `name` and `description`, and whether it has the `focus`.
+//! - `{"logged":true}`: the warnings logged since this was last asked.
 
 use std::io::{BufRead as _, Write as _};
 use std::path::Path;
+use std::{cell::RefCell, rc::Rc};
 
 use anyhow::Context as _;
 use ljos::item::{MouseButtons, PointerEvent, WheelEvent};
+use ljos::keys::{KeyEvent, key};
 use ljos::prelude::*;
 use ljos::testing::TestWindow;
 use serde_json::{Value as Json, json};
@@ -42,6 +48,13 @@ fn main() -> anyhow::Result<()> {
         .qml_dir(dir, scene)
         .context("the scene")?
         .build_engine();
+    let logged = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&logged);
+    engine.add_log_listener(move |entry| {
+        if entry.level == LogLevel::Warning {
+            log.borrow_mut().push(entry.message.clone());
+        }
+    });
     let mut window = TestWindow::new(&engine, width.parse()?, height.parse()?);
     let root = engine
         .create_from_url(scene, None, Vec::new())
@@ -66,6 +79,7 @@ fn main() -> anyhow::Result<()> {
             continue;
         }
         let answer = match serde_json::from_str::<Json>(&line) {
+            Ok(step) if step.get("logged").is_some() => Ok(json!(logged.take())),
             Ok(step) => step_once(&engine, &mut window, root, chart, &mut held, &step),
             Err(e) => Err(anyhow::anyhow!("not JSON: {e}")),
         };
@@ -124,6 +138,41 @@ fn step_once(
     }
     if step.get("leave").is_some() {
         return Ok(json!(window.pointer(&PointerEvent::leave(now))));
+    }
+    if let Some(name) = step.get("key").and_then(Json::as_str) {
+        let key = match name {
+            "Left" => key::LEFT,
+            "Right" => key::RIGHT,
+            "Up" => key::UP,
+            "Down" => key::DOWN,
+            "Home" => key::HOME,
+            "End" => key::END,
+            "Escape" => key::ESCAPE,
+            "Tab" => key::TAB,
+            other => anyhow::bail!("no such key: {other}"),
+        };
+        let taken = window.key(&KeyEvent::press(key));
+        window.key(&KeyEvent::release(key));
+        return Ok(json!(taken));
+    }
+    if step.get("spoken").is_some() {
+        window
+            .set_accessibility_active(true)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let node = window.accessible_node(chart);
+        let mut left = vec![window.accessibility_tree()];
+        while let Some(n) = left.pop() {
+            if node.is_some() && n.key == node {
+                return Ok(json!({
+                    "role": n.role,
+                    "name": n.name,
+                    "description": n.description,
+                    "focus": n.focused,
+                }));
+            }
+            left.extend(n.children);
+        }
+        return Ok(Json::Null);
     }
     if let Some(ms) = step.get("advance") {
         window

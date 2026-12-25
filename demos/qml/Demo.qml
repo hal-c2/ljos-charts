@@ -58,6 +58,7 @@ Rectangle {
         id: chart
         objectName: "chart"
         anchors.fill: parent
+        activeFocusOnTab: true
         dark: root.dark
         reducedMotion: root.reducedMotion
         onClicked: (seriesIndex, dataIndex, seriesName, name, value) =>

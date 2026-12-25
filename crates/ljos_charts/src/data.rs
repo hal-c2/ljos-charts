@@ -151,13 +151,13 @@ impl ChartData {
 }
 
 /// `{ x: […], y: […] }` as columns, in the order written; what is not a
-/// list of numbers is left out.
+/// list of numbers is left out, and a `null` in one is no value.
 #[cfg(target_arch = "wasm32")]
 fn columns_of(_: &Engine, v: &Value) -> Columns {
     v.as_map()
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|(k, v)| Some((k.to_string(), <Vec<f64> as QmlValue>::from_js(&v.0).ok()?)))
+        .filter_map(|(k, v)| Some((k.to_string(), elements::Numbers::from_js(&v.0).ok()?.0)))
         .collect()
 }
 
@@ -168,7 +168,7 @@ fn columns_of(engine: &Engine, v: &Value) -> Columns {
     };
     fields
         .iter()
-        .filter_map(|(k, v)| Some((k.to_string(), <Vec<f64> as QmlValue>::from_value(v).ok()?)))
+        .filter_map(|(k, v)| Some((k.to_string(), elements::Numbers::from_value(v).ok()?.0)))
         .collect()
 }
 

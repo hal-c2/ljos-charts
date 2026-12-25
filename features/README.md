@@ -14,7 +14,7 @@ node features/run.mjs -n "slider"         # scenarios whose name has "slider"
 | Directory | Covers |
 |---|---|
 | `series/` | each series type: what it draws, what its items say, how it moves |
-| `components/` | axes, grid, legend, tooltip, dataZoom, dataset |
+| `components/` | axes, grid, legend, tooltip, dataZoom, dataset, the keyboard, screen readers |
 | `themes/` | light and dark from the app's palette, and a theme of the app's own |
 
 ## Writing rules
@@ -28,7 +28,7 @@ node features/run.mjs -n "slider"         # scenarios whose name has "slider"
   `the slider's start handle`), never by pixels.
 - Observe what the person sees and what the app is told: the tooltip's text, the events, the
   chart's description (`describe()`: axes and their ticks, the legend, the sliders, each item with its
-  value and colour), the cursor.
+  value and colour), the cursor, what a screen reader is told, a warning in the log.
 - One behaviour per scenario. Use a `Scenario Outline` instead of copies.
 - Every file starts with a `# Sources:` block naming the ECharts documentation it follows.
 - `@native-only` and `@web-only` mark the rare scenario that is about one platform.

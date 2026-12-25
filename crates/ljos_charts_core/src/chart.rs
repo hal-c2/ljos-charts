@@ -6,13 +6,16 @@
 //! (`legendToggleSelect`), `src/component/dataZoom/dataZoomAction.ts`
 //! and the events they send (`legendselectchanged`, `datazoom`, `click`).
 
+use crate::aria::Spoken;
 use crate::data::SeriesColumns;
+use crate::formatter::{Formatters, Question};
 use crate::model::{
-    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView,
-    Snapshot, VisualArea, VisualPart, VisualShown, VisualView,
+    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, GridInfo, Hit, HitShape, Layout, RoamArea,
+    SeriesView, Snapshot, Track, VisualArea, VisualPart, VisualShown, VisualView,
 };
-use crate::option::{list, merge};
-use crate::scene::{Fill, Measure, Point, Rect, Scene};
+use crate::option::{flag, list, merge, text};
+use crate::scale::Scale;
+use crate::scene::{Estimate, Fill, Measure, Point, Rect, Scene};
 use crate::theme::Theme;
 use crate::zoom::{SliderPart, clamp_window, pan, zoom_about, zooms};
 use serde_json::{Value, json};
@@ -119,6 +122,28 @@ impl Said {
     }
 }
 
+/// Where a key takes the tooltip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Left,
+    Right,
+    Up,
+    Down,
+    /// The first category or item, wherever it is drawn.
+    First,
+    Last,
+}
+
+/// What the keyboard put the tooltip on. Kept as that and not as a pixel,
+/// so that the tooltip stays on it when the data or the size changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stepped {
+    /// An item: its series and its index.
+    Item(usize, usize),
+    /// A value of the axis a grid's items line up along.
+    Axis { grid: usize, value: f64 },
+}
+
 pub struct Chart {
     option: Value,
     theme_value: Value,
@@ -126,6 +151,8 @@ pub struct Chart {
     hidden: BTreeSet<String>,
     zoom: BTreeMap<AxisKey, [f64; 2]>,
     pointer: Option<Point>,
+    /// What the keyboard put the tooltip on, where it did.
+    stepped: Option<Stepped>,
     hover: Option<(usize, usize)>,
     drag: Drag,
     active_slider: Option<usize>,
@@ -141,6 +168,19 @@ pub struct Chart {
     prev: Option<Snapshot>,
     shown: Snapshot,
     layout: Layout,
+    /// What the option's functions answered.
+    formatters: Formatters,
+    /// The drawing [`Self::prepare`] made to find what to ask, for the
+    /// build at the same size and moment to take.
+    prepared: Option<Prepared>,
+}
+
+struct Prepared {
+    size: (f64, f64),
+    anim: Anim,
+    scene: Scene,
+    layout: Layout,
+    record: Snapshot,
 }
 
 impl Default for Chart {
@@ -158,6 +198,7 @@ impl Chart {
             hidden: BTreeSet::new(),
             zoom: BTreeMap::new(),
             pointer: None,
+            stepped: None,
             hover: None,
             drag: Drag::None,
             active_slider: None,
@@ -168,7 +209,15 @@ impl Chart {
             prev: None,
             shown: Snapshot::default(),
             layout: Layout::default(),
+            formatters: Formatters::default(),
+            prepared: None,
         }
+    }
+
+    /// The option's functions: what the last build has yet to ask them, and
+    /// what they answered.
+    pub fn formatters(&mut self) -> &mut Formatters {
+        &mut self.formatters
     }
 
     pub fn option(&self) -> &Value {
@@ -177,6 +226,7 @@ impl Chart {
 
     /// `setOption`: merged into what is there, or in its place with `not_merge`.
     pub fn set_option(&mut self, next: &Value, not_merge: bool) {
+        self.prepared = None;
         if not_merge {
             return self.replace_option(next.clone());
         }
@@ -189,6 +239,7 @@ impl Chart {
     /// `setOption` with `notMerge`, taking `next` rather than a copy: an
     /// option of a million points is not held twice while it is set.
     pub fn replace_option(&mut self, next: Value) {
+        self.prepared = None;
         let said = Said::of(&next);
         self.prev = Some(self.shown.clone());
         // A new option is a new chart: its axes fit their data afresh.
@@ -228,7 +279,7 @@ impl Chart {
                 self.hidden.insert(k);
             }
         }
-        self.hover = None;
+        self.unhover();
     }
 
     /// Replaces component `index` of the list `slot` (`series`, `xAxis`,
@@ -236,6 +287,7 @@ impl Chart {
     /// does, without the rest of the option read again. Fields `part` leaves
     /// out are unset, as the element's are.
     pub fn set_part(&mut self, slot: &str, index: usize, part: Value) {
+        self.prepared = None;
         self.prev = Some(self.shown.clone());
         if !self.option.is_object() {
             self.option = Value::Object(serde_json::Map::new());
@@ -272,12 +324,13 @@ impl Chart {
             }
             self.zoom.extend(crate::zoom::windows(&self.option));
         }
-        self.hover = None;
+        self.unhover();
     }
 
     /// Adds `rows` to the end of series `index`'s data: a model or a column
     /// store that grew, without its older rows handed over again.
     pub fn append_data(&mut self, index: usize, rows: impl IntoIterator<Item = Value>) {
+        self.prepared = None;
         self.prev = Some(self.shown.clone());
         if let Some(series) = self
             .option
@@ -296,7 +349,7 @@ impl Chart {
                 d.extend(rows);
             }
         }
-        self.hover = None;
+        self.unhover();
     }
 
     /// Hands series `index` of the grid its values as columns, in place of
@@ -305,23 +358,26 @@ impl Chart {
     /// its own rather than one reading a dataset. [`Self::replace_option`]
     /// takes every series' columns back.
     pub fn set_columns(&mut self, index: usize, columns: Option<SeriesColumns>) {
+        self.prepared = None;
         self.prev = Some(self.shown.clone());
         match columns {
             Some(c) => self.columns.insert(index, c),
             None => self.columns.remove(&index),
         };
-        self.hover = None;
+        self.unhover();
     }
 
     /// The legend names switched off: what a declared legend says, over
     /// what the person toggled.
     pub fn set_hidden(&mut self, names: impl IntoIterator<Item = String>) {
+        self.prepared = None;
         self.hidden = names.into_iter().collect();
-        self.hover = None;
+        self.unhover();
     }
 
     /// The theme: `"light"`, `"dark"`, an object of colours, or null for the system's.
     pub fn set_theme(&mut self, theme: Value, system_dark: bool) {
+        self.prepared = None;
         self.theme_value = theme;
         self.system_dark = system_dark;
     }
@@ -361,37 +417,83 @@ impl Chart {
 
     /// Lay the chart out at `size` and draw it.
     pub fn build(&mut self, size: (f64, f64), measure: &dyn Measure, anim: Anim) -> Scene {
-        let theme = self.theme();
-        let morph = anim.morph.clamp(0.0, 1.0);
-        if morph >= 1.0 {
+        let ready = self
+            .prepared
+            .take()
+            .filter(|p| p.size == size && p.anim == anim);
+        let (scene, layout, record) = match ready {
+            Some(p) => (p.scene, p.layout, p.record),
+            None => {
+                self.formatters.begin();
+                self.compose(size, measure, anim)
+            }
+        };
+        if anim.morph >= 1.0 {
             self.prev = None;
         }
-        let (scene, layout, record) = if anim.reduced && morph < 1.0 && self.prev.is_some() {
-            // Reduced motion: the old values fade out under the new ones fading in.
-            let (mut old, _, _) = self.draw(size, measure, &theme, anim, 0.0);
-            let (new, layout, record) = self.draw(size, measure, &theme, anim, 1.0);
-            old.fade_from(0, 1.0 - morph as f32);
-            let mut new = new;
-            new.fade_from(0, morph as f32);
-            old.marks.extend(new.marks);
-            (old, layout, record)
-        } else {
-            // `morph` comes eased by the app's animation, which picks the curve.
-            let tween = if self.prev.is_some() { morph } else { 1.0 };
-            self.draw(size, measure, &theme, anim, tween)
-        };
         self.layout = layout;
         self.shown = record;
         scene
     }
 
+    /// Draws the chart as [`Self::build`] would, for the questions its
+    /// functions have yet to answer, and changes nothing of what is shown.
+    /// `keep` keeps the drawing for a build of the same `size` and `anim`
+    /// to take, which is right only where `measure` is the build's own.
+    /// A chart with no function has nothing to prepare.
+    pub fn prepare(
+        &mut self,
+        size: (f64, f64),
+        measure: &dyn Measure,
+        anim: Anim,
+        keep: bool,
+    ) -> Vec<Question> {
+        self.formatters.begin();
+        let (scene, layout, record) = self.compose(size, measure, anim);
+        self.prepared = keep.then_some(Prepared {
+            size,
+            anim,
+            scene,
+            layout,
+            record,
+        });
+        self.formatters.unanswered()
+    }
+
+    fn compose(
+        &self,
+        size: (f64, f64),
+        measure: &dyn Measure,
+        anim: Anim,
+    ) -> (Scene, Layout, Snapshot) {
+        let theme = self.theme();
+        let morph = anim.morph.clamp(0.0, 1.0);
+        let prev = self.prev.as_ref().filter(|_| morph < 1.0);
+        let asks = &self.formatters;
+        if anim.reduced && prev.is_some() {
+            // Reduced motion: the old values fade out under the new ones fading in.
+            let (mut old, _, _) = self.draw(size, measure, &theme, anim, prev, 0.0, asks);
+            let (mut new, layout, record) = self.draw(size, measure, &theme, anim, prev, 1.0, asks);
+            old.fade_from(0, 1.0 - morph as f32);
+            new.fade_from(0, morph as f32);
+            old.marks.extend(new.marks);
+            return (old, layout, record);
+        }
+        // `morph` comes eased by the app's animation, which picks the curve.
+        let tween = if prev.is_some() { morph } else { 1.0 };
+        self.draw(size, measure, &theme, anim, prev, tween, asks)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn draw(
         &self,
         size: (f64, f64),
         measure: &dyn Measure,
         theme: &Theme,
         anim: Anim,
+        prev: Option<&Snapshot>,
         tween: f64,
+        formatters: &Formatters,
     ) -> (Scene, Layout, Snapshot) {
         let ctx = Ctx {
             option: &self.option,
@@ -403,7 +505,7 @@ impl Chart {
             datasets: crate::data::datasets(&self.option),
             columns: &self.columns,
             anim,
-            prev: self.prev.as_ref(),
+            prev,
             held: &self.shown.held,
             tween,
             record: RefCell::new(Snapshot::default()),
@@ -412,6 +514,7 @@ impl Chart {
             views: &self.views,
             visual: &self.visual,
             legend_scroll: self.legend_scroll,
+            formatters,
         };
         let mut scene = Scene::default();
         let mut layout = Layout::default();
@@ -435,8 +538,25 @@ impl Chart {
                     | Drag::Visual { .. }
             )
         {
-            let hit = hit_at(&layout, p);
+            let hit = match self.stepped {
+                Some(Stepped::Item(series, index)) => layout.hit_of(series, index),
+                Some(Stepped::Axis { .. }) => None,
+                None => hit_at(&layout, p),
+            };
             let hit = hit.as_deref();
+            // What the keys went to is pointed at wherever it is by now.
+            let p = match self.stepped {
+                Some(Stepped::Item(..)) => hit.map_or(p, |h| h.shape.anchor()),
+                Some(Stepped::Axis { grid, value }) => layout
+                    .grids
+                    .get(grid)
+                    .and_then(|g| {
+                        let stops = stops(g, self.stops_at_gaps());
+                        g.at(stops.get(nearest(&stops, |s| s.1, value)?)?.0)
+                    })
+                    .unwrap_or(p),
+                None => p,
+            };
             layout.tooltip = crate::component::tooltip(&ctx, &mut scene, &layout, p, hit);
         }
         let record = ctx.record.into_inner();
@@ -450,6 +570,7 @@ impl Chart {
 
     pub fn pointer_move(&mut self, p: Point) -> Response {
         let mut r = Response::default();
+        self.stepped = None;
         match self.drag.clone() {
             Drag::Press(from) if (p.x - from.x).hypot(p.y - from.y) > 4.0 => self.drag = Drag::None,
             Drag::Slider {
@@ -636,12 +757,178 @@ impl Chart {
         };
         self.hover_events(None, &mut r);
         self.pointer = None;
+        self.stepped = None;
         self.hover = None;
         if !matches!(self.drag, Drag::Slider { .. }) {
             self.active_slider = None;
         }
         self.layout.tooltip = None;
         r
+    }
+
+    /// Moves the axis pointer, or the item a tooltip is on, as a key does,
+    /// and shows the tooltip there. `None` where the chart has no use for
+    /// the key, which is then for whatever the chart is in.
+    ///
+    /// With an axis tooltip the keys along the axis go from category to
+    /// category as they are drawn, or from value to value on a value or a
+    /// time axis. With an item tooltip left and right go through the items
+    /// in the order written.
+    pub fn step(&mut self, step: Step) -> Option<Response> {
+        let tip = list(&self.option, "tooltip").into_iter().next()?;
+        if !flag(tip, "show").unwrap_or(true) {
+            return None;
+        }
+        let (at, stepped) = match text(tip, "trigger").unwrap_or("item") {
+            "axis" => self.step_axis(step)?,
+            "none" => return None,
+            _ => {
+                let (series, index) = self.step_item(step)?;
+                let hit = self.layout.hit_of(series, index)?;
+                (hit.shape.anchor(), Stepped::Item(series, index))
+            }
+        };
+        let mut r = Response {
+            repaint: self.pointer != Some(at) || self.stepped != Some(stepped),
+            ..Default::default()
+        };
+        let item = match stepped {
+            Stepped::Item(series, index) => Some((series, index)),
+            Stepped::Axis { .. } => None,
+        };
+        if item != self.hover {
+            self.hover_events(item, &mut r);
+        }
+        self.pointer = Some(at);
+        self.stepped = Some(stepped);
+        self.hover = item;
+        Some(r)
+    }
+
+    /// Lets go of the item the pointer is on, whose place may be another
+    /// item's now. The one the keys went to is known by its index.
+    fn unhover(&mut self) {
+        self.hover = match self.stepped {
+            Some(Stepped::Item(series, index)) => Some((series, index)),
+            _ => None,
+        };
+    }
+
+    /// Whether the axis pointer stops at what has no value too: the
+    /// tooltip's function is told of it, and a template has nothing to say.
+    fn stops_at_gaps(&self) -> bool {
+        list(&self.option, "tooltip")
+            .first()
+            .is_some_and(|tip| Formatters::is_function(tip, "formatter"))
+    }
+
+    /// Where `step` takes the axis pointer.
+    fn step_axis(&self, step: Step) -> Option<(Point, Stepped)> {
+        let grids = &self.layout.grids;
+        // The grid the pointer is in, and how to find the stop it is at.
+        enum At {
+            Value(f64),
+            Px(f64),
+        }
+        let shown = match (self.stepped, self.pointer) {
+            (Some(Stepped::Axis { grid, value }), _) if grid < grids.len() => {
+                Some((grid, At::Value(value)))
+            }
+            (_, Some(p)) => grids.iter().position(|g| g.rect.contains(p)).map(|g| {
+                let along = grids[g].base.as_ref().is_none_or(|b| b.horizontal);
+                (g, At::Px(if along { p.x } else { p.y }))
+            }),
+            _ => None,
+        };
+        let g = match shown {
+            Some((g, _)) => g,
+            None => grids
+                .iter()
+                .position(|g| g.base.is_some() && !g.tracks.is_empty())?,
+        };
+        let grid = &grids[g];
+        let base = grid.base.as_ref()?;
+        let stops = stops(grid, self.stops_at_gaps());
+        let last = stops.len().checked_sub(1)?;
+        let by = match (step, base.horizontal) {
+            (Step::Left, true) | (Step::Up, false) => -1,
+            (Step::Right, true) | (Step::Down, false) => 1,
+            (Step::First | Step::Last, _) => 0,
+            _ => return None,
+        };
+        let i = if by == 0 {
+            let low_first = stops[0].1 <= stops[last].1;
+            if (step == Step::First) == low_first {
+                0
+            } else {
+                last
+            }
+        } else if let Some((_, at)) = shown {
+            let now = match at {
+                At::Value(v) => nearest(&stops, |s| s.1, v),
+                At::Px(px) => nearest(&stops, |s| s.0, px),
+            };
+            now?.saturating_add_signed(by).min(last)
+        } else if by > 0 {
+            0
+        } else {
+            last
+        };
+        let (px, value) = stops[i];
+        Some((grid.at(px)?, Stepped::Axis { grid: g, value }))
+    }
+
+    /// The item `step` goes to from the one a tooltip is on.
+    fn step_item(&self, step: Step) -> Option<(usize, usize)> {
+        let items = self.layout.item_keys();
+        let last = items.len().checked_sub(1)?;
+        let on = match self.stepped {
+            Some(Stepped::Item(series, index)) => Some((series, index)),
+            _ => self.hover,
+        };
+        // `Err` is where one that is gone would be: between its neighbours.
+        let now = on.map(|h| items.binary_search(&h));
+        let i = match step {
+            Step::First => 0,
+            Step::Last => last,
+            Step::Right => match now {
+                Some(Ok(i)) => (i + 1).min(last),
+                Some(Err(i)) => i.min(last),
+                None => 0,
+            },
+            Step::Left => match now {
+                Some(Ok(i) | Err(i)) => i.saturating_sub(1),
+                None => last,
+            },
+            Step::Up | Step::Down => return None,
+        };
+        Some(items[i])
+    }
+
+    /// Hides the tooltip and its axis pointer, as Escape does. `None` where
+    /// none shows.
+    pub fn dismiss(&mut self) -> Option<Response> {
+        let shows = self.stepped.is_some() || self.layout.tooltip.is_some();
+        shows.then(|| self.leave())
+    }
+
+    /// Whether the keyboard put the tooltip where it is.
+    pub fn is_stepped(&self) -> bool {
+        self.stepped.is_some()
+    }
+
+    /// The chart in words, as last drawn (`crate::aria`).
+    pub fn spoken(&self) -> Spoken {
+        crate::aria::describe(&self.option, &self.hidden, &self.layout)
+    }
+
+    /// The chart in words before it is drawn: laid out at `size` for this
+    /// alone, and nothing of it kept.
+    pub fn spoken_at(&self, size: (f64, f64)) -> Spoken {
+        let none = Formatters::default();
+        let theme = self.theme();
+        let (_, layout, _) = self.draw(size, &Estimate, &theme, Anim::default(), None, 1.0, &none);
+        crate::aria::describe(&self.option, &self.hidden, &layout)
     }
 
     /// ECharts' `mouseout` for the item the pointer leaves and `mouseover`
@@ -1417,6 +1704,50 @@ impl Chart {
     }
 }
 
+/// Where the axis pointer stops in `grid`, as drawn: the pixel along its
+/// base axis and the value there, left to right or top to bottom. Every
+/// category, or on an axis of values every item, and with `gaps` those
+/// written with no value.
+fn stops(grid: &GridInfo, gaps: bool) -> Vec<(f64, f64)> {
+    let Some(base) = &grid.base else {
+        return Vec::new();
+    };
+    let r = grid.rect;
+    let (from, to) = if base.horizontal {
+        (r.x, r.right())
+    } else {
+        (r.y, r.bottom())
+    };
+    let mut stops: Vec<(f64, f64)> = match &base.scale {
+        Scale::Category { count, .. } => (0..*count)
+            .map(|i| i as f64 + base.offset)
+            .map(|v| (base.to_px(v), v))
+            .collect(),
+        Scale::Value(_) => {
+            let along = |p: Point| if base.horizontal { p.x } else { p.y };
+            let items = |t: &Track| -> Vec<(f64, f64)> {
+                let drawn = t.items.iter().map(|(b, _, p, _)| (along(*p), *b));
+                let empty = t.gaps.iter().filter(|_| gaps);
+                drawn
+                    .chain(empty.map(|(b, _)| (base.px_of(*b), *b)))
+                    .collect()
+            };
+            grid.tracks.iter().flat_map(items).collect()
+        }
+    };
+    stops.retain(|(px, _)| (from - 0.5..=to + 0.5).contains(px));
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    stops.dedup_by(|a, b| a.1 == b.1);
+    stops
+}
+
+/// The index of the stop whose pixel or value, as `by` reads it, is
+/// nearest to `v`.
+fn nearest(stops: &[(f64, f64)], by: impl Fn(&(f64, f64)) -> f64, v: f64) -> Option<usize> {
+    let far = |i: &usize| (by(&stops[*i]) - v).abs();
+    (0..stops.len()).min_by(|a, b| far(a).total_cmp(&far(b)))
+}
+
 fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
     layout.hit_at(p)
 }
@@ -1424,6 +1755,7 @@ fn hit_at(layout: &Layout, p: Point) -> Option<Cow<'_, Hit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formatter::marker;
     use crate::scene::{Align, Baseline, Estimate, Mark, Measure, Text};
 
     fn bars() -> Value {
@@ -1434,6 +1766,455 @@ mod tests {
             "yAxis": {},
             "series": [{"name": "Sales", "type": "bar", "data": [5, 20, 36]}, {"name": "Cost", "type": "line", "data": [3, 9, 12]}]
         })
+    }
+
+    /// Builds `c` as a host with functions does: `call` answers what a
+    /// build asks until it asks no more. How many calls that took.
+    fn formatted(c: &mut Chart, call: impl Fn(&[Value]) -> Option<String>) -> (Scene, usize) {
+        let mut calls = 0;
+        loop {
+            let scene = c.build((400.0, 300.0), &Estimate, Anim::default());
+            let open = c.formatters().unanswered();
+            if open.is_empty() {
+                return (scene, calls);
+            }
+            for q in open {
+                calls += 1;
+                c.formatters().answer(&q, call(&q.args));
+            }
+        }
+    }
+
+    fn with_formatters(axis: &str, tip: &str) -> Chart {
+        let mut o = bars();
+        if !axis.is_empty() {
+            o[axis]["axisLabel"] = json!({"formatter": marker(1)});
+        }
+        if !tip.is_empty() {
+            o["tooltip"] = json!({"trigger": tip, "formatter": marker(2)});
+        }
+        let mut c = Chart::new();
+        c.replace_option(o);
+        c
+    }
+
+    fn texts(scene: &Scene) -> Vec<String> {
+        text_boxes(scene).into_iter().map(|(t, _)| t).collect()
+    }
+
+    #[test]
+    fn an_axis_s_function_is_given_each_value_and_its_place() {
+        let mut c = with_formatters("yAxis", "");
+        let (scene, _) = formatted(&mut c, |a| Some(format!("${}#{}", a[0], a[1])));
+        let texts = texts(&scene);
+        assert!(
+            texts.contains(&"$0.0#0".to_owned()) || texts.contains(&"$0#0".to_owned()),
+            "{texts:?}"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.starts_with("$10") && t.ends_with("#1")),
+            "{texts:?}"
+        );
+        assert!(!texts.contains(&"10".to_owned()), "{texts:?}");
+    }
+
+    #[test]
+    fn a_category_s_function_is_given_its_name() {
+        let mut c = with_formatters("xAxis", "");
+        let (scene, _) = formatted(&mut c, |a| Some(format!("<{}>", a[0].as_str()?)));
+        assert!(texts(&scene).contains(&"<Tue>".to_owned()));
+    }
+
+    #[test]
+    fn a_chart_drawn_again_asks_its_functions_nothing() {
+        let mut c = with_formatters("yAxis", "axis");
+        let (_, first) = formatted(&mut c, |_| Some("x".into()));
+        assert!(first > 0);
+        let (_, again) = formatted(&mut c, |_| Some("x".into()));
+        assert_eq!(again, 0);
+    }
+
+    #[test]
+    fn a_drawing_prepared_for_the_questions_is_the_one_built() {
+        let mut c = with_formatters("yAxis", "");
+        let (size, whole) = ((400.0, 300.0), Anim::default());
+        let open = c.prepare(size, &Estimate, whole, true);
+        assert!(!open.is_empty());
+        for q in &open {
+            c.formatters().answer(q, Some("x".into()));
+        }
+        // Built as prepared before the answers: the plain labels.
+        assert!(!texts(&c.build(size, &Estimate, whole)).contains(&"x".to_owned()));
+        c.prepare(size, &Estimate, whole, true);
+        assert!(texts(&c.build(size, &Estimate, whole)).contains(&"x".to_owned()));
+        // At another size, and after a change, it is drawn afresh.
+        c.prepare(size, &Estimate, whole, true);
+        c.build((200.0, 150.0), &Estimate, whole);
+        assert!(c.layout().grids[0].rect.right() < 200.0);
+        c.prepare(size, &Estimate, whole, true);
+        c.set_part("yAxis", 0, json!({}));
+        assert!(!texts(&c.build(size, &Estimate, whole)).contains(&"x".to_owned()));
+    }
+
+    #[test]
+    fn preparing_leaves_a_morph_its_start() {
+        let mut c = with_formatters("yAxis", "");
+        formatted(&mut c, |_| Some("x".into()));
+        let mut series = bars()["series"][0].take();
+        series["data"] = json!([36, 20, 5]);
+        c.set_part("series", 0, series);
+        let first = |c: &mut Chart, morph: f64| {
+            let anim = Anim {
+                morph,
+                ..Anim::default()
+            };
+            c.prepare((400.0, 300.0), &Estimate, anim, true);
+            let scene = c.build((400.0, 300.0), &Estimate, anim);
+            let heights = scene.marks.iter().filter_map(|m| match m {
+                Mark::Rect { rect, .. } if rect.w < 100.0 && rect.h > 1.0 => Some(rect.h),
+                _ => None,
+            });
+            heights.fold(0.0, f64::max)
+        };
+        // The tallest bar: 36 before and after, and on the way both are lower.
+        assert!(first(&mut c, 0.5) < first(&mut c, 1.0));
+    }
+
+    #[test]
+    fn a_function_that_gives_no_text_leaves_the_plain_label() {
+        let mut c = with_formatters("yAxis", "axis");
+        let (scene, _) = formatted(&mut c, |_| None);
+        assert!(texts(&scene).contains(&"10".to_owned()));
+        c.pointer_move(Point::new(200.0, 150.0));
+        formatted(&mut c, |_| None);
+        assert_eq!(c.tooltip_text(), "Tue\nSales 20\nCost 9");
+    }
+
+    #[test]
+    fn an_axis_tooltip_s_function_is_told_every_series_there_and_which_has_no_value() {
+        let mut c = with_formatters("", "axis");
+        let mut o = c.option().clone();
+        o["series"][1]["data"] = json!([3, null, 12]);
+        c.replace_option(o);
+        formatted(&mut c, |_| Some(String::new()));
+        c.pointer_move(Point::new(200.0, 150.0));
+        formatted(&mut c, |a| {
+            let points = a[0].as_array()?;
+            Some(
+                points
+                    .iter()
+                    .map(|p| {
+                        let f = |k: &str| p[k].to_string();
+                        [
+                            f("seriesName"),
+                            f("name"),
+                            f("dataIndex"),
+                            f("value"),
+                            f("axisValue"),
+                        ]
+                        .join(" ")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|"),
+            )
+        });
+        let told = c.tooltip_text().replace(".0", "");
+        assert_eq!(
+            told,
+            r#""Sales" "Tue" 1 20 "Tue"|"Cost" "Tue" 1 null "Tue""#
+        );
+    }
+
+    #[test]
+    fn an_item_tooltip_s_function_is_told_the_item() {
+        let mut c = with_formatters("", "item");
+        formatted(&mut c, |_| Some("x".into()));
+        let at = c.point_of("item:0:2").unwrap();
+        c.pointer_move(Point::new(at.x, at.y + 5.0));
+        formatted(&mut c, |a| {
+            Some(format!("{} {}", a[0]["seriesType"], a[0]["value"]))
+        });
+        assert_eq!(c.tooltip_text().replace(".0", ""), "\"bar\" 36");
+    }
+
+    #[test]
+    fn an_empty_text_from_the_tooltip_s_function_shows_no_box() {
+        let mut c = with_formatters("", "axis");
+        c.pointer_move(Point::new(200.0, 150.0));
+        formatted(&mut c, |_| Some(String::new()));
+        c.pointer_move(Point::new(200.0, 150.0));
+        formatted(&mut c, |_| Some(String::new()));
+        assert_eq!(c.tooltip_text(), "");
+    }
+
+    #[test]
+    fn a_label_s_step_follows_the_text_it_shows() {
+        // Names of one letter fit side by side; the labels made of them do not.
+        let mut c = Chart::new();
+        let names: Vec<String> = (0..20).map(|i| char::from(b'a' + i).to_string()).collect();
+        let data: Vec<i32> = (0..20).collect();
+        c.replace_option(json!({
+            "xAxis": {"type": "category", "data": names, "axisLabel": {"formatter": "week {value} of it"}},
+            "yAxis": {}, "series": [{"type": "bar", "data": data}],
+        }));
+        let scene = c.build((400.0, 300.0), &Estimate, Anim::default());
+        let mut boxes: Vec<Rect> = text_boxes(&scene)
+            .into_iter()
+            .filter(|(t, _)| t.starts_with("week"))
+            .map(|(_, r)| r)
+            .collect();
+        boxes.sort_by(|a, b| a.x.total_cmp(&b.x));
+        assert!(boxes.len() > 1);
+        for w in boxes.windows(2) {
+            assert!(w[0].right() <= w[1].x, "{:?} over {:?}", w[0], w[1]);
+        }
+    }
+
+    #[test]
+    fn a_point_is_named_by_its_category_as_a_bar_is() {
+        let name = |kind: &str, data: Value, x: Value| {
+            let c = built(json!({
+                "xAxis": x, "yAxis": {}, "series": [{"type": kind, "data": data}],
+            }));
+            let hit = c.layout().hit_of(0, 1).unwrap();
+            hit.name.clone()
+        };
+        let days = json!({"type": "category", "data": ["Mon", "Tue", "Wed"]});
+        for kind in ["bar", "line", "scatter"] {
+            assert_eq!(name(kind, json!([3, 9, 12]), days.clone()), "Tue", "{kind}");
+            // Written out of the axis' order, with a gap before it.
+            let pairs = json!([["Wed", null], ["Mon", 4]]);
+            assert_eq!(name(kind, pairs, days.clone()), "Mon", "{kind}");
+            let own = json!([3, {"name": "mine", "value": 9}]);
+            assert_eq!(name(kind, own, days.clone()), "mine", "{kind}");
+        }
+        for kind in ["line", "scatter"] {
+            assert_eq!(
+                name(kind, json!([[1, 2], [3, 4]]), json!({"type": "value"})),
+                "",
+                "{kind}"
+            );
+        }
+    }
+
+    fn read_at(c: &mut Chart, s: Step) -> String {
+        assert!(c.step(s).is_some(), "{s:?} is not taken");
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        c.tooltip_text().lines().next().unwrap_or("").to_owned()
+    }
+
+    fn built(option: Value) -> Chart {
+        let mut c = Chart::new();
+        c.replace_option(option);
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        c
+    }
+
+    #[test]
+    fn keys_go_along_the_categories_and_stop_at_the_ends() {
+        let mut c = built(bars());
+        let keys = [
+            Step::Right,
+            Step::Right,
+            Step::Right,
+            Step::Right,
+            Step::Left,
+            Step::First,
+            Step::Last,
+        ];
+        let read: Vec<String> = keys.map(|k| read_at(&mut c, k)).to_vec();
+        assert_eq!(read, ["Mon", "Tue", "Wed", "Wed", "Tue", "Mon", "Wed"]);
+        // The keys across the axis are for what the chart is in.
+        assert!(c.step(Step::Up).is_none());
+        assert!(c.dismiss().is_some());
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert_eq!(c.tooltip_text(), "");
+        assert!(c.dismiss().is_none());
+    }
+
+    #[test]
+    fn keys_follow_the_axis_as_it_is_drawn() {
+        // Turned on its side, the first category is at the bottom.
+        let mut o = bars();
+        o["yAxis"] = o["xAxis"].take();
+        o["xAxis"] = json!({"type": "value"});
+        let mut c = built(o);
+        assert!(c.step(Step::Right).is_none());
+        assert_eq!(read_at(&mut c, Step::First), "Mon");
+        assert_eq!(read_at(&mut c, Step::Up), "Tue");
+        // Turned over, the first category is at the right.
+        let mut o = bars();
+        o["xAxis"]["inverse"] = json!(true);
+        let mut c = built(o);
+        assert_eq!(read_at(&mut c, Step::First), "Mon");
+        assert_eq!(read_at(&mut c, Step::Left), "Tue");
+    }
+
+    #[test]
+    fn keys_go_from_value_to_value_on_a_value_axis() {
+        let mut c = built(json!({
+            "tooltip": {"trigger": "axis"}, "xAxis": {"type": "value"}, "yAxis": {},
+            "series": [{"type": "line", "name": "a", "data": [[0, 1], [1, 5], [10, 2]]}],
+        }));
+        let read = [Step::Right, Step::Right, Step::Right, Step::Right].map(|k| {
+            read_at(&mut c, k);
+            c.tooltip_text().rsplit(' ').next().unwrap().to_owned()
+        });
+        assert_eq!(read, ["1", "5", "2", "2"]);
+    }
+
+    #[test]
+    fn keys_go_from_item_to_item_with_an_item_tooltip() {
+        let mut c = built(json!({
+            "tooltip": {},
+            "series": [{"type": "pie", "data": [{"name": "a", "value": 1}, {"name": "b", "value": 2}]}],
+        }));
+        let r = c.step(Step::Right).unwrap();
+        assert_eq!(r.events[0]["type"], "mouseover");
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert!(c.tooltip_text().contains('a'), "{}", c.tooltip_text());
+        c.step(Step::Right);
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert!(c.tooltip_text().contains('b'), "{}", c.tooltip_text());
+    }
+
+    #[test]
+    fn keys_go_on_from_the_item_they_are_on_when_its_value_changes() {
+        let mut o = bars();
+        o["tooltip"] = json!({"trigger": "item", "formatter": "{b} {c}"});
+        let mut c = built(o);
+        assert_eq!(read_at(&mut c, Step::Right), "Mon 5");
+        assert_eq!(read_at(&mut c, Step::Right), "Tue 20");
+        c.set_option(&json!({"series": [{"data": [10, 25, 36]}]}), false);
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert_eq!(c.tooltip_text(), "Tue 25");
+        let r = c.step(Step::Right).unwrap();
+        let told: Vec<_> = r
+            .events
+            .iter()
+            .map(|e| (e["type"].as_str(), e["dataIndex"].as_u64()))
+            .collect();
+        let want = [(Some("mouseout"), Some(1)), (Some("mouseover"), Some(2))];
+        assert_eq!(told, want);
+        // An item that is gone leaves its place between its neighbours.
+        c.set_option(&json!({"series": [{"data": [10, 25]}]}), false);
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert_eq!(c.tooltip_text(), "");
+        assert_eq!(read_at(&mut c, Step::Left), "Tue 25");
+    }
+
+    #[test]
+    fn an_axis_tooltip_stays_on_its_category() {
+        let mut c = built(bars());
+        assert_eq!(read_at(&mut c, Step::Last), "Wed");
+        for size in [(900.0, 300.0), (200.0, 300.0)] {
+            c.build(size, &Estimate, Anim::default());
+            assert!(c.tooltip_text().starts_with("Wed"), "{}", c.tooltip_text());
+        }
+        c.set_option(
+            &json!({
+                "xAxis": {"data": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]},
+                "series": [{"data": [10, 20, 36, 4, 5, 6]}],
+            }),
+            false,
+        );
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert!(c.tooltip_text().starts_with("Wed"), "{}", c.tooltip_text());
+        assert_eq!(read_at(&mut c, Step::Right), "Thu");
+    }
+
+    #[test]
+    fn keys_and_pointer_stop_at_a_gap_the_function_is_told_of() {
+        for (kind, x) in [("time", [1e3, 2e3, 3e3]), ("log", [1.0, 10.0, 100.0])] {
+            let chart = |formatter: Value| {
+                let mut c = Chart::new();
+                c.replace_option(json!({
+                    "tooltip": {"trigger": "axis", "formatter": formatter},
+                    "xAxis": {"type": kind}, "yAxis": {},
+                    "series": [{"type": "line", "data": [[x[0], 1], [x[1], null], [x[2], 3]]}],
+                }));
+                c
+            };
+            let value = |a: &[Value]| Some(a[0][0]["value"].to_string().replace(".0", ""));
+            let mut c = chart(json!(marker(7)));
+            formatted(&mut c, value);
+            let mut read = |step| {
+                c.step(step);
+                formatted(&mut c, value);
+                (c.tooltip_text().to_owned(), c.pointer.unwrap())
+            };
+            let (first, _) = read(Step::First);
+            let (gap, at) = read(Step::Right);
+            let (last, _) = read(Step::Right);
+            assert_eq!([&*first, &*gap, &*last], ["1", "null", "3"], "{kind}");
+            // The pointer at the same place reads the same.
+            c.leave();
+            c.pointer_move(at);
+            formatted(&mut c, value);
+            assert_eq!(c.tooltip_text(), "null", "{kind}");
+            // A template has nothing to say there.
+            let mut c = chart(json!("{c}"));
+            c.build((400.0, 300.0), &Estimate, Anim::default());
+            assert_eq!(read_at(&mut c, Step::First), "1", "{kind}");
+            assert_eq!(read_at(&mut c, Step::Right), "3", "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_bar_on_a_log_base_axis_stands_at_its_value() {
+        let c = built(json!({
+            "xAxis": {"type": "log"}, "yAxis": {},
+            "series": [{"type": "bar", "data": [[1, 5], [10, 5], [100, 5], [1000, 5]]}],
+        }));
+        let base = c.layout().grids[0].base.as_ref().unwrap();
+        // The plot's edges cut the outer two.
+        for (i, v) in [(1, 10.0), (2, 100.0)] {
+            let at = c.layout().hit_of(0, i).unwrap().shape.anchor();
+            assert!((at.x - base.px_of(v)).abs() < 0.01, "{v}: {at:?}");
+        }
+        assert!((base.px_of(10.0) - (base.px_of(1.0) + base.px_of(100.0)) / 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn an_item_with_no_value_is_not_drawn_but_a_radar_s_corner_is_in_the_centre() {
+        let drawn = |mut series: Value, more: Value| {
+            let mut o = more;
+            o["series"] = json!([series.take()]);
+            built(o).layout().item_keys()
+        };
+        let axes = json!({"xAxis": {"type": "category", "data": ["A", "B"]}, "yAxis": {}});
+        let candles = json!({"type": "candlestick", "data": [[1, 2, 0, 3], [null, 2, 0, 3]]});
+        assert_eq!(drawn(candles, axes.clone()), [(0, 0)]);
+        let boxes = json!({"type": "boxplot", "data": [[1, 2, 3, 4, 5], [1, 2, null, 4, 5]]});
+        assert_eq!(drawn(boxes, axes), [(0, 0)]);
+        let gauge = json!({"type": "gauge", "data": [{"value": null}, {"value": 40}]});
+        assert_eq!(drawn(gauge, json!({})), [(0, 1)]);
+        let radar = json!({"type": "radar", "data": [{"value": [5, null, 5]}]});
+        let corners = json!({"radar": {"indicator": [{"max": 5}, {"max": 5}, {"max": 5}]}});
+        assert_eq!(drawn(radar, corners), [(0, 0)]);
+    }
+
+    #[test]
+    fn a_chart_without_a_tooltip_takes_no_keys() {
+        let mut o = bars();
+        o.as_object_mut().unwrap().remove("tooltip");
+        assert!(built(o).step(Step::Right).is_none());
+    }
+
+    #[test]
+    fn a_chart_is_told_before_it_is_drawn_as_it_is_after() {
+        let mut c = Chart::new();
+        c.replace_option(bars());
+        let before = c.spoken_at((400.0, 300.0));
+        c.build((400.0, 300.0), &Estimate, Anim::default());
+        assert_eq!(before, c.spoken());
+        assert!(
+            before.text.contains("the data for Tue is 20"),
+            "{}",
+            before.text
+        );
     }
 
     /// Each text's box as `Estimate` measures it.

@@ -7,6 +7,7 @@
 #   https://echarts.apache.org/en/option.html#xAxis.axisLabel.interval
 #   https://echarts.apache.org/en/option.html#xAxis.axisLabel.rotate
 #   https://echarts.apache.org/en/option.html#xAxis.axisLabel.fontSize
+#   https://echarts.apache.org/en/option.html#xAxis.axisLabel.formatter
 
 Feature: Axes span the data with round ticks
   A value axis reaches from zero, or from near the data with `scale`, to a round number past the
@@ -244,3 +245,170 @@ Feature: Axes span the data with round ticks
     And 1 second passes
     Then the chart describes "axes.0.labels.0.size" as 10
     And the chart describes "axes.1.labels.0.size" as 18
+
+  Scenario: A function writes each label from its value, or its category's name and place
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["North", "South"]
+          labelFormatter: (name, index) => (index + 1) + ". " + name
+      }
+      ValueAxis {
+          labelFormatter: value => "$" + value / 1000 + "K"
+      }
+      BarSeries {
+          values: [1000, 4000]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "x0" read ["1. North", "2. South"]
+    And the labels of axis "y0" read ["$0K", "$1K", "$2K", "$3K", "$4K"]
+
+  Scenario: The labels follow a property their function reads for one of them
+    Given a chart of:
+      """qml
+      property string middle: "half"
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          labelFormatter: value => value === 20 ? middle : value + " %"
+      }
+      BarSeries {
+          values: [10, 40]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "y0" read ["0 %", "10 %", "half", "30 %", "40 %"]
+    When the demo's "middle" becomes "even"
+    Then the labels of axis "y0" read ["0 %", "10 %", "even", "30 %", "40 %"]
+    When the pointer rests on item 1 of series 0
+    And the pointer leaves the chart
+    And the demo's "middle" becomes "half again"
+    Then the labels of axis "y0" read ["0 %", "10 %", "half again", "30 %", "40 %"]
+
+  Scenario Outline: A label whose function makes no text is written as without one
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          labelFormatter: value => <made>
+      }
+      BarSeries {
+          values: [10, 40]
+      }
+      """
+    And 1 second passes
+    Then the labels of axis "y0" read ["0", "10", "20", "30", "40"]
+    And the log has 1 warning with "labelFormatter <said>"
+
+    Examples:
+      | made                             | said               |
+      | { throw new Error("no unit"); }  | threw              |
+      | undefined                        | returned undefined |
+      | ({ text: value })                | returned an object |
+
+  Scenario: A still chart calls none of its functions
+    Given a chart of:
+      """qml
+      Tooltip {
+          trigger: "axis"
+          formatter: points => { console.warn("asked for the tooltip"); return points[0].name }
+      }
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          labelFormatter: value => { console.warn("asked for a label"); return value + " kg" }
+      }
+      BarSeries {
+          values: [10, 40]
+      }
+      """
+    And 1 second passes
+    And the pointer rests on item 1 of series 0
+    And 1 second passes
+    And what was logged so far is set aside
+    When 5 seconds pass
+    Then nothing is logged
+
+  Scenario: Every label follows what the app does with the item under the pointer
+    Given a chart of:
+      """qml
+      property int over: -1
+      Tooltip {}
+      CategoryAxis {
+          categories: ["A", "B", "C", "D"]
+          labelFormatter: (name, index) => {
+              if (index !== over)
+                  return name
+              console.warn("marked " + name)
+              return "[" + name + "]"
+          }
+      }
+      ValueAxis {}
+      BarSeries {
+          values: [3, 5, 4, 6]
+      }
+      Connections {
+          target: chart
+          function onHovered(seriesIndex, dataIndex) {
+              over = dataIndex
+          }
+      }
+      """
+    And 1 second passes
+    When the pointer rests on item 1 of series 0
+    Then the log has a warning with "marked B"
+    And the labels of axis "x0" read ["A", "[B]", "C", "D"]
+    When the pointer rests on item 2 of series 0
+    Then the log has a warning with "marked C"
+    And the labels of axis "x0" read ["A", "B", "[C]", "D"]
+
+  Scenario: A chart in motion asks for the ends of an axis, and for every label once at rest
+    Given a chart of:
+      """qml
+      property var sold: [10, 40]
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          max: 40
+          labelFormatter: value => { console.warn("asked for a label"); return value + " kg" }
+      }
+      BarSeries {
+          values: sold
+      }
+      """
+    And 1 second passes
+    And the demo's "sold" becomes [20, 30]
+    And 100 milliseconds pass
+    And what was logged so far is set aside
+    When 16 milliseconds pass
+    Then the log has 2 warnings with "asked for a label"
+
+  Scenario: A binding that makes its function anew is warned of once
+    Given a chart of:
+      """qml
+      property string unit: "kg"
+      CategoryAxis {
+          categories: ["A", "B"]
+      }
+      ValueAxis {
+          labelFormatter: {
+              const u = unit
+              return value => { throw new Error("no word for " + u) }
+          }
+      }
+      BarSeries {
+          values: [10, 40]
+      }
+      """
+    And 1 second passes
+    When the demo's "unit" becomes "t"
+    And 1 second passes
+    And the demo's "unit" becomes "lb"
+    And 1 second passes
+    Then the log has 1 warning with "labelFormatter threw"

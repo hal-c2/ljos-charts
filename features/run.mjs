@@ -160,12 +160,19 @@ class Web {
     const d = new Web();
     d.page = page;
     d.problems = [];
+    d.logged = [];
     page.on("pageerror", (e) => d.problems.push(e.message));
+    page.on("console", (m) => m.type() === "warning" && d.logged.push(m.text()));
     // Time on the page moves only when a step says so, as the native driver
     // steps it: a real wait would read the frame a loaded machine reached.
     const q = new URLSearchParams({ scene, ...settings, clock: "manual" });
+    const lost = [];
+    page.on("requestfailed", (r) => lost.push(`${r.url()}: ${r.failure()?.errorText}`));
     await page.goto(`${env.url}/?${q}`);
-    await page.waitForFunction(() => window.ready, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.ready, null, { timeout: 30000 }).catch((e) => {
+      // A module that did not arrive leaves the page waiting for good.
+      throw new Error([`the page did not get ready: ${e.message}`, ...d.problems, ...lost.slice(0, 5)].join("\n"));
+    });
     d.box = await page.locator("#app").boundingBox();
     return d;
   }
@@ -182,6 +189,25 @@ class Web {
       return null;
     }
     if (s.leave) return page.mouse.move(box.x + box.width + 40, box.y + box.height + 40).then(() => null);
+    if (s.key) return page.keyboard.press(/^(Left|Right|Up|Down)$/.test(s.key) ? `Arrow${s.key}` : s.key).then(() => null);
+    if (s.logged) {
+      // What the page logged arrives in order, so a mark of our own is behind it all.
+      const marked = page.waitForEvent("console", (m) => m.text() === "mark");
+      await page.evaluate(() => console.debug("mark"));
+      await marked;
+      return this.logged.splice(0);
+    }
+    if (s.spoken) {
+      // What Chromium hands a screen reader, not the attributes it is made of.
+      const cdp = await page.context().newCDPSession(page);
+      const { result } = await cdp.send("Runtime.evaluate", { expression: "window.scene.chart.$node" });
+      const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false });
+      const [n] = nodes;
+      await cdp.detach();
+      if (!n || n.ignored) return null;
+      const focus = n.properties?.some((p) => p.name === "focused" && p.value.value) ?? false;
+      return { role: n.role?.value, name: n.name?.value ?? "", description: n.description?.value ?? "", focus };
+    }
     if (s.advance != null) return page.evaluate((ms) => window.clock.advance(ms), s.advance).then(() => null);
     if (s.call) {
       return page.evaluate(([name, args]) => {
@@ -318,6 +344,31 @@ const steps = [
   }],
   [/^the method "(\w+)" of the chart is called(?: with (.+))?$/, (m, st, d) => d.step({ call: m[1], args: m[2] ? json(`[${m[2]}]`) : [] })],
   [/^the demo's "([\w.]+)" becomes (.+)$/, (m, st, d) => d.step({ write: m[1], value: json(m[2]) })],
+  [/^the (\w+) key is pressed(?: (\d+) times)?$/, async (m, st, d) => {
+    for (let k = 0; k < Number(m[2] ?? 1); k++) await d.step({ key: m[1] });
+  }],
+  [/^a screen reader is told of a graphic "(.+)" that is:$/, async (m, st, d) => {
+    const v = await d.step({ spoken: true });
+    // AccessKit's word natively, ARIA's in Chromium.
+    const graphic = /^(img|image)$/.test(v?.role);
+    const want = st.doc.replace(/\s+/g, " ");
+    expect(graphic && v.name === m[1] && v.description === want, `it is told ${JSON.stringify(v)}`);
+  }],
+  [/^a screen reader is told that the chart has the focus$/, async (m, st, d) => {
+    const v = await d.step({ spoken: true });
+    expect(v?.focus === true, `it is told ${JSON.stringify(v)}`);
+  }],
+  // The log starts at the chart's first frame, or where this set it aside.
+  [/^what was logged so far is set aside$/, (m, st, d) => d.step({ logged: true })],
+  [/^nothing is logged$/, async (m, st, d) => {
+    const v = await d.step({ logged: true });
+    expect(v.length === 0, `the log has ${JSON.stringify(v)}`);
+  }],
+  [/^the log has (a|\d+) warnings? with "(.+)"$/, async (m, st, d) => {
+    const v = await d.step({ logged: true });
+    const n = v.filter((l) => l.includes(m[2])).length;
+    expect(m[1] === "a" ? n > 0 : n === Number(m[1]), `the log has ${JSON.stringify(v)}`);
+  }],
   [/^the tooltip reads:$/, async (m, st, d) => {
     const t = await d.step({ call: "tooltipText" });
     expect(t === st.doc, `the tooltip reads ${JSON.stringify(t)}`);

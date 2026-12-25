@@ -7,12 +7,14 @@
 //! the files it is ported from. Not affiliated with or endorsed by the
 //! Apache Software Foundation.
 
+pub mod aria;
 pub mod cartesian;
 pub mod chart;
 pub mod color;
 pub mod component;
 pub mod curve;
 pub mod data;
+pub mod formatter;
 pub mod layout;
 pub mod model;
 pub mod number;
@@ -26,7 +28,9 @@ pub mod theme;
 pub mod visual_map;
 pub mod zoom;
 
-pub use chart::{Chart, Response};
+pub use aria::Spoken;
+pub use chart::{Chart, Response, Step};
+pub use formatter::Question;
 pub use model::Anim;
 pub use scene::{Measure, Scene};
 pub use theme::Theme;
