@@ -856,9 +856,19 @@ pub struct AxisInfo {
     /// A series' outline over the full extent, `(t, v)` both 0 to 1, for a slider's shadow.
     pub shadow: Vec<(f64, f64)>,
     pub precision: i32,
-    /// Each label it draws, the box it covers and its turn in radians,
-    /// clockwise.
-    pub labels: Vec<(String, Rect, f64)>,
+    /// The labels it draws.
+    pub labels: Vec<AxisLabel>,
+}
+
+/// A label an axis draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AxisLabel {
+    pub text: String,
+    /// The box it covers, turned.
+    pub bounds: Rect,
+    /// In radians, clockwise.
+    pub turn: f64,
+    pub size: f32,
 }
 
 impl AxisInfo {
@@ -963,6 +973,9 @@ pub struct Layout {
     /// What items draw beside their shapes, for whoever observes the chart:
     /// a bar's range and its value label. Only the items that draw any.
     pub extras: Vec<ItemExtras>,
+    /// The box of what each line series draws of its line, by series, for
+    /// whoever observes the chart. A line out of sight has none.
+    pub lines: Vec<(usize, Rect)>,
 }
 
 /// What an item draws beside its shape, as last drawn.

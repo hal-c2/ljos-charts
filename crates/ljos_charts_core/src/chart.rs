@@ -8,8 +8,8 @@
 
 use crate::data::SeriesColumns;
 use crate::model::{
-    Action, Anim, AxisKey, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView, Snapshot,
-    VisualArea, VisualPart, VisualShown, VisualView,
+    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, Hit, HitShape, Layout, RoamArea, SeriesView,
+    Snapshot, VisualArea, VisualPart, VisualShown, VisualView,
 };
 use crate::option::{list, merge};
 use crate::scene::{Fill, Measure, Point, Rect, Scene};
@@ -811,9 +811,10 @@ impl Chart {
                 // Where each label is drawn, so a check can see it stays inside.
                 // A turned one's box is the turned label's bounds, and its
                 // turn is in ECharts' degrees, anticlockwise.
-                let labels: Vec<Value> = a.labels.iter().map(|(t, r, turn)| {
+                let labels: Vec<Value> = a.labels.iter().map(|AxisLabel { text, bounds: r, turn, size }| {
                     let mut l = json!({
-                        "text": t, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                        "text": text, "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+                        "size": size,
                     });
                     if *turn != 0.0 {
                         l["rotate"] = json!(tenth(-turn.to_degrees()));
@@ -828,6 +829,7 @@ impl Chart {
             "background": theme.background.css(),
             "text": theme.text_primary.css(),
             "fontFamily": theme.font_family,
+            "fontSize": theme.font_size,
             "palette": theme.palette.iter().map(|c| c.css()).collect::<Vec<_>>(),
             "grids": self.layout.grids.iter().map(|g| rect(&g.rect)).collect::<Vec<_>>(),
             "axes": axes,
@@ -857,6 +859,11 @@ impl Chart {
                 }
                 item
             }).collect::<Vec<_>>(),
+            // Where each line series' line is drawn.
+            "lines": self.layout.lines.iter().map(|(series, r)| json!({
+                "seriesIndex": series,
+                "x": tenth(r.x), "y": tenth(r.y), "width": tenth(r.w), "height": tenth(r.h),
+            })).collect::<Vec<_>>(),
             // The breadcrumbs' items, in order, by series.
             "breadcrumbs": self.layout.actions.iter().filter_map(|x| {
                 let name = x.label.as_deref()?.strip_prefix("breadcrumb:")?;
@@ -1453,8 +1460,9 @@ mod tests {
             .collect()
     }
 
-    fn gauge_texts(size: (f64, f64)) -> Vec<(String, Rect)> {
+    fn gauge_texts(size: (f64, f64), font_size: f64) -> Vec<(String, Rect)> {
         let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
         c.set_option(
             &json!({"series": [{"type": "gauge", "progress": {"show": true},
                 "data": [{"value": 50, "name": "Score"}]}]}),
@@ -1463,25 +1471,53 @@ mod tests {
         text_boxes(&c.build(size, &Estimate, Anim::default()))
     }
 
-    #[test]
-    fn a_small_gauge_draws_its_texts_smaller_and_none_on_another() {
-        // A phone's tile: ECharts' sizes are drawn for a bigger dial, and on
-        // this one the labels run into the score.
-        let texts = gauge_texts((318.0, 223.0));
+    fn none_on_another(texts: &[(String, Rect)]) {
         for (i, (a, ra)) in texts.iter().enumerate() {
             for (b, rb) in &texts[i + 1..] {
-                let apart = ra.x + ra.w <= rb.x
-                    || rb.x + rb.w <= ra.x
-                    || ra.y + ra.h <= rb.y
-                    || rb.y + rb.h <= ra.y;
+                // A text's size is an `f32`, so boxes that touch are not
+                // always on the same number.
+                let apart = ra.x + ra.w <= rb.x + 1e-3
+                    || rb.x + rb.w <= ra.x + 1e-3
+                    || ra.y + ra.h <= rb.y + 1e-3
+                    || rb.y + rb.h <= ra.y + 1e-3;
                 assert!(apart, "{a} at {ra:?} runs into {b} at {rb:?}");
             }
         }
     }
 
     #[test]
+    fn a_small_gauge_draws_its_texts_smaller_and_none_on_another() {
+        // A phone's tile: ECharts' sizes are drawn for a bigger dial, and on
+        // this one the labels run into the score.
+        none_on_another(&gauge_texts((318.0, 223.0), 12.0));
+    }
+
+    #[test]
+    fn a_gauge_s_name_and_score_stay_apart_in_larger_text() {
+        for size in [12.0, 16.0, 20.0, 24.0] {
+            let texts = gauge_texts((600.0, 400.0), size);
+            none_on_another(&texts);
+            let name = texts.iter().find(|(t, _)| t == "Score").unwrap().1;
+            let score = texts.iter().rfind(|(t, _)| t == "50").unwrap().1;
+            let gap = score.y - name.bottom();
+            assert!(gap >= 7.0 - 1e-3, "{gap} between them at {size}");
+        }
+        // One that is placed stays where it is placed.
+        let mut c = Chart::new();
+        c.set_theme(json!({"fontSize": 24}), false);
+        c.set_option(
+            &json!({"series": [{"type": "gauge", "detail": {"offsetCenter": [0, "40%"]},
+                "data": [{"value": 50}]}]}),
+            true,
+        );
+        let texts = text_boxes(&c.build((600.0, 400.0), &Estimate, Anim::default()));
+        let score = texts.iter().rfind(|(t, _)| t == "50").unwrap().1;
+        assert!((score.y + score.h / 2.0 - 260.0).abs() < 1e-3, "{score:?}");
+    }
+
+    #[test]
     fn a_gauge_of_the_size_its_defaults_are_for_keeps_them() {
-        let texts = gauge_texts((600.0, 400.0));
+        let texts = gauge_texts((600.0, 400.0), 12.0);
         // The largest of a name: the score's "50" is also a label's.
         let size = |name: &str| {
             texts
@@ -3107,5 +3143,738 @@ mod tests {
                 left + w
             );
         }
+    }
+
+    /// The sizes `texts` are drawn in, with a theme of `font_size`.
+    fn sizes(option: Value, font_size: Value, texts: &[&str]) -> Vec<f32> {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(&option, true);
+        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        texts
+            .iter()
+            .map(|t| {
+                scene
+                    .marks
+                    .iter()
+                    .find_map(|m| match m {
+                        Mark::Text(x) if x.text == *t => Some(x.size),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{t} is not drawn"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_text_follows_the_theme_s_font_size() {
+        let mut option = bars();
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        option["yAxis"] = json!({"name": "Amount"});
+        option["series"][0]["label"] = json!({"show": true, "formatter": "bar {c}"});
+        let texts = ["Heading", "Under it", "Mon", "Amount", "Sales", "bar 5"];
+        assert_eq!(
+            sizes(option.clone(), json!(12), &texts),
+            [18.0, 12.0, 12.0, 12.0, 12.0, 12.0]
+        );
+        assert_eq!(
+            sizes(option.clone(), json!(18), &texts),
+            [27.0, 18.0, 18.0, 18.0, 18.0, 18.0]
+        );
+        // No size at all is the theme's own.
+        assert_eq!(sizes(option.clone(), json!(0), &["Mon"]), [12.0]);
+        // One that is set stays as set.
+        option["title"]["textStyle"] = json!({"fontSize": 20});
+        option["xAxis"]["axisLabel"] = json!({"fontSize": 9});
+        assert_eq!(
+            sizes(option, json!(18), &["Heading", "Mon", "Sales"]),
+            [20.0, 9.0, 18.0]
+        );
+    }
+
+    /// Where the first grid's top and bottom are in a chart 400 pixels high.
+    fn plot(option: &Value, font_size: f64) -> [f64; 2] {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(option, true);
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let r = c.layout().grids[0].rect;
+        [r.y, r.bottom()]
+    }
+
+    #[test]
+    fn a_plot_leaves_larger_text_its_room() {
+        let mut option = bars();
+        option["legend"] = json!({"show": false});
+        // ECharts' own margins, whatever the title.
+        assert_eq!(plot(&option, 12.0), [65.0, 320.0]);
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        assert_eq!(plot(&option, 12.0), [65.0, 320.0]);
+        assert_eq!(plot(&option, 9.0), [65.0, 320.0]);
+        // Title and subtitle are 30 pixels higher, the labels 12.
+        assert_eq!(plot(&option, 24.0), [95.0, 308.0]);
+        option["yAxis"] = json!({"name": "Amount"});
+        assert_eq!(plot(&option, 24.0), [107.0, 308.0]);
+        option["yAxis"]["nameLocation"] = json!("middle");
+        assert_eq!(plot(&option, 24.0), [95.0, 308.0]);
+        // A title of its own size takes what it takes at any font size.
+        option["title"] = json!({"text": "Heading", "textStyle": {"fontSize": 18}});
+        assert_eq!(plot(&option, 24.0), [65.0, 308.0]);
+        // A legend under the plot is 10 pixels higher.
+        option["legend"] = json!({"bottom": 0});
+        assert_eq!(plot(&option, 24.0), [65.0, 298.0]);
+        // Labels over the plot take their line there.
+        option["legend"] = json!({"show": false});
+        option["xAxis"]["position"] = json!("top");
+        assert_eq!(plot(&option, 24.0), [77.0, 308.0]);
+        option["xAxis"]["position"] = json!("bottom");
+        // One that is set stays as set.
+        option["title"] = json!({"text": "Heading", "subtext": "Under it"});
+        option["grid"] = json!({"top": 40, "bottom": 60});
+        assert_eq!(plot(&option, 24.0), [40.0, 340.0]);
+        // But the labels under it are kept in the chart, 8 pixels off a line
+        // that is drawn on half a pixel.
+        option["grid"] = json!({"top": 40, "bottom": 30});
+        assert_eq!(plot(&option, 24.0), [40.0, 367.5]);
+    }
+
+    /// The texts of `option` in a chart of this size, each with its box as it
+    /// is drawn, turned ones too.
+    fn drawn(option: &Value, size: (f64, f64), font_size: f64) -> Vec<(String, Rect)> {
+        let mut c = Chart::new();
+        c.set_theme(json!({ "fontSize": font_size }), false);
+        c.set_option(option, true);
+        let scene = c.build(size, &Estimate, Anim::default());
+        scene
+            .marks
+            .iter()
+            .filter_map(|m| {
+                let Mark::Text(t) = m else { return None };
+                let (w, h) = (Estimate.width(&t.text, t.size, t.bold), f64::from(t.size));
+                let x = match t.align {
+                    Align::Left => 0.0,
+                    Align::Center => -w / 2.0,
+                    Align::Right => -w,
+                };
+                let y = match t.baseline {
+                    Baseline::Top => 0.0,
+                    Baseline::Middle => -h / 2.0,
+                    _ => -h,
+                };
+                let (sin, cos) = t.rotate.sin_cos();
+                let corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+                    .map(|(a, b)| (t.at.x + a * cos - b * sin, t.at.y + a * sin + b * cos));
+                let low =
+                    |f: fn((f64, f64)) -> f64| corners.map(f).into_iter().fold(f64::MAX, f64::min);
+                let high =
+                    |f: fn((f64, f64)) -> f64| corners.map(f).into_iter().fold(f64::MIN, f64::max);
+                let (x, y) = (low(|p| p.0), low(|p| p.1));
+                Some((
+                    t.text.clone(),
+                    Rect::new(x, y, high(|p| p.0) - x, high(|p| p.1) - y),
+                ))
+            })
+            .collect()
+    }
+
+    /// Those of a chart of 600 by 400 pixels that leave it.
+    fn cut_off(option: &Value, font_size: f64) -> Vec<(String, Rect)> {
+        let mut texts = drawn(option, (600.0, 400.0), font_size);
+        texts.retain(|(_, r)| {
+            r.x < -1e-3 || r.y < -1e-3 || r.right() > 600.001 || r.bottom() > 400.001
+        });
+        texts
+    }
+
+    /// How far a box is out of the chart: left, top, right and bottom.
+    fn past(r: &Rect, size: (f64, f64)) -> [f64; 4] {
+        [-r.x, -r.y, r.right() - size.0, r.bottom() - size.1].map(|by| by.max(0.0))
+    }
+
+    /// Checks every text of `option` in larger text: in the chart, or no
+    /// further out of it than ECharts lets the same one run at 12 pixels.
+    fn stays_in(what: &str, option: &Value, size: (f64, f64)) {
+        let plain = drawn(option, size, 12.0);
+        for font_size in [14.0, 18.0, 24.0, 30.0] {
+            let now = drawn(option, size, font_size);
+            assert_eq!(now.len(), plain.len(), "{what} at {font_size}");
+            for ((name, r), (_, was)) in now.iter().zip(&plain) {
+                let (by, ok) = (past(r, size), past(was, size));
+                assert!(
+                    by.iter().zip(ok).all(|(by, ok)| *by < ok + 0.02),
+                    "{what} at {font_size}: {name} at {r:?} is out by {by:?}, {ok:?} at 12"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_axis_s_larger_text_stays_in_the_chart() {
+        let long = json!(["Copenhagen", "Reykjavik!"]);
+        let categories = json!({"type": "category", "data": long});
+        let bar = json!([{"type": "bar", "data": [1, 2]}]);
+        let turned = json!({"type": "category", "data": long, "axisLabel": {"rotate": 90}});
+        for (what, option) in [
+            (
+                "long categories",
+                json!({"xAxis": {"type": "value"}, "yAxis": categories, "series": bar}),
+            ),
+            (
+                "turned labels",
+                json!({"xAxis": turned, "yAxis": {}, "series": bar}),
+            ),
+            (
+                "a name after the axis",
+                json!({"xAxis": {"type": "category", "data": ["a", "b"], "name": "Where"}, "yAxis": {}, "series": bar}),
+            ),
+            (
+                "a name beside long categories",
+                json!({"xAxis": {"type": "value"}, "series": bar,
+                    "yAxis": {"type": "category", "data": long, "name": "City", "nameLocation": "middle"}}),
+            ),
+            (
+                "an edge that is set",
+                json!({"grid": {"left": 10}, "xAxis": {"type": "value"}, "yAxis": categories, "series": bar}),
+            ),
+        ] {
+            assert_eq!(cut_off(&option, 24.0), [], "{what}");
+        }
+    }
+
+    #[test]
+    fn a_plot_gives_text_it_has_no_room_for_three_quarters_of_itself() {
+        let mut c = Chart::new();
+        c.set_theme(json!({"fontSize": 24}), false);
+        c.set_option(
+            &json!({"xAxis": {"type": "value"}, "series": [{"type": "bar", "data": [1]}],
+                "yAxis": {"type": "category", "data": ["x".repeat(60)]}}),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let r = c.layout().grids[0].rect;
+        assert!((r.w - 450.0 / 4.0).abs() < 1e-6 && r.x > 90.0, "{r:?}");
+    }
+
+    /// A series of `kind` with `extra` set over what `series` has.
+    fn series_of(kind: &str, series: Value, extra: &Value) -> Value {
+        let mut s = series;
+        s["type"] = json!(kind);
+        for (k, v) in extra.as_object().unwrap() {
+            s[k] = v.clone();
+        }
+        json!({"series": [s]})
+    }
+
+    /// The names of `n` things, the one at `k` being `long`.
+    fn names(n: usize, k: usize, long: &str) -> Vec<String> {
+        let name = |i: usize| {
+            if i == k {
+                long.to_owned()
+            } else {
+                format!("n{i}")
+            }
+        };
+        (0..n).map(name).collect()
+    }
+
+    const LONG: &str = "A name this long";
+    const CHART: (f64, f64) = (600.0, 400.0);
+
+    #[test]
+    fn a_tree_s_larger_names_stay_in_the_chart() {
+        // Leaves at every depth: `n6` is the deepest, `n5` right under the root.
+        let tree = |n: &[String], extra: &Value| {
+            let data = json!([{"name": n[0], "children": [
+                {"name": n[1], "children": [{"name": n[2]}, {"name": n[3], "children": [{"name": n[6]}]}]},
+                {"name": n[5]},
+                {"name": n[4], "children": [{"name": n[7]}]}]}]);
+            series_of("tree", json!({"initialTreeDepth": -1, "data": data}), extra)
+        };
+        for k in 0..8 {
+            for extra in [
+                json!({}),
+                json!({"orient": "RL"}),
+                json!({"orient": "TB"}),
+                json!({"orient": "BT"}),
+            ] {
+                stays_in(
+                    &format!("tree {extra}, {k}"),
+                    &tree(&names(8, k, LONG), &extra),
+                    CHART,
+                );
+            }
+            for extra in [
+                json!({"layout": "radial"}),
+                json!({"layout": "radial", "label": {"rotate": 0}}),
+            ] {
+                stays_in(
+                    &format!("tree {extra}, {k}"),
+                    &tree(&names(8, k, "Long one"), &extra),
+                    CHART,
+                );
+            }
+        }
+        // A short name at the deepest leaf, a long one by itself on the way.
+        let shallow = json!({"series": [{"type": "tree", "data": [{"name": "Everything", "children": [
+            {"name": "A leaf with a long name"}, {"name": "b", "children": [{"name": "c"}]}]}]}]});
+        stays_in("a shallow leaf", &shallow, (640.0, 400.0));
+        for (name, r) in drawn(&shallow, (640.0, 400.0), 24.0) {
+            let by = past(&r, (640.0, 400.0));
+            assert!(by.iter().all(|by| *by < 0.02), "{name} at {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_sankey_s_larger_names_stay_in_the_chart() {
+        // `n3` ends early and `n4` starts late, as `nodeAlign` has them.
+        let sankey = |n: &[String], extra: &Value| {
+            let data: Vec<Value> = n.iter().map(|name| json!({"name": name})).collect();
+            let link =
+                |a: usize, b: usize, v: f64| json!({"source": n[a], "target": n[b], "value": v});
+            let links = [
+                link(0, 1, 5.0),
+                link(1, 2, 3.0),
+                link(0, 3, 2.0),
+                link(4, 2, 1.0),
+                link(2, 5, 4.0),
+            ];
+            series_of("sankey", json!({"data": data, "links": links}), extra)
+        };
+        for k in 0..6 {
+            for orient in ["horizontal", "vertical"] {
+                for position in ["left", "right", "top", "bottom", "inside"] {
+                    for align in ["justify", "left", "right"] {
+                        let extra = json!({"orient": orient, "label": {"position": position}, "nodeAlign": align});
+                        stays_in(
+                            &format!("sankey {extra}, {k}"),
+                            &sankey(&names(6, k, LONG), &extra),
+                            CHART,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_funnel_s_larger_names_stay_in_the_chart() {
+        for k in 0..3 {
+            for position in ["outer", "left", "right", "inside"] {
+                for align in ["left", "center", "right"] {
+                    for sort in ["descending", "ascending", "none"] {
+                        let n = names(3, k, LONG);
+                        let data = json!([{"name": n[0], "value": 100}, {"name": n[1], "value": 40}, {"name": n[2], "value": 70}]);
+                        let extra = json!({"label": {"position": position}, "funnelAlign": align, "sort": sort});
+                        let option = series_of("funnel", json!({ "data": data }), &extra);
+                        stays_in(&format!("funnel {extra}, {k}"), &option, CHART);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_parallel_s_larger_names_stay_in_the_chart() {
+        let parallel = |layout: &str, axes: Vec<Value>| {
+            json!({"parallel": {"layout": layout}, "parallelAxis": axes,
+                "series": [{"type": "parallel", "data": [["Low", "Low", "Low", "Low"], ["High", "High", "High", "High"]]}]})
+        };
+        for layout in ["horizontal", "vertical"] {
+            for k in 0..4 {
+                // The long text is the axis' name, then a label on it.
+                for on_it in [false, true] {
+                    let axis = |i: usize| {
+                        let long = |here: bool, short: &str| {
+                            if i == k && here { LONG } else { short }.to_owned()
+                        };
+                        json!({"dim": i, "type": "category", "name": long(!on_it, "axis"),
+                            "data": ["Low", long(on_it, "Middle"), "High"], "inverse": i % 2 == 1})
+                    };
+                    let option = parallel(layout, (0..4).map(axis).collect());
+                    stays_in(&format!("parallel {layout}, {k}, {on_it}"), &option, CHART);
+                }
+            }
+        }
+        // Long categories at the first axis take the plot to the right, and
+        // with it a long name on an axis in between.
+        let axis = |i: usize| {
+            let name = if i == 2 {
+                "x".repeat(32)
+            } else {
+                "axis".into()
+            };
+            let first = if i == 0 { "Categories" } else { "Low" };
+            json!({"dim": i, "type": "category", "name": name, "data": [first, "High"]})
+        };
+        let option = parallel("horizontal", (0..4).map(axis).collect());
+        stays_in("a name in between", &option, CHART);
+        assert_eq!(cut_off(&option, 24.0), []);
+    }
+
+    #[test]
+    fn a_treemap_s_larger_names_stay_in_the_chart() {
+        for k in 0..6 {
+            let n = names(6, k, LONG);
+            let option = json!({"series": [{"type": "treemap", "name": "All", "upperLabel": {"show": true}, "data": [
+                {"name": n[0], "children": [{"name": n[1], "value": 6}, {"name": n[2], "value": 4}]},
+                {"name": n[3], "children": [{"name": n[4], "value": 3}, {"name": n[5], "value": 1}]}]}]});
+            for font_size in [12.0, 14.0, 18.0, 24.0, 30.0] {
+                assert_eq!(
+                    cut_off(&option, font_size),
+                    [],
+                    "treemap, {k} at {font_size}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_series_box_draws_in_from_the_sides_that_are_not_set() {
+        // Where the root and the deepest leaf of a tree are.
+        let ends = |extra: Value| {
+            let mut c = Chart::new();
+            c.set_theme(json!({"fontSize": 24}), false);
+            // In the chart at 12 pixels, by ECharts' margins.
+            let data = json!([{"name": "Node name", "children": [{"name": "Node name"}]}]);
+            c.set_option(&series_of("tree", json!({ "data": data }), &extra), true);
+            c.build(CHART, &Estimate, Anim::default());
+            let xs = c.layout().hits.iter().map(|h| centre_of(&h.shape).x);
+            xs.collect::<Vec<_>>()
+        };
+        // 9 letters of 24 pixels, and a symbol of 7 with 5 beside it.
+        let name = 9.0 * 24.0 * 0.56 + 8.5;
+        let near = |got: Vec<f64>, want: [f64; 2]| {
+            let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+            assert!(same, "{got:?} is not {want:?}");
+        };
+        near(ends(json!({})), [name, 600.0 - name]);
+        near(ends(json!({"left": 50})), [50.0, 600.0 - name]);
+        near(ends(json!({"right": 50})), [name, 550.0]);
+        near(ends(json!({"width": 100})), [name, name + 100.0]);
+        near(ends(json!({"left": 50, "right": 50})), [50.0, 550.0]);
+        near(ends(json!({"left": 50, "width": 450})), [50.0, 500.0]);
+    }
+
+    #[test]
+    fn a_gauge_s_larger_texts_are_in_the_chart_and_none_on_another() {
+        let gauge = |extra: &Value, data: Value| series_of("gauge", json!({ "data": data }), extra);
+        let sizes = [12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 30.0, 36.0, 48.0];
+        for size in [
+            (600.0, 400.0),
+            (318.0, 223.0),
+            (300.0, 300.0),
+            (900.0, 700.0),
+        ] {
+            for value in [0.0, 50.0, 100.0] {
+                let option = gauge(&json!({}), json!([{"value": value, "name": "Score"}]));
+                for font_size in sizes {
+                    let texts = drawn(&option, size, font_size);
+                    none_on_another(&texts);
+                    for (name, r) in &texts {
+                        assert_eq!(past(r, size), [0.0; 4], "{name} at {font_size} in {size:?}");
+                    }
+                }
+            }
+        }
+        // They grow while there is room for it.
+        let tall = |font_size: f64| {
+            let texts = drawn(&gauge(&json!({}), json!([{"value": 50}])), CHART, font_size);
+            texts.last().unwrap().1.h
+        };
+        assert_eq!([tall(12.0), tall(24.0)], [30.0, 60.0]);
+        assert!(
+            tall(30.0) > 60.0 && tall(48.0) >= tall(30.0) * 0.95,
+            "{} {}",
+            tall(30.0),
+            tall(48.0)
+        );
+        // A name that is placed is where it is placed, and the number under
+        // it grows no further than to it.
+        let placed = gauge(
+            &json!({"title": {"offsetCenter": [0, "70%"]}}),
+            json!([{"value": 50, "name": "Score"}]),
+        );
+        for font_size in sizes {
+            let texts = drawn(&placed, CHART, font_size);
+            none_on_another(&texts);
+            let name = texts.iter().find(|(t, _)| t == "Score").unwrap().1;
+            assert!((name.y + name.h / 2.0 - 305.0).abs() < 1e-3, "{name:?}");
+        }
+        // A size of its own is the author's.
+        let own = gauge(
+            &json!({"detail": {"fontSize": 20}}),
+            json!([{"value": 50, "name": "Score"}]),
+        );
+        assert_eq!(drawn(&own, CHART, 24.0).last().unwrap().1.h, 20.0);
+    }
+
+    #[test]
+    fn a_treemap_s_breadcrumb_takes_its_room_where_it_is() {
+        // The top and bottom of the nodes under a breadcrumb.
+        let nodes = |font_size: f64, breadcrumb: Value| {
+            let mut c = Chart::new();
+            c.set_theme(json!({ "fontSize": font_size }), false);
+            c.set_option(&treemap(json!({ "breadcrumb": breadcrumb })), true);
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            let all = c.layout().hits.iter().map(|h| match &h.shape {
+                HitShape::Rect(r) => *r,
+                other => panic!("a node is {other:?}"),
+            });
+            all.fold([f64::MAX, f64::MIN], |[y, end], r| {
+                [y.min(r.y), end.max(r.bottom())]
+            })
+        };
+        let (top, bottom) = (json!({"top": 20}), json!({}));
+        assert_eq!(nodes(12.0, top.clone()), nodes(12.0, bottom.clone()));
+        let [y, end] = nodes(12.0, bottom.clone());
+        assert_eq!(nodes(24.0, bottom), [y, end - 12.0]);
+        assert_eq!(nodes(24.0, top), [y + 12.0, end]);
+    }
+
+    #[test]
+    fn a_pie_s_items_meet_all_the_way_through_a_change() {
+        let mut c = Chart::new();
+        let data = |values: &[f64]| -> Value {
+            let named = values.iter().zip(["a", "b", "c", "d", "e"]);
+            named
+                .map(|(v, name)| json!({"name": name, "value": v}))
+                .collect()
+        };
+        // Too much of a least angle for four: they are as wide as each other.
+        c.set_option(
+            &json!({"legend": {}, "series": [{"type": "pie", "minAngle": 130, "data": data(&[1.0, 1.0, 1.0, 97.0])}]}),
+            true,
+        );
+        // How wide each item is, in degrees, having checked that they meet.
+        let widths = |c: &mut Chart, morph: f64| -> Vec<f64> {
+            let anim = Anim {
+                morph,
+                ..Anim::default()
+            };
+            c.build((400.0, 400.0), &Estimate, anim);
+            let mut last = -90f64.to_radians();
+            let mut out = Vec::new();
+            for h in &c.layout().hits {
+                let HitShape::Sector { a0, a1, .. } = h.shape else {
+                    panic!("an item is {:?}", h.shape)
+                };
+                assert!(
+                    (a0 - last).abs() < 1e-9,
+                    "{} starts at {a0}, not {last}",
+                    h.name
+                );
+                last = a1;
+                out.push((a1 - a0).to_degrees());
+            }
+            assert!(
+                (last - 270f64.to_radians()).abs() < 1e-9,
+                "{last} is not once round"
+            );
+            out
+        };
+        let near = |got: Vec<f64>, want: &[f64]| {
+            let same =
+                got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6);
+            assert!(same, "{got:?} is not {want:?}");
+        };
+        near(widths(&mut c, 1.0), &[90.0; 4]);
+        // One goes: the others take its place as it closes.
+        c.toggle_legend("d");
+        near(widths(&mut c, 0.0), &[90.0; 4]);
+        near(widths(&mut c, 0.5), &[105.0, 105.0, 105.0, 45.0]);
+        near(widths(&mut c, 0.999), &[119.97, 119.97, 119.97, 0.09]);
+        near(widths(&mut c, 1.0), &[120.0; 3]);
+        // And comes back as it went.
+        c.toggle_legend("d");
+        near(widths(&mut c, 0.5), &[105.0, 105.0, 105.0, 45.0]);
+        near(widths(&mut c, 1.0), &[90.0; 4]);
+        // One that is new opens where the others make room.
+        c.set_option(
+            &json!({"series": [{"minAngle": 0, "data": data(&[1.0, 1.0, 1.0, 1.0, 4.0])}]}),
+            false,
+        );
+        near(widths(&mut c, 0.5), &[67.5, 67.5, 67.5, 67.5, 90.0]);
+        near(widths(&mut c, 1.0), &[45.0, 45.0, 45.0, 45.0, 180.0]);
+    }
+
+    #[test]
+    fn the_readout_follows_the_theme_s_font_size() {
+        let readout = |font_size: f64| {
+            let mut c = Chart::new();
+            c.set_theme(json!({ "fontSize": font_size }), false);
+            c.set_option(&bars(), true);
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            c.pointer_move(Point::new(300.0, 200.0));
+            let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+            scene
+                .marks
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Text(t) if t.text == "20" => Some(t.size),
+                    _ => None,
+                })
+                .next_back()
+                .expect("the readout tells Tuesday's sales")
+        };
+        assert_eq!(readout(12.0), 14.0);
+        assert_eq!(readout(18.0), 21.0);
+    }
+
+    /// The first bar's box, of 1 beside 5000 with a `barMinHeight` of 4.
+    fn least_bar(value: f64, inverse: bool, across: bool, reveal: f64) -> Rect {
+        let value_axis = json!({"type": "value", "inverse": inverse});
+        let categories = json!({"type": "category", "data": ["Mon", "Tue"]});
+        let (x, y) = if across {
+            (value_axis, categories)
+        } else {
+            (categories, value_axis)
+        };
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({"xAxis": x, "yAxis": y, "series": [{"type": "bar", "barMinHeight": 4, "data": [value, 5000]}]}),
+            true,
+        );
+        c.build(
+            (600.0, 400.0),
+            &Estimate,
+            Anim {
+                reveal,
+                ..Anim::default()
+            },
+        );
+        match &c.layout().hits.iter().find(|h| h.index == 0).unwrap().shape {
+            HitShape::Rect(r) => *r,
+            other => panic!("a bar is {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_small_bar_is_as_high_as_bar_min_height() {
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} is not {b}");
+        let up = least_bar(1.0, false, false, 1.0);
+        near(up.h, 4.0);
+        // A value of nothing stands up from the axis too.
+        near(least_bar(0.0, false, false, 1.0).bottom(), up.bottom());
+        // On an axis turned over it hangs from the top, where zero is.
+        let down = least_bar(1.0, true, false, 1.0);
+        near(down.h, 4.0);
+        assert!(down.y < up.y - 100.0, "{down:?} hangs, {up:?} stands");
+        near(least_bar(1.0, false, true, 1.0).w, 4.0);
+        // It grows from the axis with the others.
+        let half = least_bar(1.0, false, false, 0.5);
+        near(half.h, 2.0);
+        near(half.bottom(), up.bottom());
+    }
+
+    /// Where ECharts draws them: each from its own value's start, so the
+    /// second covers the first.
+    #[test]
+    fn stacked_bars_at_the_least_height_start_at_their_values() {
+        let mut c = Chart::new();
+        let bar = |v: f64| json!({"type": "bar", "stack": "s", "barMinHeight": 4, "data": [v]});
+        c.set_option(
+            &json!({
+                "grid": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+                "xAxis": {"type": "category", "data": ["a"], "show": false},
+                "yAxis": {"min": 0, "max": 400, "show": false},
+                "series": [bar(1.0), bar(2.0)]
+            }),
+            true,
+        );
+        c.build((600.0, 400.0), &Estimate, Anim::default());
+        let ends: Vec<[f64; 2]> = c
+            .layout()
+            .hits
+            .iter()
+            .map(|h| match &h.shape {
+                HitShape::Rect(r) => [r.y, r.bottom()],
+                other => panic!("a bar is {other:?}"),
+            })
+            .collect();
+        assert_eq!(ends, [[396.0, 400.0], [395.0, 399.0]]);
+    }
+
+    #[test]
+    fn a_gauge_s_arc_goes_the_way_it_is_drawn() {
+        // How far from the arc's start a pointer at `value` stands, in degrees.
+        let along = |start: f64, end: f64, clockwise: bool, value: f64| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({"series": [{"type": "gauge", "startAngle": start, "endAngle": end,
+                    "clockwise": clockwise, "data": [{"value": 0}, {"value": value}]}]}),
+                true,
+            );
+            c.build((400.0, 400.0), &Estimate, Anim::default());
+            let at = |k: usize| match &c.layout().hits[k].shape {
+                HitShape::Sector { a0, a1, .. } => (a0 + a1) / 2.0,
+                other => panic!("a pointer is {other:?}"),
+            };
+            (at(1) - at(0)).to_degrees().round()
+        };
+        assert_eq!(along(90.0, 180.0, true, 100.0), 270.0);
+        assert_eq!(along(90.0, 180.0, false, 100.0), -90.0);
+        assert_eq!(along(0.0, 450.0, true, 100.0), 270.0);
+        assert_eq!(along(0.0, -720.0, true, 50.0), 180.0);
+    }
+
+    #[test]
+    fn a_smooth_line_is_described_between_its_values() {
+        let line = |smooth: Value| {
+            let mut c = Chart::new();
+            c.set_option(
+                &json!({
+                    "xAxis": {"type": "category", "data": ["a", "b", "c", "d", "e"]},
+                    "yAxis": {"min": 0},
+                    "series": [{"type": "line", "smooth": smooth, "data": [0, 0, 10, 0, 0]}]
+                }),
+                true,
+            );
+            c.build((600.0, 400.0), &Estimate, Anim::default());
+            c.describe()["lines"][0].clone()
+        };
+        let straight = line(json!(false));
+        assert_eq!(straight["seriesIndex"], 0);
+        assert_eq!(line(json!(true)), straight);
+        assert_eq!(line(json!(0.3)), straight);
+    }
+
+    #[test]
+    fn a_smooth_area_stands_on_the_smooth_line_below_it() {
+        let mut c = Chart::new();
+        c.set_option(
+            &json!({
+                "xAxis": {"type": "category", "data": ["a", "b", "c", "d"]}, "yAxis": {},
+                "series": [
+                    {"type": "line", "stack": "s", "smooth": true, "areaStyle": {}, "data": [1, 6, 2, 5]},
+                    {"type": "line", "stack": "s", "areaStyle": {}, "data": [2, 2, 2, 2]}
+                ]
+            }),
+            true,
+        );
+        let scene = c.build((600.0, 400.0), &Estimate, Anim::default());
+        let areas: Vec<Vec<Point>> = scene
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Path {
+                    path,
+                    fill: Some(_),
+                    stroke: None,
+                } => Some(path.points()),
+                _ => None,
+            })
+            .filter(|p| p.len() > 20)
+            .collect();
+        assert_eq!(areas.len(), 2, "both areas follow a curve");
+        // Every point along the lower one's top is on the upper one's foot.
+        let shared = areas[0]
+            .iter()
+            .filter(|p| {
+                areas[1]
+                    .iter()
+                    .any(|q| (p.x - q.x).abs() < 1e-6 && (p.y - q.y).abs() < 1e-6)
+            })
+            .count();
+        assert!(shared > 10, "{shared} points in common");
     }
 }

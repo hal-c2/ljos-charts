@@ -1,12 +1,14 @@
 # Sources:
 #   https://echarts.apache.org/en/option.html#series-line
 #   https://echarts.apache.org/en/option.html#series-line.smooth
+#   https://echarts.apache.org/en/option.html#series-line.smoothMonotone
 #   https://echarts.apache.org/en/option.html#series-line.step
 #   https://echarts.apache.org/en/option.html#xAxis.boundaryGap
 
 Feature: A line joins its points across the categories
   Each point sits in the middle of its category's band at the height of its value; the line
-  joins them straight, smoothly, or in steps. A point is something the pointer can rest on.
+  joins them straight, smoothly, or in steps. A smooth line bends between its points and never past
+  them: it stays between the values it joins. A point is something the pointer can rest on.
 
   Background:
     Given the demo "Line" in the light palette
@@ -46,3 +48,46 @@ Feature: A line joins its points across the categories
     And 1 second passes
     Then the chart describes "items.0.shape.cx" as 96
     And the chart describes "items.2.shape.cx" as 576
+
+  Scenario Outline: A smooth line stays between the values it joins
+    The chart describes the box its line is drawn in: 0 stands at 320 and 10 at 65.
+
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["Mon", "Tue", "Wed", "Thu", "Fri"]
+      }
+      ValueAxis {
+          min: 0
+      }
+      LineSeries {
+          smooth: <smooth>
+          values: [0, 0, 10, 0, 0]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "lines.0" as {"seriesIndex": 0, "x": 144, "y": 65, "width": 384, "height": 255}
+
+    Examples:
+      | smooth |
+      | true   |
+      | 0.3    |
+      | 1      |
+
+  Scenario: A smooth area stands on the axis
+    Given a chart of:
+      """qml
+      CategoryAxis {
+          categories: ["Mon", "Tue", "Wed", "Thu", "Fri"]
+      }
+      ValueAxis {
+          min: 0
+      }
+      AreaSeries {
+          smooth: true
+          smoothMonotone: "x"
+          values: [0, 0, 10, 0, 0]
+      }
+      """
+    And 1 second passes
+    Then the chart describes "lines.0" as {"x": 144, "y": 65, "width": 384, "height": 255}

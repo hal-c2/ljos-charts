@@ -39,18 +39,167 @@ struct E<'a> {
     ty: f64,
 }
 
+/// What `sankeyLayout.ts` places the nodes by, whatever the box.
+struct Flow {
+    node_w: f64,
+    gap: f64,
+    sort: bool,
+    /// `layoutIterations`.
+    rounds: usize,
+    max_depth: usize,
+    /// The nodes of each column that has any.
+    columns: Vec<Vec<usize>>,
+}
+
+impl Flow {
+    /// Places the nodes and the links on them in a box as long as the
+    /// columns are spread over and as wide as they are tall.
+    fn arrange(&self, nodes: &mut [N], edges: &mut [E], size: (f64, f64)) {
+        let (width, height) = size;
+        let (gap, columns) = (self.gap, self.columns.as_slice());
+        let kx = if self.max_depth > 0 {
+            (width - self.node_w) / self.max_depth as f64
+        } else {
+            0.0
+        };
+        for n in nodes.iter_mut() {
+            n.x = n.depth as f64 * kx;
+        }
+        let ky = columns
+            .iter()
+            .map(|c| {
+                let sum: f64 = c.iter().map(|&k| nodes[k].value).sum();
+                if sum > 0.0 {
+                    (height - (c.len() as f64 - 1.0) * gap) / sum
+                } else {
+                    f64::INFINITY
+                }
+            })
+            .fold(f64::INFINITY, f64::min);
+        let ky = if ky.is_finite() { ky.max(0.0) } else { 0.0 };
+        for c in columns {
+            for (i, &k) in c.iter().enumerate() {
+                nodes[k].y = i as f64;
+                nodes[k].dy = nodes[k].value * ky;
+            }
+        }
+        for e in edges.iter_mut() {
+            e.dy = e.value * ky;
+        }
+        let resolve = |nodes: &mut [N], columns: &[Vec<usize>]| {
+            for c in columns {
+                let mut c = c.clone();
+                if self.sort {
+                    c.sort_by(|a, b| nodes[*a].y.total_cmp(&nodes[*b].y));
+                }
+                let mut y0 = 0.0;
+                for &k in &c {
+                    if y0 - nodes[k].y > 0.0 {
+                        nodes[k].y = y0;
+                    }
+                    y0 = nodes[k].y + nodes[k].dy + gap;
+                }
+                let over = y0 - gap - height;
+                if over > 0.0 {
+                    let last = *c.last().unwrap_or(&0);
+                    nodes[last].y -= over;
+                    let mut y0 = nodes[last].y;
+                    for &k in c.iter().rev().skip(1) {
+                        let d = nodes[k].y + nodes[k].dy + gap - y0;
+                        if d > 0.0 {
+                            nodes[k].y -= d;
+                        }
+                        y0 = nodes[k].y;
+                    }
+                }
+            }
+        };
+        resolve(nodes, columns);
+        // A node of no value is left where it is first put.
+        let rounds = if nodes.iter().any(|n| n.value == 0.0) {
+            0
+        } else {
+            self.rounds
+        };
+        let center = |n: &N| n.y + n.dy / 2.0;
+        let mut alpha = 1.0;
+        for _ in 0..rounds {
+            alpha *= 0.99;
+            for c in columns.iter().rev() {
+                for &k in c {
+                    if nodes[k].outs.is_empty() {
+                        continue;
+                    }
+                    let (mut sum, mut w) = (0.0, 0.0);
+                    for &e in &nodes[k].outs {
+                        sum += center(&nodes[edges[e].to]) * edges[e].value;
+                        w += edges[e].value;
+                    }
+                    let y = if w > 0.0 {
+                        sum / w
+                    } else {
+                        nodes[k]
+                            .outs
+                            .iter()
+                            .map(|&e| center(&nodes[edges[e].to]))
+                            .sum::<f64>()
+                            / nodes[k].outs.len() as f64
+                    };
+                    let d = (y - center(&nodes[k])) * alpha;
+                    nodes[k].y += d;
+                }
+            }
+            resolve(nodes, columns);
+            for c in columns {
+                for &k in c {
+                    if nodes[k].ins.is_empty() {
+                        continue;
+                    }
+                    let (mut sum, mut w) = (0.0, 0.0);
+                    for &e in &nodes[k].ins {
+                        sum += center(&nodes[edges[e].from]) * edges[e].value;
+                        w += edges[e].value;
+                    }
+                    let y = if w > 0.0 {
+                        sum / w
+                    } else {
+                        nodes[k]
+                            .ins
+                            .iter()
+                            .map(|&e| center(&nodes[edges[e].from]))
+                            .sum::<f64>()
+                            / nodes[k].ins.len() as f64
+                    };
+                    let d = (y - center(&nodes[k])) * alpha;
+                    nodes[k].y += d;
+                }
+            }
+            resolve(nodes, columns);
+        }
+        for k in 0..nodes.len() {
+            let mut outs = nodes[k].outs.clone();
+            outs.sort_by(|a, b| nodes[edges[*a].to].y.total_cmp(&nodes[edges[*b].to].y));
+            let mut sy = 0.0;
+            for e in outs {
+                edges[e].sy = sy;
+                sy += edges[e].dy;
+            }
+            let mut ins = nodes[k].ins.clone();
+            ins.sort_by(|a, b| nodes[edges[*a].from].y.total_cmp(&nodes[edges[*b].from].y));
+            let mut ty = 0.0;
+            for e in ins {
+                edges[e].ty = ty;
+                ty += edges[e].dy;
+            }
+        }
+    }
+}
+
 pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &SeriesRef) {
     let opt = s.opt;
-    let b = boxed(
-        opt,
-        json!({"left": "5%", "top": "5%", "right": "20%", "bottom": "5%"}),
-        area,
-    );
     let vertical = text(opt, "orient") == Some("vertical");
     let node_w = num(opt, "nodeWidth").unwrap_or(20.0);
     let gap = num(opt, "nodeGap").unwrap_or(8.0);
-    let (width, height) = if vertical { (b.h, b.w) } else { (b.w, b.h) };
-
     let items = if opt.get("data").is_some() {
         list(opt, "data")
     } else {
@@ -195,147 +344,101 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             }
         }
     }
-    let kx = if max_depth > 0 {
-        (width - node_w) / max_depth as f64
-    } else {
-        0.0
-    };
-    for n in &mut nodes {
-        n.x = n.depth as f64 * kx;
-    }
     let mut columns: Vec<Vec<usize>> = vec![Vec::new(); max_depth + 1];
     for (k, n) in nodes.iter().enumerate() {
         columns[n.depth.min(max_depth)].push(k);
     }
     columns.retain(|c| !c.is_empty());
 
-    let ky = columns
-        .iter()
-        .map(|c| {
-            let sum: f64 = c.iter().map(|&k| nodes[k].value).sum();
-            if sum > 0.0 {
-                (height - (c.len() as f64 - 1.0) * gap) / sum
-            } else {
-                f64::INFINITY
-            }
+    let flow = Flow {
+        node_w,
+        gap,
+        sort: !matches!(opt.get("sort"), Some(Value::Null)),
+        rounds: num(opt, "layoutIterations").unwrap_or(32.0) as usize,
+        max_depth,
+        columns,
+    };
+    let label = at(opt, "label");
+    let label_pos =
+        text(opt, "label.position").unwrap_or(if vertical { "bottom" } else { "right" });
+    let label_show = flag(opt, "label.show").unwrap_or(true);
+    let rect_in = |b: Rect, n: &N| {
+        if vertical {
+            Rect::new(b.x + n.y, b.y + n.x, n.dy, node_w)
+        } else {
+            Rect::new(b.x + n.x, b.y + n.y, node_w, n.dy)
+        }
+    };
+    // The name of a node drawn at `r`.
+    let name_at = |r: Rect, name: &str, size: f32| {
+        let (at_p, align, baseline) = match label_pos {
+            "left" => (
+                Point::new(r.x - 5.0, r.y + r.h / 2.0),
+                Align::Right,
+                Baseline::Middle,
+            ),
+            "inside" => (
+                Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0),
+                Align::Center,
+                Baseline::Middle,
+            ),
+            "top" => (
+                Point::new(r.x + r.w / 2.0, r.y - 5.0),
+                Align::Center,
+                Baseline::Bottom,
+            ),
+            "bottom" => (
+                Point::new(r.x + r.w / 2.0, r.y + r.h + 5.0),
+                Align::Center,
+                Baseline::Top,
+            ),
+            _ => (
+                Point::new(r.x + r.w + 5.0, r.y + r.h / 2.0),
+                Align::Left,
+                Baseline::Middle,
+            ),
+        };
+        Text {
+            at: at_p,
+            text: name.to_owned(),
+            size,
+            color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
+            align,
+            baseline,
+            bold: false,
+            rotate: 0.0,
+        }
+    };
+    let mut arrange = |b: Rect, nodes: &mut [N]| {
+        let size = if vertical { (b.h, b.w) } else { (b.w, b.h) };
+        flow.arrange(nodes, &mut edges, size);
+    };
+    let own = boxed(
+        opt,
+        json!({"left": "5%", "top": "5%", "right": "20%", "bottom": "5%"}),
+        area,
+    );
+    let b = if label_show {
+        super::room(ctx, opt, label, area, own, |b, size| {
+            arrange(b, &mut nodes);
+            nodes
+                .iter()
+                .map(|n| {
+                    let r = rect_in(b, n);
+                    // The columns are spread over the box less a node's
+                    // width, so each is held that part of the way across
+                    // its nodes; along a column a node is by its middle.
+                    let t = n.depth as f64 / max_depth.max(1) as f64;
+                    let (u, v) = if vertical { (0.5, t) } else { (t, 0.5) };
+                    let held = Point::new(r.x + r.w * u, r.y + r.h * v);
+                    (held, name_at(r, &n.name, size))
+                })
+                .collect()
         })
-        .fold(f64::INFINITY, f64::min);
-    let ky = if ky.is_finite() { ky.max(0.0) } else { 0.0 };
-    for c in &columns {
-        for (i, &k) in c.iter().enumerate() {
-            nodes[k].y = i as f64;
-            nodes[k].dy = nodes[k].value * ky;
-        }
-    }
-    for e in &mut edges {
-        e.dy = e.value * ky;
-    }
-    let sort = !matches!(opt.get("sort"), Some(Value::Null));
-    let resolve = |nodes: &mut Vec<N>, columns: &[Vec<usize>]| {
-        for c in columns {
-            let mut c = c.clone();
-            if sort {
-                c.sort_by(|a, b| nodes[*a].y.total_cmp(&nodes[*b].y));
-            }
-            let mut y0 = 0.0;
-            for &k in &c {
-                if y0 - nodes[k].y > 0.0 {
-                    nodes[k].y = y0;
-                }
-                y0 = nodes[k].y + nodes[k].dy + gap;
-            }
-            let over = y0 - gap - height;
-            if over > 0.0 {
-                let last = *c.last().unwrap_or(&0);
-                nodes[last].y -= over;
-                let mut y0 = nodes[last].y;
-                for &k in c.iter().rev().skip(1) {
-                    let d = nodes[k].y + nodes[k].dy + gap - y0;
-                    if d > 0.0 {
-                        nodes[k].y -= d;
-                    }
-                    y0 = nodes[k].y;
-                }
-            }
-        }
-    };
-    resolve(&mut nodes, &columns);
-    let iterations = if nodes.iter().any(|n| n.value == 0.0) {
-        0
     } else {
-        num(opt, "layoutIterations").unwrap_or(32.0) as usize
+        own
     };
-    let center = |n: &N| n.y + n.dy / 2.0;
-    let mut alpha = 1.0;
-    for _ in 0..iterations {
-        alpha *= 0.99;
-        for c in columns.iter().rev() {
-            for &k in c {
-                if nodes[k].outs.is_empty() {
-                    continue;
-                }
-                let (mut sum, mut w) = (0.0, 0.0);
-                for &e in &nodes[k].outs {
-                    sum += center(&nodes[edges[e].to]) * edges[e].value;
-                    w += edges[e].value;
-                }
-                let y = if w > 0.0 {
-                    sum / w
-                } else {
-                    nodes[k]
-                        .outs
-                        .iter()
-                        .map(|&e| center(&nodes[edges[e].to]))
-                        .sum::<f64>()
-                        / nodes[k].outs.len() as f64
-                };
-                let d = (y - center(&nodes[k])) * alpha;
-                nodes[k].y += d;
-            }
-        }
-        resolve(&mut nodes, &columns);
-        for c in &columns {
-            for &k in c {
-                if nodes[k].ins.is_empty() {
-                    continue;
-                }
-                let (mut sum, mut w) = (0.0, 0.0);
-                for &e in &nodes[k].ins {
-                    sum += center(&nodes[edges[e].from]) * edges[e].value;
-                    w += edges[e].value;
-                }
-                let y = if w > 0.0 {
-                    sum / w
-                } else {
-                    nodes[k]
-                        .ins
-                        .iter()
-                        .map(|&e| center(&nodes[edges[e].from]))
-                        .sum::<f64>()
-                        / nodes[k].ins.len() as f64
-                };
-                let d = (y - center(&nodes[k])) * alpha;
-                nodes[k].y += d;
-            }
-        }
-        resolve(&mut nodes, &columns);
-    }
-    for k in 0..nodes.len() {
-        let mut outs = nodes[k].outs.clone();
-        outs.sort_by(|a, b| nodes[edges[*a].to].y.total_cmp(&nodes[edges[*b].to].y));
-        let mut sy = 0.0;
-        for e in outs {
-            edges[e].sy = sy;
-            sy += edges[e].dy;
-        }
-        let mut ins = nodes[k].ins.clone();
-        ins.sort_by(|a, b| nodes[edges[*a].from].y.total_cmp(&nodes[edges[*b].from].y));
-        let mut ty = 0.0;
-        for e in ins {
-            edges[e].ty = ty;
-            ty += edges[e].dy;
-        }
-    }
+    arrange(b, &mut nodes);
 
     // Node colours: along the palette by value.
     let (vmin, vmax) = nodes
@@ -439,55 +542,12 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             raw: e.item.get("value").cloned().unwrap_or(Value::Null).into(),
         });
     }
-    let label_show = flag(opt, "label.show").unwrap_or(true);
-    let size = ctx.font(at(opt, "label"), 12.0);
+    let size = ctx.font(label, ctx.theme.font_size);
     for (k, n) in nodes.iter().enumerate() {
-        let r = if vertical {
-            Rect::new(b.x + n.y, b.y + n.x, n.dy, node_w)
-        } else {
-            Rect::new(b.x + n.x, b.y + n.y, node_w, n.dy)
-        };
+        let r = rect_in(b, n);
         scene.rect(r, Fill::Solid(colors[k].faded(grow.max(0.0) as f32)));
         if label_show {
-            let pos =
-                text(opt, "label.position").unwrap_or(if vertical { "bottom" } else { "right" });
-            let (at_p, align, baseline) = match pos {
-                "left" => (
-                    Point::new(r.x - 5.0, r.y + r.h / 2.0),
-                    Align::Right,
-                    Baseline::Middle,
-                ),
-                "inside" => (
-                    Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0),
-                    Align::Center,
-                    Baseline::Middle,
-                ),
-                "top" => (
-                    Point::new(r.x + r.w / 2.0, r.y - 5.0),
-                    Align::Center,
-                    Baseline::Bottom,
-                ),
-                "bottom" => (
-                    Point::new(r.x + r.w / 2.0, r.y + r.h + 5.0),
-                    Align::Center,
-                    Baseline::Top,
-                ),
-                _ => (
-                    Point::new(r.x + r.w + 5.0, r.y + r.h / 2.0),
-                    Align::Left,
-                    Baseline::Middle,
-                ),
-            };
-            scene.text(Text {
-                at: at_p,
-                text: n.name.clone(),
-                size,
-                color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
-                align,
-                baseline,
-                bold: false,
-                rotate: 0.0,
-            });
+            scene.text(name_at(r, &n.name, size));
         }
         out.hits.push(Hit {
             series: s.index,

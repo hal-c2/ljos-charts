@@ -7,8 +7,8 @@
 //! ticks, labels, names, split lines), `src/coord/axisTickLabelBuilder.ts`
 //! (the automatic label interval), `src/layout/barGrid.ts`
 //! (`calcBarWidthAndOffset`, `layout`), `src/processor/dataStack.ts`
-//! (`samesign` stacking), `src/chart/line/LineView.ts` and `poly.ts`
-//! (segments, `smooth`, `step`, area), `src/chart/bar/BarView.ts`,
+//! (`samesign` stacking), `src/chart/line/LineView.ts`
+//! (segments, `step`, area; `poly.ts`'s curves are in `curve.rs`), `src/chart/bar/BarView.ts`,
 //! `src/chart/scatter/ScatterView.ts` and `src/util/symbol.ts`; candlestick
 //! from `src/chart/candlestick/candlestickLayout.ts`, `CandlestickSeries.ts`
 //! and `CandlestickView.ts`; boxplot from `src/chart/boxplot/boxplotLayout.ts`,
@@ -16,11 +16,12 @@
 //! `src/chart/heatmap/HeatmapView.ts` and `HeatmapSeries.ts`.
 
 use crate::color::Color;
+use crate::curve::{self, Smoothing};
 use crate::data::{Cell, Shape, dataset_series_name};
 use crate::layout::{Fields, parse_date, place, template, time_label, value_label};
 use crate::model::{
-    AxisInfo, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout, PointRun,
-    Raw, RunPoint, SeriesRef, Track, fill_of,
+    AxisInfo, AxisLabel, Ctx, GridInfo, Held, Hit, HitShape, ItemExtras, Label, LabelShown, Layout,
+    PointRun, Raw, RunPoint, SeriesRef, Track, fill_of,
 };
 use crate::number::{js_number, parse_percent};
 use crate::option::{at, flag, list, num, text};
@@ -618,8 +619,39 @@ fn grid<'a>(
         scales.insert(def.key.clone(), scale);
     }
 
-    // The grid's rectangle, with room for labels when asked.
-    let grid_defaults = json!({"left": "15%", "top": 65, "right": "10%", "bottom": 80});
+    // The grid's rectangle.
+    let (top, bottom) = crate::component::margins(ctx, 65.0, 80.0);
+    // Lines of the axes' own text over and under the plot, each as much
+    // taller as the theme's text is: the labels of an axis there and a name
+    // beyond them, and a vertical axis's name over the plot.
+    let more = f64::from((ctx.theme.font_size - 12.0).max(0.0));
+    let middle = |a: &AxisDef| matches!(text(a.opt, "nameLocation"), Some("middle" | "center"));
+    let named = |a: &AxisDef| {
+        flag(a.opt, "show").unwrap_or(true) && text(a.opt, "name").is_some_and(|n| !n.is_empty())
+    };
+    let (mut lines_over, mut lines_under) = (0.0f64, 1.0f64);
+    for a in xs.iter().filter(|a| axis_grid(a.opt) == g) {
+        let lines = 1.0 + f64::from(u8::from(named(a) && middle(a)));
+        if !matches!(position(a), Side::Top) {
+            lines_under = lines_under.max(lines);
+        } else if flag(a.opt, "show").unwrap_or(true) {
+            lines_over = lines_over.max(lines);
+        }
+    }
+    let over = |a: &AxisDef| {
+        let start = text(a.opt, "nameLocation") == Some("start");
+        !middle(a) && start == flag(a.opt, "inverse").unwrap_or(false)
+    };
+    if ys
+        .iter()
+        .any(|a| axis_grid(a.opt) == g && named(a) && over(a))
+    {
+        lines_over = lines_over.max(1.0);
+    }
+    let grid_defaults = json!({
+        "left": "15%", "top": top + more * lines_over,
+        "right": "10%", "bottom": bottom + more * lines_under,
+    });
     let mut gopt = grid_defaults;
     if let (Value::Object(d), Value::Object(o)) = (&mut gopt, grid_opt) {
         for (k, v) in o {
@@ -673,16 +705,19 @@ fn grid<'a>(
     };
     // How each axis shows its labels on the grid it ends with.
     let mut plans: HashMap<String, Plan> = HashMap::new();
-    if flag(grid_opt, "containLabel").unwrap_or(false) && rect.w >= 1.0 && rect.h >= 1.0 {
-        // The grid shrinks so that every label its axes draw stays inside
-        // the margins, as ECharts 6's `outerBounds` keeps them: beside an
-        // axis for the room its labels take, and along it for the half of
-        // an end label centred on the grid's first or last tick. A label
-        // sits at a fixed share of the grid's width or height (a category's
-        // band, the side its axis is on, or the other axis's zero it
-        // crosses at) and reaches a fixed distance either side of that, so
-        // the widest grid that holds every label is solved for directly,
-        // one direction at a time.
+    // The labels of a grid that was found to hold them all as it was.
+    let mut held: HashMap<String, Vec<Text>> = HashMap::new();
+    if rect.w >= 1.0 && rect.h >= 1.0 {
+        // The grid shrinks so that all the text its axes draw stays inside:
+        // with `containLabel` every label inside the margins, and else, as
+        // ECharts 6's `outerBoundsMode: 'auto'`, every label and name inside
+        // the chart. Beside an axis that is the room its labels take, and
+        // along it the half of an end label centred on the grid's first or
+        // last tick. A label sits at a fixed share of the grid's width or
+        // height (a category's band, the side its axis is on, or the other
+        // axis's zero it crosses at) and reaches a fixed distance either
+        // side of that, so the widest grid that holds every label is solved
+        // for directly, one direction at a time.
         //
         // Only which labels are drawn, and whether they are turned, depends
         // on the grid's size: an automatic interval keeps fewer labels on a
@@ -691,6 +726,7 @@ fn grid<'a>(
         // once seen, so the plans only move one way and the passes end; the
         // grid drawn is the one solved for the labels it draws.
         let outer = rect;
+        let contain = flag(grid_opt, "containLabel").unwrap_or(false);
         let mut infos = infos_at(rect);
         for def in on_grid() {
             plans.insert(def.key.clone(), plan(ctx, def, &infos[&def.key], Plan::ANY));
@@ -727,12 +763,24 @@ fn grid<'a>(
                     None if far => 1.0,
                     None => 0.0,
                 };
-                for label in axis_labels(ctx, def, info, rect, zero, plans[&def.key]) {
-                    let b = label_box(ctx, &label);
-                    let (a_at, a_lo, a_hi, s_lo, s_hi) = if def.x {
-                        (label.at.x, b.x, b.right(), b.y, b.bottom())
+                let labels = axis_labels(ctx, def, info, rect, zero, plans[&def.key]);
+                let name = if contain {
+                    None
+                } else {
+                    axis_name(ctx, def, info, rect, zero, &labels)
+                };
+                // Where along the axis each is tied to it: a label at its
+                // tick, a name at the end or the middle it stands by.
+                let texts = labels
+                    .iter()
+                    .map(|t| (t, if def.x { t.at.x } else { t.at.y }, inside))
+                    .chain(name.as_ref().map(|(t, by)| (t, *by, false)));
+                for (label, a_at, inside) in texts {
+                    let b = label_box(ctx, label);
+                    let (a_lo, a_hi, s_lo, s_hi) = if def.x {
+                        (b.x, b.right(), b.y, b.bottom())
                     } else {
-                        (label.at.y, b.y, b.bottom(), b.x, b.right())
+                        (b.y, b.bottom(), b.x, b.right())
                     };
                     along.push(Reach::at(
                         (a_at - a_start) / a_len,
@@ -758,10 +806,22 @@ fn grid<'a>(
                     }
                     beside.push(reach);
                 }
+                held.insert(def.key.clone(), labels);
             }
-            let (x, w) = fit(&across, outer.x, outer.w);
-            let (y, h) = fit(&down, outer.y, outer.h);
-            rect = Rect::new(x, y, w, h);
+            let ((x, w), (y, h)) = if contain {
+                (fit(&across, outer.x, outer.w), fit(&down, outer.y, outer.h))
+            } else {
+                (
+                    hold(&across, (outer.x, outer.w), (area.x, area.w)),
+                    hold(&down, (outer.y, outer.h), (area.y, area.h)),
+                )
+            };
+            let found = Rect::new(x, y, w, h);
+            if found == rect {
+                break;
+            }
+            held.clear();
+            rect = found;
             infos = infos_at(rect);
             let next: HashMap<String, Plan> = on_grid()
                 .map(|def| {
@@ -816,10 +876,17 @@ fn grid<'a>(
             .get(&def.key)
             .copied()
             .unwrap_or_else(|| plan(ctx, def, &infos[&def.key], Plan::ANY));
-        let labels = axis_labels(ctx, def, &infos[&def.key], rect, zero, plan);
+        let labels = held
+            .remove(&def.key)
+            .unwrap_or_else(|| axis_labels(ctx, def, &infos[&def.key], rect, zero, plan));
         let boxes = labels
             .iter()
-            .map(|t| (t.text.clone(), label_box(ctx, t), t.rotate))
+            .map(|t| AxisLabel {
+                text: t.text.clone(),
+                bounds: label_box(ctx, t),
+                turn: t.rotate,
+                size: t.size,
+            })
             .collect();
         draw_axis(
             ctx,
@@ -851,6 +918,22 @@ fn grid<'a>(
     let grow = ctx.grow();
     let reveal = reveal_rect(rect, &laid, grow);
     let mut tracks = Vec::new();
+    // An area's foot is smoothed as much as the series before it in the stack,
+    // on whichever side of zero that is, and along the area's own
+    // `smoothMonotone`: ECharts' `stackedOnSeries` and `stackedOnSmooth`.
+    let foot = |li: usize| {
+        let stack = text(laid[li].s.opt, "stack")?;
+        let axes = |l: &Laid| (axis_of(l, true), axis_of(l, false));
+        let on = axes(&laid[li]);
+        let below = laid[..li]
+            .iter()
+            .rev()
+            .find(|b| b.s.visible && text(b.s.opt, "stack") == Some(stack) && axes(b) == on)?;
+        (below.s.kind == "line").then(|| Smoothing {
+            monotone: Smoothing::of(laid[li].s.opt).monotone,
+            ..Smoothing::of(below.s.opt)
+        })
+    };
     for &li in &order {
         let l = &laid[li];
         if !l.s.visible {
@@ -914,7 +997,16 @@ fn grid<'a>(
                 &mut track,
             ),
             "line" => draw_line(
-                ctx, scene, out, l, rect, reveal, value_base, &point, &mut track,
+                ctx,
+                scene,
+                out,
+                l,
+                foot(li).unwrap_or_default(),
+                rect,
+                reveal,
+                value_base,
+                &point,
+                &mut track,
             ),
             "candlestick" | "k" => {
                 let width = candle_width(l, &infos[&base_key]);
@@ -1293,7 +1385,7 @@ fn split_lines(ctx: &Ctx, scene: &mut Scene, def: &AxisDef, info: &AxisInfo, rec
             (Point::new(rect.x, p), Point::new(rect.right(), p))
         };
         if dashed {
-            scene.dashed(a, b, stroke, [5.0, 5.0])
+            scene.dashed(&[a, b], stroke, [5.0, 5.0])
         } else {
             scene.line(a, b, stroke)
         }
@@ -1410,10 +1502,10 @@ fn axis_labels(
 /// its base, at a fixed `share` of the grid's length, by `before` towards
 /// the start and `after` towards the end. `None` holds that edge free.
 #[derive(Clone, Copy, Debug)]
-struct Reach {
-    share: f64,
-    before: Option<f64>,
-    after: Option<f64>,
+pub(crate) struct Reach {
+    pub share: f64,
+    pub before: Option<f64>,
+    pub after: Option<f64>,
 }
 
 impl Reach {
@@ -1421,7 +1513,7 @@ impl Reach {
     /// `share` of a grid running `len` from `start`. A box set off from its
     /// base by a fixed distance (an axis's offset, a label's margin) reaches
     /// that much further on one side and less on the other.
-    fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
+    pub fn at(share: f64, start: f64, len: f64, lo: f64, hi: f64) -> Self {
         let base = start + share * len;
         Reach {
             share,
@@ -1447,6 +1539,52 @@ fn fit(reaches: &[Reach], start: f64, len: f64) -> (f64, f64) {
     #[cfg(test)]
     MOST.with(|m| m.set(m.get().max((WORK.with(|w| w.get()) - before, kept.len()))));
     fitted.unwrap_or((start, len))
+}
+
+/// The least part of its own length [`hold`] leaves a grid, ECharts'
+/// `outerBoundsClampWidth` and `outerBoundsClampHeight`.
+pub(crate) const CLAMP: f64 = 0.25;
+
+/// The longest part of `grid` (its start and length) that keeps every reach
+/// inside `chart`, and `grid` itself where all of them are already. Text
+/// the chart has no room for leaves a quarter of the grid, off the sides it
+/// reaches past, as `expandOrShrinkRect` does.
+pub(crate) fn hold(reaches: &[Reach], grid: (f64, f64), chart: (f64, f64)) -> (f64, f64) {
+    let (start, len) = grid;
+    let before = start - chart.0;
+    let after = chart.0 + chart.1 - (start + len);
+    let mut past = (0f64, 0f64);
+    let mut inner = Vec::with_capacity(reaches.len());
+    for r in reaches {
+        let r = Reach {
+            share: r.share,
+            before: r.before.map(|by| by - before),
+            after: r.after.map(|by| by - after),
+        };
+        // How much shorter the grid is once this side is inside, were it
+        // moved on that side only.
+        let shorter = |by: Option<f64>, share: f64| {
+            let over = by.map_or(0.0, |by| by - share * len);
+            if over > 0.0 && 1.0 - share > 1e-4 {
+                over / (1.0 - share)
+            } else {
+                over
+            }
+        };
+        past.0 = past.0.max(shorter(r.before, r.share));
+        past.1 = past.1.max(shorter(r.after, 1.0 - r.share));
+        inner.push(r);
+    }
+    if past.0 <= 0.0 && past.1 <= 0.0 {
+        return grid;
+    }
+    match solve(&inner, start, len) {
+        Some((s, w)) if w >= CLAMP * len => (s, w),
+        _ => {
+            let w = CLAMP * len;
+            (start + (len - w) * past.0 / (past.0 + past.1), w)
+        }
+    }
 }
 
 /// A bound on the grid as a line in its length `w`: how far it needs the
@@ -1643,7 +1781,7 @@ pub(crate) fn take_work() -> usize {
 
 /// The box a label covers, a line as tall as its size, turned about its
 /// anchor as it is drawn.
-fn label_box(ctx: &Ctx, t: &Text) -> Rect {
+pub(crate) fn label_box(ctx: &Ctx, t: &Text) -> Rect {
     // Each line counts as tall as the backend sets its lines apart.
     let lines = lines(&t.text);
     let w = lines
@@ -1764,82 +1902,98 @@ fn draw_axis(
             scene.line(a, b, stroke);
         }
     }
-    let size = ctx.font(at(def.opt, "axisLabel"), theme.font_size);
-    let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
-    let rotate = num(def.opt, "axisLabel.rotate").unwrap_or(0.0).to_radians();
-    let mut extent = 0.0f64;
+    let name = axis_name(ctx, def, info, rect, zero, &labels);
     for label in labels {
-        let w = ctx.measure.width(&label.text, size, false);
-        extent = extent.max(if def.x {
-            f64::from(size) + w * rotate.sin().abs()
-        } else {
-            w
-        });
         scene.text(label);
     }
-    if let Some(name) = text(def.opt, "name").filter(|n| !n.is_empty()) {
-        let gap = num(def.opt, "nameGap").unwrap_or(15.0);
-        let nsize = ctx.font(at(def.opt, "nameTextStyle"), theme.font_size);
-        let color =
-            crate::option::color(def.opt, "nameTextStyle.color").unwrap_or(theme.text_secondary);
-        let loc = text(def.opt, "nameLocation").unwrap_or("end");
-        let (first, last) = (info.start, info.end);
-        let t = match loc {
-            "start" => first,
-            "middle" | "center" => (first + last) / 2.0,
-            _ => last,
-        };
-        let dir_along = if last >= first { 1.0 } else { -1.0 };
-        let mut txt = Text {
-            at: Point::new(0.0, 0.0),
-            text: name.to_owned(),
-            size: nsize,
-            color,
-            align: Align::Center,
-            baseline: Baseline::Middle,
-            bold: false,
-            rotate: 0.0,
-        };
-        match (def.x, loc) {
-            (true, "middle" | "center") => {
-                txt.at = Point::new(
-                    t,
-                    c + out_dir * (gap + extent.max(f64::from(size)) + margin),
-                );
-                txt.baseline = if out_dir > 0.0 {
-                    Baseline::Top
-                } else {
-                    Baseline::Bottom
-                };
-            }
-            (true, "start") => {
-                txt.at = Point::new(t - dir_along * gap, c);
-                txt.align = Align::Right;
-            }
-            (true, _) => {
-                txt.at = Point::new(t + dir_along * gap, c);
-                txt.align = Align::Left;
-            }
-            (false, "middle" | "center") => {
-                txt.at = Point::new(c + out_dir * (gap + extent + margin), t);
-                txt.rotate = std::f64::consts::FRAC_PI_2 * out_dir.signum();
-                txt.rotate = if out_dir < 0.0 {
-                    -std::f64::consts::FRAC_PI_2
-                } else {
-                    std::f64::consts::FRAC_PI_2
-                };
-            }
-            (false, "start") => {
-                txt.at = Point::new(c, t - dir_along * gap);
-                txt.baseline = Baseline::Top;
-            }
-            (false, _) => {
-                txt.at = Point::new(c, t + dir_along * gap);
-                txt.baseline = Baseline::Bottom;
-            }
-        }
-        scene.text(txt);
+    if let Some((name, _)) = name {
+        scene.text(name);
     }
+}
+
+/// An axis's name as it is drawn beyond its `labels`, with where along the
+/// axis it stands by: one of the ends, or the middle.
+fn axis_name(
+    ctx: &Ctx,
+    def: &AxisDef,
+    info: &AxisInfo,
+    rect: Rect,
+    zero: Option<f64>,
+    labels: &[Text],
+) -> Option<(Text, f64)> {
+    if !flag(def.opt, "show").unwrap_or(true) {
+        return None;
+    }
+    let name = text(def.opt, "name").filter(|n| !n.is_empty())?;
+    let theme = ctx.theme;
+    let c = crisp(zero.unwrap_or_else(|| edge(def, rect)), line_width(def));
+    let out_dir = match position(def) {
+        Side::Bottom | Side::Right => 1.0,
+        Side::Top | Side::Left => -1.0,
+    };
+    let size = f64::from(ctx.font(at(def.opt, "axisLabel"), theme.font_size));
+    let margin = num(def.opt, "axisLabel.margin").unwrap_or(8.0);
+    let extent = labels
+        .iter()
+        .map(|label| {
+            let w = ctx.measure.width(&label.text, label.size, false);
+            if def.x {
+                size + w * label.rotate.sin().abs()
+            } else {
+                w
+            }
+        })
+        .fold(0.0, f64::max);
+    let gap = num(def.opt, "nameGap").unwrap_or(15.0);
+    let loc = text(def.opt, "nameLocation").unwrap_or("end");
+    let (first, last) = (info.start, info.end);
+    let t = match loc {
+        "start" => first,
+        "middle" | "center" => (first + last) / 2.0,
+        _ => last,
+    };
+    let dir_along = if last >= first { 1.0 } else { -1.0 };
+    let mut txt = Text {
+        at: Point::new(0.0, 0.0),
+        text: name.to_owned(),
+        size: ctx.font(at(def.opt, "nameTextStyle"), theme.font_size),
+        color: crate::option::color(def.opt, "nameTextStyle.color").unwrap_or(theme.text_secondary),
+        align: Align::Center,
+        baseline: Baseline::Middle,
+        bold: false,
+        rotate: 0.0,
+    };
+    match (def.x, loc) {
+        (true, "middle" | "center") => {
+            txt.at = Point::new(t, c + out_dir * (gap + extent.max(size) + margin));
+            txt.baseline = if out_dir > 0.0 {
+                Baseline::Top
+            } else {
+                Baseline::Bottom
+            };
+        }
+        (true, "start") => {
+            txt.at = Point::new(t - dir_along * gap, c);
+            txt.align = Align::Right;
+        }
+        (true, _) => {
+            txt.at = Point::new(t + dir_along * gap, c);
+            txt.align = Align::Left;
+        }
+        (false, "middle" | "center") => {
+            txt.at = Point::new(c + out_dir * (gap + extent + margin), t);
+            txt.rotate = std::f64::consts::FRAC_PI_2.copysign(out_dir);
+        }
+        (false, "start") => {
+            txt.at = Point::new(c, t - dir_along * gap);
+            txt.baseline = Baseline::Top;
+        }
+        (false, _) => {
+            txt.at = Point::new(c, t + dir_along * gap);
+            txt.baseline = Baseline::Bottom;
+        }
+    }
+    Some((txt, t))
 }
 
 /// `calcBarWidthAndOffset`: per bar series, its width and its offset from the band's centre.
@@ -2054,21 +2208,22 @@ fn draw_bars(
         let p1 = point(it.base, v);
         let style = l.styles.get(k).and_then(|s| s.get("itemStyle"));
         let (mut r, bg_rect) = if l.base_is_y {
-            let mut x1 = p0.x + (p1.x - p0.x) * grow;
-            if (x1 - p0.x).abs() < min_height {
-                x1 = p0.x + min_height * (v - from).signum();
+            let mut long = p1.x - p0.x;
+            if long.abs() < min_height {
+                long = if long < 0.0 { -min_height } else { min_height };
             }
             (
-                Rect::new(p0.x, lo_b, x1 - p0.x, sign * width),
+                Rect::new(p0.x, lo_b, long * grow, sign * width),
                 Rect::new(rect.x, lo_b, rect.w, sign * width),
             )
         } else {
-            let mut y1 = p0.y + (p1.y - p0.y) * grow;
-            if (y1 - p0.y).abs() < min_height {
-                y1 = p0.y - min_height * (v - from).signum();
+            // Up for a value of nothing, as ECharts has it.
+            let mut long = p1.y - p0.y;
+            if long.abs() < min_height {
+                long = if long <= 0.0 { -min_height } else { min_height };
             }
             (
-                Rect::new(lo_b, p0.y, sign * width, y1 - p0.y),
+                Rect::new(lo_b, p0.y, sign * width, long * grow),
                 Rect::new(lo_b, rect.y, sign * width, rect.h),
             )
         };
@@ -2387,43 +2542,6 @@ fn bar_label(
     shown
 }
 
-/// `smooth`, as `poly.ts` draws it: control points along the neighbours' direction.
-fn smooth_path(points: &[Point], smooth: f64, path: &mut Path) {
-    if points.is_empty() {
-        return;
-    }
-    path.move_to(points[0]);
-    for i in 1..points.len() {
-        let p0 = points[i - 1];
-        let p1 = points[i];
-        let prev = if i >= 2 { points[i - 2] } else { p0 };
-        let next = if i + 1 < points.len() {
-            points[i + 1]
-        } else {
-            p1
-        };
-        let cp = |p: Point, a: Point, b: Point, sign: f64| {
-            let (vx, vy) = (b.x - a.x, b.y - a.y);
-            let d0 = ((p.x - a.x).powi(2) + (p.y - a.y).powi(2)).sqrt();
-            let d1 = ((b.x - p.x).powi(2) + (b.y - p.y).powi(2)).sqrt();
-            let ratio = if d0 + d1 == 0.0 {
-                0.5
-            } else if sign > 0.0 {
-                d1 / (d0 + d1)
-            } else {
-                d0 / (d0 + d1)
-            };
-            Point::new(
-                p.x + sign * vx * smooth * ratio,
-                p.y + sign * vy * smooth * ratio,
-            )
-        };
-        let c1 = cp(p0, prev, p1, 1.0);
-        let c2 = cp(p1, p0, next, -1.0);
-        path.cubic_to(c1, c2, p1);
-    }
-}
-
 fn step_points(points: &[Point], step: &str, base_is_y: bool) -> Vec<Point> {
     let mut out = Vec::with_capacity(points.len() * 2);
     for (i, p) in points.iter().enumerate() {
@@ -2461,6 +2579,7 @@ fn draw_line(
     scene: &mut Scene,
     out: &mut Layout,
     l: &Laid,
+    foot: Smoothing,
     rect: Rect,
     reveal: Rect,
     value_base: f64,
@@ -2471,11 +2590,7 @@ fn draw_line(
     let color = l.s.color;
     let width = num(l.s.opt, "lineStyle.width").unwrap_or(2.0);
     let line_color = crate::option::color(l.s.opt, "lineStyle.color").unwrap_or(color);
-    let smooth = match l.s.opt.get("smooth") {
-        Some(Value::Bool(true)) => 0.5,
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
-        _ => 0.0,
-    };
+    let smoothing = Smoothing::of(l.s.opt);
     let step = match l.s.opt.get("step") {
         Some(Value::Bool(true)) => Some("start"),
         Some(Value::String(s)) => Some(s.as_str()),
@@ -2538,7 +2653,11 @@ fn draw_line(
         runs.last_mut().unwrap().push((top, bottom));
     }
     let opacity = num(l.s.opt, "lineStyle.opacity").unwrap_or(1.0) as f32;
-    let dashed = text(l.s.opt, "lineStyle.type").filter(|t| *t != "solid");
+    let dash = text(l.s.opt, "lineStyle.type")
+        .filter(|t| *t != "solid")
+        .map(|t| [if t == "dotted" { width } else { width * 4.0 }, width * 2.0]);
+    // Where the line is drawn, for whoever observes the chart.
+    let mut extent: Option<Rect> = None;
     for run in runs.iter().filter(|r| !r.is_empty()) {
         let tops: Vec<Point> = run.iter().map(|p| p.0).collect();
         let tops = match step {
@@ -2546,21 +2665,16 @@ fn draw_line(
             None => tops,
         };
         if let Some(a) = area {
-            let mut poly = tops.clone();
-            let bottoms: Vec<Point> = run.iter().rev().map(|p| p.1).collect();
+            let mut poly = smoothing.line(&tops);
+            let bottoms: Vec<Point> = run.iter().map(|p| p.1).collect();
             let bottoms = match step {
-                Some(s) => {
-                    let mut b: Vec<Point> = run.iter().map(|p| p.1).collect();
-                    b = step_points(&b, s, l.base_is_y);
-                    b.reverse();
-                    b
-                }
-                None => bottoms,
+                Some(s) => step_points(&bottoms, s, l.base_is_y),
+                None => foot.line(&bottoms),
             };
-            poly.extend(bottoms);
+            poly.extend(bottoms.into_iter().rev());
             let poly = clip_polygon(&poly, &bounds);
             if poly.len() > 2 {
-                let bbox = bbox_of(&poly);
+                let bbox = curve::box_of(poly.iter().copied());
                 let fill = fill_of(a.get("color"), bbox, color);
                 let op = num(a, "opacity").unwrap_or(0.7) as f32;
                 let mut path = Path::polyline(&poly);
@@ -2573,26 +2687,34 @@ fn draw_line(
                 color: line_color.faded(opacity),
                 width,
             };
-            for piece in clip_polyline(&tops, &bounds) {
-                let mut path = Path::new();
-                if smooth > 0.0 && step.is_none() {
-                    smooth_path(&piece, smooth, &mut path);
-                } else if let Some(t) = dashed {
-                    let dash = if t == "dotted" {
-                        [width, width * 2.0]
-                    } else {
-                        [width * 4.0, width * 2.0]
-                    };
-                    for w in piece.windows(2) {
-                        scene.dashed(w[0], w[1], stroke, dash);
+            let mut drawn = |r: Rect| extent = Some(extent.map_or(r, |e| e.union(&r)));
+            if smoothing.is_straight() {
+                for piece in clip_polyline(&tops, &bounds) {
+                    drawn(curve::box_of(piece.iter().copied()));
+                    match dash {
+                        Some(dash) => scene.dashed(&piece, stroke, dash),
+                        None => scene.stroke_path(Path::polyline(&piece), stroke),
                     }
-                    continue;
-                } else {
-                    path = Path::polyline(&piece);
                 }
-                scene.stroke_path(path, stroke);
+            } else {
+                // The whole curve, then cut: cut first, it would bend anew
+                // with each step of the entrance and at a window's edge.
+                for piece in curve::clip(&smoothing.curve(&tops), &bounds) {
+                    for c in &piece {
+                        drawn(c.bounds());
+                    }
+                    match dash {
+                        Some(dash) => {
+                            scene.dashed(&curve::flatten(piece[0].from, &piece), stroke, dash)
+                        }
+                        None => scene.stroke_path(curve::path(&piece), stroke),
+                    }
+                }
             }
         }
+    }
+    if let Some(r) = extent {
+        out.lines.push((l.s.index, r));
     }
 
     // Symbols, unless too many to see.
@@ -2679,17 +2801,6 @@ fn symbol_size(opt: &Value, default: f64) -> f64 {
         Some(Value::Array(a)) => a.first().and_then(Value::as_f64).unwrap_or(default),
         _ => default,
     }
-}
-
-fn bbox_of(points: &[Point]) -> Rect {
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for p in points {
-        x0 = x0.min(p.x);
-        y0 = y0.min(p.y);
-        x1 = x1.max(p.x);
-        y1 = y1.max(p.y);
-    }
-    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 /// `createSymbol` for the built-in symbols.

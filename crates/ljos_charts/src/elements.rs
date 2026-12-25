@@ -546,9 +546,35 @@ macro_rules! axis {
                 /// shows every one, 1 every other. Unset, as many as fit.
                 label_interval: Option<i32> => "axisLabel.interval",
                 label_formatter: Option<String> => "axisLabel.formatter",
+                /// The labels' text size, in place of the chart's.
+                label_size: Option<f64> => "axisLabel.fontSize",
+                label_color: Option<String> => "axisLabel.color",
+                /// How far the labels are from the axis line (8).
+                label_margin: Option<f64> => "axisLabel.margin",
+                /// The labels on the plot's side of the line.
+                labels_inside: Option<bool> => "axisLabel.inside",
                 labels_visible: Option<bool> => "axisLabel.show",
                 ticks_visible: Option<bool> => "axisTick.show",
+                /// The ticks on the plot's side of the line.
+                ticks_inside: Option<bool> => "axisTick.inside",
+                tick_length: Option<f64> => "axisTick.length",
+                tick_color: Option<String> => "axisTick.lineStyle.color",
                 line_visible: Option<bool> => "axisLine.show",
+                line_color: Option<String> => "axisLine.lineStyle.color",
+                line_width: Option<f64> => "axisLine.lineStyle.width",
+                /// The line crosses the other axis at its zero, where that is
+                /// in view (true), or stays at the plot's edge.
+                on_zero: Option<bool> => "axisLine.onZero",
+                split_line_color: Option<String> => "splitLine.lineStyle.color",
+                split_line_width: Option<f64> => "splitLine.lineStyle.width",
+                /// `solid` or `dashed`.
+                split_line_type: Option<String> => "splitLine.lineStyle.type",
+                /// How far the name is from the axis (15).
+                name_gap: Option<f64> => "nameGap",
+                name_size: Option<f64> => "nameTextStyle.fontSize",
+                name_color: Option<String> => "nameTextStyle.color",
+                /// Whether the axis is drawn at all; its scale stays.
+                visible: Option<bool> => "show",
                 /// The plot area this axis belongs to; the first by default.
                 plot_area: Option<ObjectId> => "@",
                 $( $(#[$fdoc])* $field : $ty => $path ),*
@@ -567,6 +593,13 @@ element! {
         right: Option<String> => "right",
         bottom: Option<String> => "bottom",
         text_align: Option<String> => "textAlign",
+        text_size: Option<f64> => "textStyle.fontSize",
+        text_color: Option<String> => "textStyle.color",
+        subtext_size: Option<f64> => "subtextStyle.fontSize",
+        subtext_color: Option<String> => "subtextStyle.color",
+        /// Between the title and the text under it (10).
+        item_gap: Option<f64> => "itemGap",
+        visible: Option<bool> => "show",
     }
 }
 
@@ -595,6 +628,13 @@ element! {
         scroll_index: Option<f64> => "scrollDataIndex",
         /// The page text: `{current}` and `{total}` stand for the pages.
         page_formatter: Option<String> => "pageFormatter",
+        text_size: Option<f64> => "textStyle.fontSize",
+        text_color: Option<String> => "textStyle.color",
+        /// The size of the mark before each name (25 by 14).
+        item_width: Option<f64> => "itemWidth",
+        item_height: Option<f64> => "itemHeight",
+        padding: Option<f64> => "padding",
+        visible: Option<bool> => "show",
     }
 }
 
@@ -607,6 +647,19 @@ element! {
         pointer: Option<String> => "axisPointer.type",
         /// ECharts' template: `{a}` series, `{b}` name, `{c}` value.
         formatter: Option<String> => "formatter",
+        text_size: Option<f64> => "textStyle.fontSize",
+        text_color: Option<String> => "textStyle.color",
+        background_color: Option<String> => "backgroundColor",
+        border_color: Option<String> => "borderColor",
+        border_width: Option<f64> => "borderWidth",
+        padding: Option<f64> => "padding",
+        /// The axis pointer's line: its colour, its width and `solid` or
+        /// `dashed`.
+        pointer_color: Option<String> => "axisPointer.lineStyle.color",
+        pointer_width: Option<f64> => "axisPointer.lineStyle.width",
+        pointer_line_type: Option<String> => "axisPointer.lineStyle.type",
+        /// The band a `shadow` pointer shades.
+        pointer_shadow_color: Option<String> => "axisPointer.shadowStyle.color",
         visible: Option<bool> => "show",
     }
 }
@@ -628,6 +681,8 @@ element! {
 axis! {
     /// An axis of numbers (`xAxis`/`yAxis` with `type: "value"`).
     ValueAxis as "ValueAxis" = "value" {
+        /// The least a step between ticks is: 1 keeps a count's ticks whole.
+        min_interval: Option<f64> => "minInterval",
         boundary_gap: Vec<f64> => "boundaryGap",
     }
 }
@@ -638,6 +693,8 @@ axis! {
         categories: Vec<String> => "data",
         /// A gap of half a band at either end, which bars want and lines may not.
         boundary_gap: Option<bool> => "boundaryGap",
+        /// A tick at each label, rather than at the edges of its band.
+        ticks_at_labels: Option<bool> => "axisTick.alignWithLabel",
     }
 }
 
@@ -811,7 +868,11 @@ element! {
 series! {
     /// A line through the values (`series` with `type: "line"`).
     LineSeries as "LineSeries" = "line" {
-        smooth: Option<bool> => "smooth",
+        /// Curved between its points: `true`, or from 0 (straight) to 1. The
+        /// curve stays between the values it joins.
+        smooth: Data => "smooth",
+        /// `x` or `y`: the curve keeps going one way along that axis.
+        smooth_monotone: Option<String> => "smoothMonotone",
         /// `start`, `middle` or `end`: a stepped line.
         step: Option<String> => "step",
         /// Series with the same stack are drawn one on another.
@@ -819,6 +880,8 @@ series! {
         symbol: Option<String> => "symbol",
         symbol_size: Option<f64> => "symbolSize",
         show_symbol: Option<bool> => "showSymbol",
+        /// Symbols where they are too many to see apart, too.
+        show_all_symbol: Option<bool> => "showAllSymbol",
         line_width: Option<f64> => "lineStyle.width",
         line_type: Option<String> => "lineStyle.type",
         line_opacity: Option<f64> => "lineStyle.opacity",
@@ -832,18 +895,26 @@ series! {
         area: Option<bool> => "@",
         area_color: Option<String> => "areaStyle.color",
         area_opacity: Option<f64> => "areaStyle.opacity",
+        /// Cut to the plot area (true).
+        clip: Option<bool> => "clip",
+        /// Series of a higher `z` are drawn over the others; a line's is 3.
+        z: Option<f64> => "z",
     }
 }
 
 series! {
     /// A line with the area under it filled: a `LineSeries` with `area` set.
     AreaSeries as "AreaSeries" = "line" {
-        smooth: Option<bool> => "smooth",
+        /// As a `LineSeries`' `smooth`; the area follows the curve.
+        smooth: Data => "smooth",
+        smooth_monotone: Option<String> => "smoothMonotone",
         step: Option<String> => "step",
         stack: Option<String> => "stack",
         symbol: Option<String> => "symbol",
         symbol_size: Option<f64> => "symbolSize",
         show_symbol: Option<bool> => "showSymbol",
+        /// Symbols where they are too many to see apart, too.
+        show_all_symbol: Option<bool> => "showAllSymbol",
         line_width: Option<f64> => "lineStyle.width",
         line_type: Option<String> => "lineStyle.type",
         line_opacity: Option<f64> => "lineStyle.opacity",
@@ -852,6 +923,9 @@ series! {
         sampling: Option<String> => "sampling",
         area_color: Option<String> => "areaStyle.color",
         area_opacity: Option<f64> => "areaStyle.opacity",
+        clip: Option<bool> => "clip",
+        /// As a `LineSeries`' `z`.
+        z: Option<f64> => "z",
     }
 }
 
@@ -859,15 +933,24 @@ series! {
     /// Bars from the axis to the values (`type: "bar"`).
     BarSeries as "BarSeries" = "bar" {
         stack: Option<String> => "stack",
-        bar_width: Option<String> => "barWidth",
-        bar_gap: Option<String> => "barGap",
-        bar_category_gap: Option<String> => "barCategoryGap",
+        /// Pixels, or a share of the band as `"60%"`; so are the limits.
+        bar_width: Data => "barWidth",
+        bar_max_width: Data => "barMaxWidth",
+        bar_min_width: Data => "barMinWidth",
+        /// The shortest a bar is, in pixels, so a small value beside a large
+        /// one is still seen.
+        bar_min_height: Option<f64> => "barMinHeight",
+        /// Between bars of one category, as a share of a bar.
+        bar_gap: Data => "barGap",
+        /// Between categories: pixels, or a share of the band.
+        bar_category_gap: Data => "barCategoryGap",
         border_radius: Option<f64> => "itemStyle.borderRadius",
         /// Each corner's radius: top left, top right, bottom right, bottom left.
         corner_radii: Vec<f64> => "itemStyle.borderRadius",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
         show_background: Option<bool> => "showBackground",
+        background_color: Option<String> => "backgroundStyle.color",
         large: Option<bool> => "large",
         large_threshold: Option<f64> => "largeThreshold",
         /// The low end of each bar's range, drawn as a whisker to `high`
@@ -881,6 +964,8 @@ series! {
         range_color: Option<String> => "rangeStyle.color",
         /// The whisker's width in pixels, 1 by default.
         range_width: Option<f64> => "rangeStyle.width",
+        /// As a `LineSeries`' `z`; a bar's is 2.
+        z: Option<f64> => "z",
     }
 }
 
@@ -893,6 +978,7 @@ series! {
         border_width: Option<f64> => "itemStyle.borderWidth",
         large: Option<bool> => "large",
         large_threshold: Option<f64> => "largeThreshold",
+        z: Option<f64> => "z",
     }
 }
 
@@ -906,7 +992,21 @@ series! {
         rose_type: Option<String> => "roseType",
         start_angle: Option<f64> => "startAngle",
         clockwise: Option<bool> => "clockwise",
+        end_angle: Option<f64> => "endAngle",
         pad_angle: Option<f64> => "padAngle",
+        /// The least a slice takes, in degrees, so a small one is still seen.
+        min_angle: Option<f64> => "minAngle",
+        /// How far a selected slice moves out (10).
+        selected_offset: Option<f64> => "selectedOffset",
+        /// How much larger a slice under the pointer is drawn (5).
+        emphasis_scale_size: Option<f64> => "emphasis.scaleSize",
+        label_line_visible: Option<bool> => "labelLine.show",
+        /// The label line's length out from the slice, then along to the label.
+        label_line_length: Option<f64> => "labelLine.length",
+        label_line_length2: Option<f64> => "labelLine.length2",
+        label_line_color: Option<String> => "labelLine.lineStyle.color",
+        /// Labels are moved apart where they would meet (true).
+        avoid_label_overlap: Option<bool> => "avoidLabelOverlap",
         border_radius: Option<f64> => "itemStyle.borderRadius",
         border_color: Option<String> => "itemStyle.borderColor",
         border_width: Option<f64> => "itemStyle.borderWidth",
@@ -928,7 +1028,11 @@ series! {
         down_color: Option<String> => "itemStyle.color0",
         up_border_color: Option<String> => "itemStyle.borderColor",
         down_border_color: Option<String> => "itemStyle.borderColor0",
-        bar_width: Option<String> => "barWidth",
+        /// As a `BarSeries`' widths.
+        bar_width: Data => "barWidth",
+        bar_max_width: Data => "barMaxWidth",
+        bar_min_width: Data => "barMinWidth",
+        z: Option<f64> => "z",
     }
 }
 
@@ -995,6 +1099,8 @@ series! {
         gap: Option<f64> => "gap",
         orient: Option<String> => "orient",
         funnel_align: Option<String> => "funnelAlign",
+        label_line_visible: Option<bool> => "labelLine.show",
+        label_line_length: Option<f64> => "labelLine.length",
         left: Option<String> => "left",
         top: Option<String> => "top",
         right: Option<String> => "right",

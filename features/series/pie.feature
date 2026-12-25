@@ -54,3 +54,38 @@ Feature: A pie gives each item its share of the circle
     Given the demo "Pie" in the light palette
     And 500 milliseconds pass
     Then the chart describes "items.4.shape.endAngle" as 90
+
+  Scenario Outline: A pie that ends before the full circle goes the way it is told
+    The end is where the last sector stops going that way, however far round it is.
+
+    Given a chart of:
+      """qml
+      PieSeries {
+          names: ["Tea", "Cake"]
+          values: [1, 2]
+          startAngle: 90
+          endAngle: 180
+          clockwise: <clockwise>
+      }
+      """
+    And 1 second passes
+    Then the chart describes "items.0.shape" as <tea>
+    And the chart describes "items.1.shape" as <cake>
+
+    Examples:
+      | clockwise | tea                                   | cake                                   |
+      | true      | {"startAngle": -90, "endAngle": 0}    | {"startAngle": 0, "endAngle": 180}     |
+      | false     | {"startAngle": -120, "endAngle": -90} | {"startAngle": -180, "endAngle": -120} |
+
+  Scenario: An item of nothing still has its place
+    Given a chart of:
+      """qml
+      PieSeries {
+          names: ["Tea", "Cake", "Scones"]
+          values: [0, 1, 9]
+          minAngle: 20
+      }
+      """
+    And 1 second passes
+    Then the chart describes "items.0" as {"name": "Tea", "shape": {"startAngle": -90, "endAngle": -70}}
+    And the chart describes "items.1.shape" as {"startAngle": -70, "endAngle": -36}

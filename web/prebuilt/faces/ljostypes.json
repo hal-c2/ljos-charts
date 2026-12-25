@@ -331,6 +331,18 @@
        "notify": "smoothChanged"
       },
       {
+       "name": "smoothMonotone",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "smoothMonotoneChanged"
+      },
+      {
        "name": "step",
        "type": "QVariant",
        "kind": "value",
@@ -389,6 +401,18 @@
        "constant": false,
        "group": false,
        "notify": "showSymbolChanged"
+      },
+      {
+       "name": "showAllSymbol",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "showAllSymbolChanged"
       },
       {
        "name": "lineWidth",
@@ -485,6 +509,30 @@
        "constant": false,
        "group": false,
        "notify": "areaOpacityChanged"
+      },
+      {
+       "name": "clip",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "clipChanged"
+      },
+      {
+       "name": "z",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "zChanged"
       }
      ],
      "signals": [],
@@ -826,6 +874,42 @@
        "notify": "barWidthChanged"
       },
       {
+       "name": "barMaxWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "barMaxWidthChanged"
+      },
+      {
+       "name": "barMinWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "barMinWidthChanged"
+      },
+      {
+       "name": "barMinHeight",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "barMinHeightChanged"
+      },
+      {
        "name": "barGap",
        "type": "QVariant",
        "kind": "value",
@@ -908,6 +992,18 @@
        "constant": false,
        "group": false,
        "notify": "showBackgroundChanged"
+      },
+      {
+       "name": "backgroundColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "backgroundColorChanged"
       },
       {
        "name": "large",
@@ -1004,6 +1100,18 @@
        "constant": false,
        "group": false,
        "notify": "rangeWidthChanged"
+      },
+      {
+       "name": "z",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "zChanged"
       }
      ],
      "signals": [],
@@ -1886,6 +1994,42 @@
        "constant": false,
        "group": false,
        "notify": "barWidthChanged"
+      },
+      {
+       "name": "barMaxWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "barMaxWidthChanged"
+      },
+      {
+       "name": "barMinWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "barMinWidthChanged"
+      },
+      {
+       "name": "z",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "zChanged"
       }
      ],
      "signals": [],
@@ -2071,6 +2215,18 @@
        "notify": "labelRotateChanged"
       },
       {
+       "name": "labelInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelIntervalChanged"
+      },
+      {
        "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
@@ -2081,6 +2237,54 @@
        "constant": false,
        "group": false,
        "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelMargin",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelMarginChanged"
+      },
+      {
+       "name": "labelsInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelsInsideChanged"
       },
       {
        "name": "labelsVisible",
@@ -2107,6 +2311,42 @@
        "notify": "ticksVisibleChanged"
       },
       {
+       "name": "ticksInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "ticksInsideChanged"
+      },
+      {
+       "name": "tickLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickLengthChanged"
+      },
+      {
+       "name": "tickColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickColorChanged"
+      },
+      {
        "name": "lineVisible",
        "type": "QVariant",
        "kind": "value",
@@ -2117,6 +2357,126 @@
        "constant": false,
        "group": false,
        "notify": "lineVisibleChanged"
+      },
+      {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
+       "name": "lineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineWidthChanged"
+      },
+      {
+       "name": "onZero",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "onZeroChanged"
+      },
+      {
+       "name": "splitLineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineColorChanged"
+      },
+      {
+       "name": "splitLineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineWidthChanged"
+      },
+      {
+       "name": "splitLineType",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineTypeChanged"
+      },
+      {
+       "name": "nameGap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameGapChanged"
+      },
+      {
+       "name": "nameSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameSizeChanged"
+      },
+      {
+       "name": "nameColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameColorChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
       },
       {
        "name": "plotArea",
@@ -2153,6 +2513,18 @@
        "constant": false,
        "group": false,
        "notify": "boundaryGapChanged"
+      },
+      {
+       "name": "ticksAtLabels",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "ticksAtLabelsChanged"
       }
      ],
      "signals": [],
@@ -2240,6 +2612,18 @@
        "constant": false,
        "group": false,
        "notify": "fontFamilyChanged"
+      },
+      {
+       "name": "fontSize",
+       "type": "double",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "fontSizeChanged"
       },
       {
        "name": "reveal",
@@ -3781,6 +4165,30 @@
        "constant": false,
        "group": false,
        "notify": "funnelAlignChanged"
+      },
+      {
+       "name": "labelLineVisible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineVisibleChanged"
+      },
+      {
+       "name": "labelLineLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineLengthChanged"
       },
       {
        "name": "left",
@@ -5461,6 +5869,78 @@
        "constant": false,
        "group": false,
        "notify": "pageFormatterChanged"
+      },
+      {
+       "name": "textSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textSizeChanged"
+      },
+      {
+       "name": "textColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textColorChanged"
+      },
+      {
+       "name": "itemWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "itemWidthChanged"
+      },
+      {
+       "name": "itemHeight",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "itemHeightChanged"
+      },
+      {
+       "name": "padding",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "paddingChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
       }
      ],
      "signals": [],
@@ -5790,6 +6270,18 @@
        "notify": "smoothChanged"
       },
       {
+       "name": "smoothMonotone",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "smoothMonotoneChanged"
+      },
+      {
        "name": "step",
        "type": "QVariant",
        "kind": "value",
@@ -5848,6 +6340,18 @@
        "constant": false,
        "group": false,
        "notify": "showSymbolChanged"
+      },
+      {
+       "name": "showAllSymbol",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "showAllSymbolChanged"
       },
       {
        "name": "lineWidth",
@@ -5980,6 +6484,30 @@
        "constant": false,
        "group": false,
        "notify": "areaOpacityChanged"
+      },
+      {
+       "name": "clip",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "clipChanged"
+      },
+      {
+       "name": "z",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "zChanged"
       }
      ],
      "signals": [],
@@ -6165,6 +6693,18 @@
        "notify": "labelRotateChanged"
       },
       {
+       "name": "labelInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelIntervalChanged"
+      },
+      {
        "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
@@ -6175,6 +6715,54 @@
        "constant": false,
        "group": false,
        "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelMargin",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelMarginChanged"
+      },
+      {
+       "name": "labelsInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelsInsideChanged"
       },
       {
        "name": "labelsVisible",
@@ -6201,6 +6789,42 @@
        "notify": "ticksVisibleChanged"
       },
       {
+       "name": "ticksInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "ticksInsideChanged"
+      },
+      {
+       "name": "tickLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickLengthChanged"
+      },
+      {
+       "name": "tickColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickColorChanged"
+      },
+      {
        "name": "lineVisible",
        "type": "QVariant",
        "kind": "value",
@@ -6211,6 +6835,126 @@
        "constant": false,
        "group": false,
        "notify": "lineVisibleChanged"
+      },
+      {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
+       "name": "lineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineWidthChanged"
+      },
+      {
+       "name": "onZero",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "onZeroChanged"
+      },
+      {
+       "name": "splitLineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineColorChanged"
+      },
+      {
+       "name": "splitLineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineWidthChanged"
+      },
+      {
+       "name": "splitLineType",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineTypeChanged"
+      },
+      {
+       "name": "nameGap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameGapChanged"
+      },
+      {
+       "name": "nameSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameSizeChanged"
+      },
+      {
+       "name": "nameColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameColorChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
       },
       {
        "name": "plotArea",
@@ -7209,6 +7953,18 @@
        "notify": "clockwiseChanged"
       },
       {
+       "name": "endAngle",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "endAngleChanged"
+      },
+      {
        "name": "padAngle",
        "type": "QVariant",
        "kind": "value",
@@ -7219,6 +7975,102 @@
        "constant": false,
        "group": false,
        "notify": "padAngleChanged"
+      },
+      {
+       "name": "minAngle",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minAngleChanged"
+      },
+      {
+       "name": "selectedOffset",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "selectedOffsetChanged"
+      },
+      {
+       "name": "emphasisScaleSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "emphasisScaleSizeChanged"
+      },
+      {
+       "name": "labelLineVisible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineVisibleChanged"
+      },
+      {
+       "name": "labelLineLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineLengthChanged"
+      },
+      {
+       "name": "labelLineLength2",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineLength2Changed"
+      },
+      {
+       "name": "labelLineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelLineColorChanged"
+      },
+      {
+       "name": "avoidLabelOverlap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "avoidLabelOverlapChanged"
       },
       {
        "name": "borderRadius",
@@ -8662,6 +9514,18 @@
        "constant": false,
        "group": false,
        "notify": "largeThresholdChanged"
+      },
+      {
+       "name": "z",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "zChanged"
       }
      ],
      "signals": [],
@@ -9234,6 +10098,18 @@
        "notify": "labelRotateChanged"
       },
       {
+       "name": "labelInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelIntervalChanged"
+      },
+      {
        "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
@@ -9244,6 +10120,54 @@
        "constant": false,
        "group": false,
        "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelMargin",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelMarginChanged"
+      },
+      {
+       "name": "labelsInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelsInsideChanged"
       },
       {
        "name": "labelsVisible",
@@ -9270,6 +10194,42 @@
        "notify": "ticksVisibleChanged"
       },
       {
+       "name": "ticksInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "ticksInsideChanged"
+      },
+      {
+       "name": "tickLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickLengthChanged"
+      },
+      {
+       "name": "tickColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickColorChanged"
+      },
+      {
        "name": "lineVisible",
        "type": "QVariant",
        "kind": "value",
@@ -9280,6 +10240,126 @@
        "constant": false,
        "group": false,
        "notify": "lineVisibleChanged"
+      },
+      {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
+       "name": "lineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineWidthChanged"
+      },
+      {
+       "name": "onZero",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "onZeroChanged"
+      },
+      {
+       "name": "splitLineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineColorChanged"
+      },
+      {
+       "name": "splitLineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineWidthChanged"
+      },
+      {
+       "name": "splitLineType",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineTypeChanged"
+      },
+      {
+       "name": "nameGap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameGapChanged"
+      },
+      {
+       "name": "nameSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameSizeChanged"
+      },
+      {
+       "name": "nameColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameColorChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
       },
       {
        "name": "plotArea",
@@ -9391,6 +10471,78 @@
        "constant": false,
        "group": false,
        "notify": "textAlignChanged"
+      },
+      {
+       "name": "textSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textSizeChanged"
+      },
+      {
+       "name": "textColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textColorChanged"
+      },
+      {
+       "name": "subtextSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "subtextSizeChanged"
+      },
+      {
+       "name": "subtextColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "subtextColorChanged"
+      },
+      {
+       "name": "itemGap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "itemGapChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
       }
      ],
      "signals": [],
@@ -9442,6 +10594,126 @@
        "constant": false,
        "group": false,
        "notify": "formatterChanged"
+      },
+      {
+       "name": "textSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textSizeChanged"
+      },
+      {
+       "name": "textColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "textColorChanged"
+      },
+      {
+       "name": "backgroundColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "backgroundColorChanged"
+      },
+      {
+       "name": "borderColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderColorChanged"
+      },
+      {
+       "name": "borderWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "borderWidthChanged"
+      },
+      {
+       "name": "padding",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "paddingChanged"
+      },
+      {
+       "name": "pointerColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "pointerColorChanged"
+      },
+      {
+       "name": "pointerWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "pointerWidthChanged"
+      },
+      {
+       "name": "pointerLineType",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "pointerLineTypeChanged"
+      },
+      {
+       "name": "pointerShadowColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "pointerShadowColorChanged"
       },
       {
        "name": "visible",
@@ -10545,6 +11817,18 @@
        "notify": "labelRotateChanged"
       },
       {
+       "name": "labelInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelIntervalChanged"
+      },
+      {
        "name": "labelFormatter",
        "type": "QVariant",
        "kind": "value",
@@ -10555,6 +11839,54 @@
        "constant": false,
        "group": false,
        "notify": "labelFormatterChanged"
+      },
+      {
+       "name": "labelSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelSizeChanged"
+      },
+      {
+       "name": "labelColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelColorChanged"
+      },
+      {
+       "name": "labelMargin",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelMarginChanged"
+      },
+      {
+       "name": "labelsInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "labelsInsideChanged"
       },
       {
        "name": "labelsVisible",
@@ -10581,6 +11913,42 @@
        "notify": "ticksVisibleChanged"
       },
       {
+       "name": "ticksInside",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "ticksInsideChanged"
+      },
+      {
+       "name": "tickLength",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickLengthChanged"
+      },
+      {
+       "name": "tickColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "tickColorChanged"
+      },
+      {
        "name": "lineVisible",
        "type": "QVariant",
        "kind": "value",
@@ -10593,6 +11961,126 @@
        "notify": "lineVisibleChanged"
       },
       {
+       "name": "lineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineColorChanged"
+      },
+      {
+       "name": "lineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "lineWidthChanged"
+      },
+      {
+       "name": "onZero",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "onZeroChanged"
+      },
+      {
+       "name": "splitLineColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineColorChanged"
+      },
+      {
+       "name": "splitLineWidth",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineWidthChanged"
+      },
+      {
+       "name": "splitLineType",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "splitLineTypeChanged"
+      },
+      {
+       "name": "nameGap",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameGapChanged"
+      },
+      {
+       "name": "nameSize",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameSizeChanged"
+      },
+      {
+       "name": "nameColor",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "nameColorChanged"
+      },
+      {
+       "name": "visible",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "visibleChanged"
+      },
+      {
        "name": "plotArea",
        "type": "QVariant",
        "kind": "value",
@@ -10603,6 +12091,18 @@
        "constant": false,
        "group": false,
        "notify": "plotAreaChanged"
+      },
+      {
+       "name": "minInterval",
+       "type": "QVariant",
+       "kind": "value",
+       "list": false,
+       "readonly": false,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "minIntervalChanged"
       },
       {
        "name": "boundaryGap",

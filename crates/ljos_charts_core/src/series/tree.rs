@@ -255,12 +255,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         }
         max_depth = max_depth.max(n.depth);
     }
-    let b = boxed(
-        opt,
-        json!({"left": "12%", "top": "12%", "right": "12%", "bottom": "12%"}),
-        area,
-    );
     let orient = text(opt, "orient").unwrap_or("LR");
+    let symbol_size = num(opt, "symbolSize").unwrap_or(7.0);
     let delta = if left == right {
         1.0
     } else {
@@ -276,19 +272,20 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             0.0
         }
     };
-    let grow = ctx.grow();
     // Radial: an angle round the box's centre and a radius, `rawX` and
     // `rawY` in `treeLayout.ts`.
-    let centre = Point::new(b.x + b.w / 2.0, b.y + b.h / 2.0);
-    let radius = b.w.min(b.h) / 2.0;
-    let raw = |n: &T| (across(n) * std::f64::consts::TAU, along(n) * radius * grow);
-    let polar = |(rad, r): (f64, f64)| {
+    let raw_in = |b: Rect, n: &T| {
+        let radius = b.w.min(b.h) / 2.0;
+        (across(n) * std::f64::consts::TAU, along(n) * radius)
+    };
+    let polar_in = |b: Rect, (rad, r): (f64, f64)| {
         let a = rad - std::f64::consts::FRAC_PI_2;
+        let centre = Point::new(b.x + b.w / 2.0, b.y + b.h / 2.0);
         Point::new(centre.x + r * a.cos(), centre.y + r * a.sin())
     };
-    let place = |n: &T| -> Point {
+    let place_in = |b: Rect, n: &T| -> Point {
         if radial {
-            return polar(raw(n));
+            return polar_in(b, raw_in(b, n));
         }
         let (u, v) = (along(n), across(n));
         match orient {
@@ -298,6 +295,72 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             _ => Point::new(b.x + b.w * u, b.y + b.h * v),
         }
     };
+    let label_show = flag(opt, "label.show").unwrap_or(true);
+    let label_rotate = num(opt, "label.rotate").map(f64::to_radians);
+    // The name of a node, the nodes being at `pos` and its symbol `sz` wide.
+    let name_at = |k: usize, pos: &[Point], sz: f64, size: f32| {
+        let (n, p) = (&t.n[k], pos[k]);
+        let gap = sz / 2.0 + 5.0;
+        let open = !n.children.is_empty();
+        let (at_p, align, baseline, rotate) = if radial {
+            radial_label(&t, k, pos, pos[0], gap, label_rotate)
+        } else {
+            let (at_p, align, baseline) = match (orient, open) {
+                ("RL" | "horizontal-reverse", true) => {
+                    (Point::new(p.x + gap, p.y), Align::Left, Baseline::Middle)
+                }
+                ("RL" | "horizontal-reverse", false) => {
+                    (Point::new(p.x - gap, p.y), Align::Right, Baseline::Middle)
+                }
+                ("TB" | "vertical", true) | ("BT", false) => {
+                    (Point::new(p.x, p.y - gap), Align::Center, Baseline::Bottom)
+                }
+                ("TB" | "vertical", false) | ("BT", true) => {
+                    (Point::new(p.x, p.y + gap), Align::Center, Baseline::Top)
+                }
+                (_, true) => (Point::new(p.x - gap, p.y), Align::Right, Baseline::Middle),
+                (_, false) => (Point::new(p.x + gap, p.y), Align::Left, Baseline::Middle),
+            };
+            (at_p, align, baseline, 0.0)
+        };
+        Text {
+            at: at_p,
+            text: n.name.clone(),
+            size,
+            color: color(opt, "label.color").unwrap_or(ctx.theme.text_secondary),
+            align,
+            baseline,
+            bold: false,
+            rotate,
+        }
+    };
+    let own = boxed(
+        opt,
+        json!({"left": "12%", "top": "12%", "right": "12%", "bottom": "12%"}),
+        area,
+    );
+    // A circle takes only the middle of a box that is not square.
+    let own = if radial {
+        let side = own.w.min(own.h);
+        let (x, y) = ((own.w - side) / 2.0, (own.h - side) / 2.0);
+        Rect::new(own.x + x, own.y + y, side, side)
+    } else {
+        own
+    };
+    let b = if label_show {
+        super::room(ctx, opt, at(opt, "label"), area, own, |b, size| {
+            let pos: Vec<Point> = t.n.iter().map(|n| place_in(b, n)).collect();
+            (0..pos.len())
+                .filter(|&k| !t.n[k].name.is_empty())
+                .map(|k| (pos[k], name_at(k, &pos, symbol_size, size)))
+                .collect()
+        })
+    } else {
+        own
+    };
+    let grow = ctx.grow();
+    let polar = |at: (f64, f64)| polar_in(b, at);
+    let place = |n: &T| place_in(b, n);
     let horizontal = !matches!(orient, "TB" | "vertical" | "BT");
     let root_at = place(&t.n[0]);
     let animates = ctx.series_animates(opt, t.n.len());
@@ -317,8 +380,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             ctx.tween_value_from(s.index, key, dim, v, start)
         };
         if radial {
-            let (rad, r) = raw(n);
-            let r2 = (tween(0, rad), tween(1, r));
+            let (rad, r) = raw_in(b, n);
+            let r2 = (tween(0, rad), tween(1, r * grow));
             raws.push(r2);
             pos.push(polar(r2));
         } else {
@@ -376,12 +439,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         scene.stroke_path(path, edge);
     }
     let symbol = text(opt, "symbol").unwrap_or("emptyCircle");
-    let size = num(opt, "symbolSize").unwrap_or(7.0);
+    let size = symbol_size;
     let fill =
         color(opt, "itemStyle.color").unwrap_or(Color::parse("lightsteelblue").unwrap_or(s.color));
     let label_size = ctx.font(at(opt, "label"), ctx.theme.font_size);
-    let label_rotate = num(opt, "label.rotate").map(f64::to_radians);
-    let root_pos = pos[0];
     for (k, n) in t.n.iter().enumerate() {
         let p = pos[k];
         let has_hidden = n.folded && !list(n.item, "children").is_empty();
@@ -391,41 +452,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         // A folded node with children is filled, an open one empty.
         let surface = if has_hidden { col } else { ctx.theme.surface };
         draw_symbol(scene, symbol, p, sz, col, surface);
-        if flag(opt, "label.show").unwrap_or(true) && !n.name.is_empty() {
-            let leaf = n.children.is_empty();
-            let before = !leaf;
-            let gap = sz / 2.0 + 5.0;
-            let (at_p, align, baseline, rotate) = if radial {
-                radial_label(&t, k, &pos, root_pos, gap, label_rotate)
-            } else {
-                let (at_p, align, baseline) = match (orient, before) {
-                    ("RL" | "horizontal-reverse", true) => {
-                        (Point::new(p.x + gap, p.y), Align::Left, Baseline::Middle)
-                    }
-                    ("RL" | "horizontal-reverse", false) => {
-                        (Point::new(p.x - gap, p.y), Align::Right, Baseline::Middle)
-                    }
-                    ("TB" | "vertical", true) | ("BT", false) => {
-                        (Point::new(p.x, p.y - gap), Align::Center, Baseline::Bottom)
-                    }
-                    ("TB" | "vertical", false) | ("BT", true) => {
-                        (Point::new(p.x, p.y + gap), Align::Center, Baseline::Top)
-                    }
-                    (_, true) => (Point::new(p.x - gap, p.y), Align::Right, Baseline::Middle),
-                    (_, false) => (Point::new(p.x + gap, p.y), Align::Left, Baseline::Middle),
-                };
-                (at_p, align, baseline, 0.0)
-            };
-            scene.text(Text {
-                at: at_p,
-                text: n.name.clone(),
-                size: label_size,
-                color: color(opt, "label.color").unwrap_or(ctx.theme.text_secondary),
-                align,
-                baseline,
-                bold: false,
-                rotate,
-            });
+        if label_show && !n.name.is_empty() {
+            scene.text(name_at(k, &pos, sz, label_size));
         }
         let shape = HitShape::Circle(p, (size / 2.0).max(6.0));
         if foldable && !list(n.item, "children").is_empty() {

@@ -38,6 +38,8 @@ pub struct Theme {
     pub surface: Color,
     pub pointer_line: Color,
     pub pointer_shadow: Color,
+    /// The size of plain text (`fontSize`); what ECharts draws larger (a
+    /// title, the tooltip, a gauge's number) keeps its proportion to it.
     pub font_size: f32,
     /// The family every text is measured and drawn in, one name whatever it
     /// holds (`fontFamily`); empty, the toolkit's own.
@@ -233,7 +235,11 @@ impl Theme {
             self.zoom_fill = c.with_alpha(0.15);
             self.zoom_shadow_area = c.with_alpha(0.2);
         }
-        if let Some(size) = value.get("fontSize").and_then(Value::as_f64) {
+        if let Some(size) = value
+            .get("fontSize")
+            .and_then(Value::as_f64)
+            .filter(|s| *s > 0.0)
+        {
             self.font_size = size as f32;
         }
     }
@@ -246,6 +252,11 @@ impl Theme {
         } else {
             neutral(step)
         }
+    }
+
+    /// The size of text ECharts draws at `size` beside its plain text of 12.
+    pub fn sized(&self, size: f32) -> f32 {
+        size * self.font_size / 12.0
     }
 
     pub fn series_color(&self, index: usize) -> Color {
