@@ -11,8 +11,8 @@ use crate::component::LegendMode;
 use crate::data::{SeriesColumns, Tables};
 use crate::formatter::{Formatters, Question};
 use crate::model::{
-    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, GridInfo, Hit, HitShape, Layout, RoamArea,
-    SeriesView, Snapshot, Track, VisualArea, VisualPart, VisualShown, VisualView,
+    Action, Anim, AxisKey, AxisLabel, BrushArea, Ctx, Focus, GridInfo, Hit, HitShape, Layout,
+    RoamArea, SeriesView, Snapshot, Track, VisualArea, VisualPart, VisualShown, VisualView,
 };
 use crate::option::{flag, list, merge, text};
 use crate::scale::Scale;
@@ -533,8 +533,9 @@ impl Chart {
         formatters: &'a Formatters,
     ) -> Ctx<'a> {
         let tables = self.tables.get_or_init(|| Tables::of(&self.option));
+        let option = tables.written.as_ref().unwrap_or(&self.option);
         Ctx {
-            option: tables.written.as_ref().unwrap_or(&self.option),
+            option,
             theme,
             measure,
             size,
@@ -548,6 +549,7 @@ impl Chart {
             tween,
             record: RefCell::new(Snapshot::default()),
             hover: self.hover,
+            focus: self.hover.and_then(|at| Focus::of(option, at)),
             animation: self.option.get("animation").and_then(Value::as_bool) != Some(false),
             views: &self.views,
             visual: &self.visual,

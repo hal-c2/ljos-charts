@@ -134,6 +134,8 @@ pub struct Ctx<'a> {
     pub tween: f64,
     pub record: RefCell<Snapshot>,
     pub hover: Option<(usize, usize)>,
+    /// What `hover`'s series holds in focus, read once for all that asks.
+    pub focus: Option<Focus<'a>>,
     /// The option's `animation`: false shows every change at once, so
     /// nothing is kept to move from.
     pub animation: bool,
@@ -151,13 +153,32 @@ pub struct Ctx<'a> {
 /// What is left of a colour outside the focus (`createBlurDefaultStyle`).
 pub const BLURRED: f32 = 0.1;
 
-/// The series' `emphasis.focus`, when it asks for one. A sunburst has
-/// `descendant` of its own (`SunburstSeries.ts`).
-fn focus_of(opt: &Value) -> Option<&str> {
-    let own = (text(opt, "type") == Some("sunburst")).then_some("descendant");
-    text(opt, "emphasis.focus")
-        .or(own)
-        .filter(|f| !f.is_empty() && *f != "none")
+/// The item under the pointer or the keys, of a series that fades the rest.
+#[derive(Clone, Copy, Debug)]
+pub struct Focus<'a> {
+    series: usize,
+    item: usize,
+    opt: &'a Value,
+    /// Its `emphasis.focus`: what stays with the item.
+    on: &'a str,
+}
+
+impl<'a> Focus<'a> {
+    /// `None` where series `series` asks for no focus. A sunburst has
+    /// `descendant` of its own (`SunburstSeries.ts`).
+    pub fn of(option: &'a Value, (series, item): (usize, usize)) -> Option<Self> {
+        let opt = *list(option, "series").get(series)?;
+        let own = (text(opt, "type") == Some("sunburst")).then_some("descendant");
+        let on = text(opt, "emphasis.focus")
+            .or(own)
+            .filter(|f| !f.is_empty() && *f != "none")?;
+        Some(Focus {
+            series,
+            item,
+            opt,
+            on,
+        })
+    }
 }
 
 /// A node of a tree-shaped series, as the indices of its items in each
@@ -477,21 +498,14 @@ impl Ctx<'_> {
     /// its coordinate system, or what `emphasis.blurScope` says
     /// (`blurSeries` in ECharts' `src/util/states.ts`).
     pub fn blur_series(&self, s: &SeriesRef) -> f32 {
-        let Some((at, _)) = self.hover.filter(|(at, _)| *at != s.index) else {
+        let Some(focus) = self.focus.filter(|f| f.series != s.index) else {
             return 1.0;
         };
-        let series = list(self.option, "series");
-        let Some(opt) = series.get(at) else {
-            return 1.0;
-        };
-        if focus_of(opt).is_none() {
-            return 1.0;
-        }
-        let blurs = match text(opt, "emphasis.blurScope") {
+        let blurs = match text(focus.opt, "emphasis.blurScope") {
             Some("series") => false,
             Some("global") => true,
             _ => self
-                .coordinates(opt)
+                .coordinates(focus.opt)
                 .is_some_and(|c| self.coordinates(s.opt) == Some(c)),
         };
         if blurs { BLURRED } else { 1.0 }
@@ -501,12 +515,8 @@ impl Ctx<'_> {
     /// under the pointer or the keys: `lit` says, of the focus' name and
     /// that item's index, whether the focus holds the part.
     pub fn blur_item(&self, s: &SeriesRef, lit: impl FnOnce(&str, usize) -> bool) -> f32 {
-        match (self.hover, focus_of(s.opt)) {
-            (Some((at, index)), Some(focus))
-                if at == s.index && focus != "series" && !lit(focus, index) =>
-            {
-                BLURRED
-            }
+        match self.focus {
+            Some(f) if f.series == s.index && f.on != "series" && !lit(f.on, f.item) => BLURRED,
             _ => 1.0,
         }
     }
