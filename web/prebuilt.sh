@@ -20,6 +20,14 @@ sources() {
   git ls-files -z --cached --others --exclude-standard -- crates Cargo.toml Cargo.lock |
     grep -zvE '^crates/[^/]+/(tests|examples|src/bin)/|/properties\.(rs|json)$' | digest
 }
+# BUILT.json names ljos-web by its commit, so what that commit does not have
+# is not to have a part in the faces.
+as_committed() {
+  [ -z "$(git -C "$web" status --porcelain --untracked-files=no)" ] || {
+    echo "$web has changes of its own. Commit them or put them away, then run it again." >&2
+    exit 1
+  }
+}
 # What the pages load, by name and contents.
 bundle() { (cd "$1" && find ljos_charts.js ljos_charts_bg.wasm faces -type f -print0 | digest); }
 built() { sed -n "s/^ *\"$2\": \"\([^\"]*\)\".*/\1/p" "$1/BUILT.json"; }
@@ -27,6 +35,7 @@ built() { sed -n "s/^ *\"$2\": \"\([^\"]*\)\".*/\1/p" "$1/BUILT.json"; }
 case "${1:-}" in
 faces)
   rm -f "$pkg/BUILT.json"
+  as_committed
   before="$(sources)"
   WASM_BINDGEN="$(realpath "$("$web/mise-tasks/tool/wasm-bindgen")")" \
     node "$web/packages/runtime/bin/ljos-web.js" faces crates/ljos_charts --features workload
@@ -34,6 +43,7 @@ faces)
     echo "crates/ changed during the build: run it again." >&2
     exit 1
   }
+  as_committed
   printf '{\n  "ljos-charts": "%s",\n  "sources": "%s",\n  "ljos-web": "%s",\n  "bundle": "%s",\n  "features": ["workload"]\n}\n' \
     "$(git rev-parse HEAD)" "$before" "$(git -C "$web" rev-parse HEAD)" "$(bundle "$pkg")" >"$pkg/BUILT.json"
   ;;

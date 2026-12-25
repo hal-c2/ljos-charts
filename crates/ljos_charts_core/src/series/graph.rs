@@ -16,7 +16,7 @@
 //! `graphHelper.ts` (`nodeScaleRatio`: nodes grow more slowly than the
 //! view) and `roamHelper.ts` (the view panned and zoomed by `roam`).
 
-use super::{boxed_plain, formatted, item_color, number, value_of, value_text};
+use super::{boxed_plain, item_color, label_of, number, value_of, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::layout::{Fields, template};
@@ -516,7 +516,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         draw_symbol(scene, sym, p, sz, colors[k], ctx.theme.surface);
         let name = text(it, "name").unwrap_or_default().to_owned();
         let show = flag(it, "label.show").unwrap_or(label_show) || hover == Some(k);
-        if show && !name.is_empty() {
+        let words = show.then(|| label_of(s, &name, &value_text(it), ""));
+        if let Some(words) = words.flatten() {
             let (at_p, align, rot) = match circular_center
                 .filter(|_| flag(opt, "circular.rotateLabel").unwrap_or(false))
             {
@@ -534,7 +535,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             scene.text(Text {
                 at: at_p,
-                text: formatted(s, &name, &value_text(it), "").unwrap_or_else(|| name.clone()),
+                text: words,
                 size,
                 color: color(opt, "label.color").unwrap_or(ctx.theme.text_primary),
                 align,

@@ -65,6 +65,13 @@ pub(crate) fn formatted(s: &SeriesRef, name: &str, value: &str, percent: &str) -
     text(s.opt, "label.formatter").map(|f| template(f, &fields))
 }
 
+/// What an item's label says: what its formatter writes, which an item
+/// without a name has too, else its name. `None` where that is nothing.
+pub(crate) fn label_of(s: &SeriesRef, name: &str, value: &str, percent: &str) -> Option<String> {
+    let words = formatted(s, name, value, percent).unwrap_or_else(|| name.to_owned());
+    Some(words).filter(|words| !words.is_empty())
+}
+
 /// How many items a series has, as `animationThreshold` counts them: its
 /// `data` or `nodes`, with the children of each.
 pub(crate) fn marks(opt: &Value) -> usize {

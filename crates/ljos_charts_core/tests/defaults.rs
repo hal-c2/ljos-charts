@@ -714,6 +714,38 @@ fn keys_pass_over_a_plot_area_with_nowhere_to_stop() {
 }
 
 #[test]
+fn keys_pass_over_a_plot_area_whose_series_are_hidden() {
+    let high = |k: usize| [40.0, 30.0 + 120.0 * k as f64, 500.0, 70.0];
+    let names = ["0", "1", "2"];
+    for hidden in 0..3 {
+        let hide = |c: &mut Chart| {
+            c.toggle_legend(names[hidden]);
+            c.build(SIZE, &Estimate, Anim::default());
+        };
+        let list = [0, 1, 2].map(|k| (names[k], high(k), false));
+        let left: Vec<&str> = (names.iter().copied())
+            .filter(|n| *n != names[hidden])
+            .collect();
+        let at = |step: &str, k: usize| format!("{step} {}", left[k]);
+        let mut c = areas(&list);
+        hide(&mut c);
+        // Along the axis, from the first stop shown to the last.
+        for stop in [at("A", 0), at("B", 0), at("A", 1), at("B", 1), at("B", 1)] {
+            assert_eq!(key(&mut c, Step::Right), stop, "{hidden} is hidden");
+        }
+        assert_eq!(key(&mut c, Step::Up), at("B", 0), "{hidden} is hidden");
+        assert_eq!(key(&mut c, Step::Up), "not taken");
+        assert_eq!(key(&mut c, Step::Down), at("B", 1), "{hidden} is hidden");
+        assert_eq!(key(&mut c, Step::Down), "not taken");
+        // With the pointer in the hidden one the keys start as they would.
+        let mut c = areas(&list);
+        hide(&mut c);
+        c.pointer_move(c.point_of(&format!("grid:{hidden}")).unwrap());
+        assert_eq!(key(&mut c, Step::Right), at("A", 0), "{hidden} is hidden");
+    }
+}
+
+#[test]
 fn an_upright_slider_leaves_room_for_its_move_handle() {
     let right = |size: Value| {
         let c = built(json!({
@@ -1334,6 +1366,109 @@ fn a_parallel_axis_with_names_and_no_type_is_one_of_categories() {
     let has = |all: &[String]| ["low", "high"].iter().all(|w| all.iter().any(|t| t == w));
     assert!(has(&words(json!({}))));
     assert!(!has(&words(json!({"type": "value"}))));
+}
+
+/// A parallel chart of two axes, the first with `more`.
+fn lines(more: Value, data: Value) -> Chart {
+    let mut first = json!({"dim": 0});
+    for (k, v) in more.as_object().unwrap() {
+        first[k] = v.clone();
+    }
+    built(json!({
+        "parallelAxis": [first, {"dim": 1}],
+        "series": [{"type": "parallel", "data": data}],
+    }))
+}
+
+/// Where each line of a parallel chart meets its first axis, from 0 at the
+/// foot to 1; none where it does not.
+fn met(c: &Chart) -> Vec<(usize, f64)> {
+    let band = c.layout().brushes[0].clone();
+    let on = |p: Point| (p.x - band.rect.x - band.rect.w / 2.0).abs() < 1.0;
+    let of = |h: &ljos_charts_core::model::Hit| match h.shape {
+        HitShape::Circle(p, _) if on(p) => {
+            let up = (band.rect.bottom() - p.y) / band.rect.h;
+            Some((h.index, (up * 100.0).round() / 100.0))
+        }
+        _ => None,
+    };
+    c.layout().all_hits().filter_map(|h| of(&h)).collect()
+}
+
+#[test]
+fn a_parallel_axis_whose_data_is_null_is_one_of_values() {
+    let data = json!([[0, 10], [5, 20], [10, 30]]);
+    let c = lines(json!({"data": null}), data.clone());
+    assert_eq!(met(&c), met(&lines(json!({}), data)));
+    assert_eq!(met(&c), [(0, 0.0), (1, 0.5), (2, 1.0)]);
+}
+
+#[test]
+fn a_number_on_a_parallel_axis_of_names_is_the_place_of_one() {
+    let named = json!({"data": ["A", "B"]});
+    let data = json!([[0, 10], [1, 20], ["A", 30], [2, 40], ["C", 50], [null, 60]]);
+    let mut c = lines(named, data);
+    // Only the first two are there, and what is neither has no place.
+    assert_eq!(met(&c), [(0, 0.25), (1, 0.75), (2, 0.25)]);
+    // An interval of the axis takes them by the same places.
+    let shown = |c: &mut Chart| {
+        let scene = c.build(SIZE, &Estimate, Anim::default());
+        let lines = scene.marks.iter().filter_map(|m| match m {
+            Mark::Path { stroke, .. } => stroke.as_ref().map(|s| s.color.a),
+            _ => None,
+        });
+        lines.take(3).collect::<Vec<_>>()
+    };
+    let whole = shown(&mut c);
+    c.brush(0, 0, Some([0.6, 1.4]), &mut Default::default());
+    let brushed = shown(&mut c);
+    assert!(brushed[1] > brushed[0], "{whole:?} {brushed:?}");
+    assert_eq!(brushed[0], brushed[2]);
+}
+
+#[test]
+fn a_parallel_axis_of_categories_without_names_has_those_of_its_data() {
+    let data = json!([["low", 1], [7, 2], ["low", 3], [null, 4], ["high", 5]]);
+    let mut c = lines(json!({"type": "category"}), data);
+    let at = |k: f64| ((k + 0.5) / 3.0 * 100.0).round() / 100.0;
+    assert_eq!(
+        met(&c),
+        [(0, at(0.0)), (1, at(1.0)), (2, at(0.0)), (4, at(2.0))]
+    );
+    let texts = texts(&mut c);
+    assert!(
+        ["low", "7", "high"]
+            .iter()
+            .all(|n| texts.iter().any(|t| t == n))
+    );
+}
+
+#[test]
+fn an_item_without_a_name_has_the_label_its_formatter_gives() {
+    let label = |formatter: Value| json!({"show": true, "formatter": formatter});
+    let charts: [fn(Value) -> Value; 3] = [
+        |label| json!({"type": "funnel", "label": label, "data": [{"value": 41}, {"value": 43}]}),
+        |label| {
+            json!({"type": "graph", "layout": "none", "label": label, "data": [
+                {"x": 0, "y": 0, "value": 41}, {"x": 9, "y": 9, "value": 43},
+            ]})
+        },
+        |label| {
+            json!({"type": "tree", "label": label, "leaves": {"label": label}, "data": [
+                {"value": 41, "children": [{"value": 43}]},
+            ]})
+        },
+    ];
+    for series in charts {
+        let of = |formatter: Value| {
+            let mut words = texts(&mut built(json!({"series": [series(label(formatter))]})));
+            words.sort();
+            words
+        };
+        assert_eq!(of(json!("<{c}>")), ["<41>", "<43>"]);
+        // With no name and nothing that makes one of its value: none.
+        assert_eq!(of(Value::Null), [""; 0]);
+    }
 }
 
 /// The labels of a series over the categories `p` and `q`: what each says,

@@ -12,7 +12,7 @@
 //! Not ported: the roam, and folded nodes shrinking into their parent
 //! (they go at once; unfolded ones grow out of it).
 
-use super::{boxed, formatted, value_text};
+use super::{boxed, label_of, value_text};
 use crate::cartesian::draw_symbol;
 use crate::color::Color;
 use crate::model::{Action, ActionArea, Ctx, Hit, HitShape, Layout, NodePath, SeriesRef, path_key};
@@ -297,9 +297,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     };
     let label_show = flag(opt, "label.show").unwrap_or(true);
     let label_rotate = num(opt, "label.rotate").map(f64::to_radians);
-    // The name of a node, the nodes being at `pos` and its symbol `sz` wide.
+    // The label of a node, the nodes being at `pos` and its symbol `sz` wide.
     let name_at = |k: usize, pos: &[Point], sz: f64, size: f32| {
         let (n, p) = (&t.n[k], pos[k]);
+        let words = label_of(s, &n.name, &value_text(n.item), "")?;
         let gap = sz / 2.0 + 5.0;
         let open = !n.children.is_empty();
         let (at_p, align, baseline, rotate) = if radial {
@@ -323,16 +324,16 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             };
             (at_p, align, baseline, 0.0)
         };
-        Text {
+        Some(Text {
             at: at_p,
-            text: formatted(s, &n.name, &value_text(n.item), "").unwrap_or_else(|| n.name.clone()),
+            text: words,
             size,
             color: color(opt, "label.color").unwrap_or(ctx.theme.text_secondary),
             align,
             baseline,
             bold: false,
             rotate,
-        }
+        })
     };
     let own = boxed(
         opt,
@@ -351,8 +352,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         super::room(ctx, opt, at(opt, "label"), area, own, |b, size| {
             let pos: Vec<Point> = t.n.iter().map(|n| place_in(b, n)).collect();
             (0..pos.len())
-                .filter(|&k| !t.n[k].name.is_empty())
-                .map(|k| (pos[k], name_at(k, &pos, symbol_size, size)))
+                .filter_map(|k| Some((pos[k], name_at(k, &pos, symbol_size, size)?)))
                 .collect()
         })
     } else {
@@ -474,8 +474,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
         let surface = if has_hidden { col } else { ctx.theme.surface };
         let first = scene.len();
         draw_symbol(scene, symbol, p, sz, col, surface);
-        if label_show && !n.name.is_empty() {
-            scene.text(name_at(k, &pos, sz, label_size));
+        let label = label_show.then(|| name_at(k, &pos, sz, label_size));
+        if let Some(label) = label.flatten() {
+            scene.text(label);
         }
         scene.fade_from(first, held(k));
         let shape = HitShape::Circle(p, (size / 2.0).max(6.0));

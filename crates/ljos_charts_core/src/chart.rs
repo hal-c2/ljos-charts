@@ -944,12 +944,14 @@ impl Chart {
     /// its areas lie. Across it, it goes to the area on that side.
     fn step_axis(&self, step: Step) -> Option<(Point, Stepped)> {
         let gaps = self.stops_at_gaps();
-        // An area with nowhere to stop is not there for the keys.
+        // An area with nowhere to stop is not there for the keys, nor is one
+        // that draws none of its series, whose categories are still there.
         let areas: Vec<Area> = self
             .layout
             .grids
             .iter()
             .enumerate()
+            .filter(|(_, grid)| !grid.tracks.is_empty())
             .filter_map(|(index, grid)| {
                 Some(Area {
                     index,

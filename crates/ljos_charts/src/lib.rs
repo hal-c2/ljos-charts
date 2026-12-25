@@ -692,11 +692,20 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
                 encode.insert((*key).into(), Json::String(r.to_owned()));
             }
         }
-        // Values that are several columns: a role that is not told leaves
-        // its place empty, as `encode` would.
+        // Values that are several columns: a role goes before what `encode`
+        // has in its place, and one neither tells of is left empty.
         let roles: Vec<_> = several.iter().map(|word| p.word(word)).collect();
         if roles.iter().any(Option::is_some) {
-            encode.insert("y".into(), json!(roles));
+            let given = match encode.remove("y") {
+                Some(Json::Array(given)) => given,
+                one => one.into_iter().collect(),
+            };
+            let place = |(i, role): (usize, &Option<&str>)| match role {
+                Some(role) => json!(role),
+                None => given.get(i).cloned().unwrap_or_default(),
+            };
+            let columns = roles.iter().enumerate().map(place).collect();
+            encode.insert("y".into(), columns);
         }
         if !encode.is_empty() {
             f.insert("encode".into(), Json::Object(encode));
@@ -714,6 +723,13 @@ fn series_data(engine: &Engine, state: &State, id: ObjectId, p: &Parts, f: &mut 
     f.insert("data".into(), Json::Array(data));
 }
 
+/// Whether series `p` has its values from its model, store or arrays, as
+/// [`rows_of`] reads them: it has none of what goes before those.
+fn reads_rows(p: &Parts) -> bool {
+    let first = ["items", "root", "nodes", "rows"];
+    first.iter().all(|name| p.structured(name).is_none()) && p.reference("dataset").is_none()
+}
+
 /// Series `id`'s values as columns, when it is handed them so.
 fn columns_of(
     engine: &Engine,
@@ -722,6 +738,9 @@ fn columns_of(
     shared: &mut data::Shared,
 ) -> Option<ljos_charts_core::data::SeriesColumns> {
     let p = &state.parts[&id];
+    if !reads_rows(p) {
+        return None;
+    }
     let kind = p.kind.unwrap_or("line");
     rows_of(engine, state, id, p, |rows| {
         rows.by_columns(kind)
@@ -892,7 +911,7 @@ fn sync(engine: &Engine, chart: ObjectId, state: &mut State) {
             continue;
         }
         let appends = elements::take_appends(*e);
-        if appends.is_empty() || slot != "series" {
+        if appends.is_empty() || slot != "series" || !reads_rows(&state.parts[e]) {
             continue;
         }
         state.changed = true;

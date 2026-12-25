@@ -220,12 +220,15 @@ in this order. A type has only the properties of those it reads:
    Candlestick takes `open`, `close`, `low`, `high`; boxplot `min`, `q1`,
    `median`, `q3`, `max`.
 
-In a dataset a role names a column, by its name or its place: `xRole` the one
+In a dataset a role names a column by its dimension's name: `xRole` the one
 along the x axis and `valueRole` the one along the y axis, whichever way the
 chart stands, so horizontal bars have their numbers in `xRole`. A heatmap's
 `valueRole` is the column of its colours, and its `yRole` the one along the y
-axis. `encode` says the same in ECharts' words, and says more: names, and the
-columns of a radar or a parallel chart.
+axis. `encode` says the same in ECharts' words, and says more: names, the
+columns of a radar or a parallel chart, and a column by its place, which a
+role does not: `encode: ({ y: 2 })` is the third. Where both tell of the same
+thing the role wins, one column at a time: `openRole` beside
+`encode: ({ y: ["a", "b", "c", "d"] })` takes the place of `"a"` alone.
 
 | Series | Keys of `encode` |
 |---|---|
@@ -236,9 +239,12 @@ columns of a radar or a parallel chart.
 | radar | `indicator_0`, `indicator_1` …, `itemName` |
 | parallel | `dim0`, `dim1` …, `itemName` |
 
-What neither says is guessed as ECharts does: the first column that is not
-numbers is the names or the categories, and the series of a chart take the
-columns after it in turn. Graph, tree, treemap, sunburst and sankey have no
+What neither says is guessed as ECharts does. On two axes of which one is of
+categories, the first column is the categories, whatever is in it, and the
+series take the columns after it in turn; without an axis of categories they
+take the columns in pairs. A pie and a funnel have their names in the first
+column that is not numbers and their values in the first that is, and a gauge
+has its value in the first column. Graph, tree, treemap, sunburst and sankey have no
 `dataset`, here as in ECharts: a table has no links and no children.
 
 - DECISION: rows that are objects, in a `Dataset` without `dimensions`, have
@@ -420,7 +426,8 @@ gauge's, a `ColorScale`'s) are templates.
   chart has no use for is its parent's, and a chart without a `Tooltip` takes
   none.
 - In a chart of several plot areas every one with something to stop at can be
-  reached. Along the axis, the key past a plot area's last stop goes on to the
+  reached; one that is empty, or whose series are all hidden, is passed over.
+  Along the axis, the key past a plot area's last stop goes on to the
   first of the next one in the order they are declared (and back, to the last
   of the one before); at the very end the pointer stays where it is. Across
   the axis, Up and Down (Left and Right where the categories go up) go to the
@@ -472,7 +479,8 @@ property that is not set. Where that is easy to miss:
   takes the last whatever `encode` says.
 - A treemap's breadcrumb stands at the bottom in the middle; `breadcrumbRight`
   and `breadcrumbTop` win over that default.
-- A sankey sorts the nodes of a column by size; `sort: "none"` (ECharts'
+- A sankey keeps the nodes of a column apart in the order of the places their
+  links have pulled them to, round after round; `sort: "none"` (ECharts'
   `null`) keeps the order of `nodes`.
 - `animation: false`, or more items than `animationThreshold` (2000), shows a
   series at once, entering and changing, also when others in the chart move.
@@ -750,7 +758,7 @@ A sunburst drills as ECharts' does (`SunburstView.ts`, `SunburstPiece.ts`,
 `sunburstLayout.ts`): a click on a sector gives it the whole circle, with
 its descendants in the rings outside, and a click on the middle goes one
 level back up. `describe()` lists the middle as a breadcrumb, with the name
-of the level it goes to.
+of the series.
 
 A tree folds as ECharts' does (`TreeView.ts`, `layoutHelper.ts`): levels
 deeper than `initialTreeDepth` start folded, a click on a node with

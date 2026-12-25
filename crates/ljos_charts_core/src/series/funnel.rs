@@ -8,7 +8,7 @@
 //! descending, labels outside on the right with a guide line, white
 //! borders, one colour per item).
 
-use super::{boxed_plain, formatted, item_color, number, value_of};
+use super::{boxed_plain, item_color, label_of, number, value_of};
 use crate::model::{Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::number::parse_percent;
 use crate::option::{at, color, flag, item_value, items, num, text};
@@ -112,11 +112,9 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
     let share = |v: f64| {
         (total > 0.0).then(|| crate::number::js_number(crate::number::round(v / total * 100.0, 2)))
     };
-    // Its label's words, where it has a name.
     let words = |item: &Value, v: f64| {
-        let name = text(item, "name").filter(|name| !name.is_empty())?;
-        let percent = share(v).unwrap_or_default();
-        Some(formatted(s, name, &number(v), &percent).unwrap_or_else(|| name.to_owned()))
+        let name = text(item, "name").unwrap_or_default();
+        label_of(s, name, &number(v), &share(v).unwrap_or_default())
     };
     // Its name, and where the guide line to it starts, or in its middle.
     let name_at = |pts: &[Point; 4], words: String, size: f32| {

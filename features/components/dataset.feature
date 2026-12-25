@@ -83,11 +83,72 @@ Feature: A dataset feeds the series from one table
         | CategoryAxis {} ValueAxis {} BarSeries { dataset: table; valueRole: "c" }                                                                                                                                                               | {"name": "Tue", "value": 4}       |
         | CategoryAxis {} ValueAxis {} CandlestickSeries { dataset: table; openRole: "b"; closeRole: "c"; lowRole: "a"; highRole: "e" }                                                                                                            | {"value": [3, 4, 2, 6]}           |
         | CategoryAxis {} ValueAxis {} CandlestickSeries { dataset: table; encode: ({ y: ["b", "c", "a", "e"] }) }                                                                                                                                 | {"value": [3, 4, 2, 6]}           |
+        | CategoryAxis {} ValueAxis {} CandlestickSeries { dataset: table; openRole: "c"; encode: ({ y: ["b", "c", "a", "e"] }) }                                                                                                                 | {"value": [4, 4, 2, 6]}           |
+        | CategoryAxis {} ValueAxis {} BoxplotSeries { dataset: table; medianRole: "d"; encode: ({ y: ["a", "b", "c", "d", "e"] }) }                                                                                                              | {"value": [2, 3, 5, 5, 6]}        |
         | CategoryAxis {} ValueAxis {} BoxplotSeries { dataset: table; minRole: "a"; q1Role: "b"; medianRole: "c"; q3Role: "d"; maxRole: "e" }                                                                                                     | {"value": [2, 3, 4, 5, 6]}        |
         | FunnelSeries { dataset: table; nameRole: "day"; valueRole: "d"; sort: "none" }                                                                                                                                                           | {"name": "Tue", "value": 5}       |
         | PieSeries { dataset: table; nameRole: "day"; valueRole: "d" }                                                                                                                                                                            | {"name": "Tue", "value": 5}       |
         | GaugeSeries { dataset: table; nameRole: "day"; valueRole: "d" }                                                                                                                                                                          | {"name": "Tue", "value": 5}       |
         | ParallelAxis { column: 0 } ParallelAxis { column: 1 } ParallelSeries { dataset: table; encode: ({ dim0: "c", dim1: "a" }) }                                                                                                              | {"value": [3, 1, "Mon", 2, 4, 5]} |
+
+    Scenario Outline: Of several sources the first of the documented order is read
+      # docs/DESIGN.md 2.2: items, dataset, model, source, arrays.
+      Given a chart of:
+        """qml
+        Dataset {
+            id: table
+            rows: [["day", "a"], ["Mon", 1], ["Tue", 2]]
+        }
+        ChartData {
+            id: columns
+            Component.onCompleted: columns.setColumns({ x: [0, 1], value: [5, 6] })
+        }
+        ListModel {
+            id: store
+            ListElement { value: 3 }
+            ListElement { value: 4 }
+        }
+        CategoryAxis {}
+        ValueAxis {}
+        <series>
+        """
+      And 1 second passes
+      Then the chart describes "items.1.value" as <value>
+
+      Examples:
+        | series                                                                                                                       | value |
+        | LineSeries { values: [7, 8]; source: columns; model: store; valueRole: "value"; items: [{ value: 9 }, { value: 10 }] }        | 10    |
+        | LineSeries { values: [7, 8]; source: columns; dataset: table; items: [{ value: 9 }, { value: 10 }] }                          | 10    |
+        | LineSeries { values: [7, 8]; source: columns; dataset: table }                                                                | 2     |
+        | BarSeries { values: [7, 8]; dataset: table }                                                                                  | 2     |
+        | LineSeries { values: [7, 8]; source: columns; model: store; valueRole: "value" }                                              | 4     |
+        | LineSeries { values: [7, 8]; model: store; valueRole: "value" }                                                               | 4     |
+        | LineSeries { values: [7, 8] }                                                                                                 | 8     |
+
+    Scenario: A row added to the model of a series that reads a dataset is none of its items
+      Given a chart of:
+        """qml
+        property int added: 0
+        onAddedChanged: store.append({ value: 9 })
+        Dataset {
+            id: table
+            rows: [["day", "a"], ["Mon", 1], ["Tue", 2]]
+        }
+        ListModel {
+            id: store
+            ListElement { value: 3 }
+        }
+        CategoryAxis {}
+        ValueAxis {}
+        LineSeries {
+            dataset: table
+            model: store
+        }
+        """
+      And 1 second passes
+      When the demo's "added" becomes 1
+      And 1 second passes
+      Then the chart shows 2 items
 
     Scenario: The cells of a heatmap have the values of their column
       Given a chart of:

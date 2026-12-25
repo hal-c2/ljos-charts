@@ -16,15 +16,41 @@
 
 use super::{boxed, number};
 use crate::color::Color;
+use crate::data::Cell;
 use crate::model::{BrushArea, BrushScale, Ctx, Hit, HitShape, Layout, SeriesRef};
 use crate::option::{at, color, list, num, text};
 use crate::scale::{Fixed, IntervalScale};
 use crate::scene::{Align, Baseline, Path, Point, Rect, Scene, Stroke, Text};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 enum AxisScale {
     Value(IntervalScale),
-    Category(Vec<String>),
+    Category {
+        names: Vec<String>,
+        /// Whether they are the axis's `data`, not those of its column.
+        written: bool,
+    },
+}
+
+/// An axis of categories: of those in its `data`, else of those in its
+/// column of `rows`, each once.
+fn categories(data: Option<&Value>, rows: &[Vec<Value>], dim: usize) -> AxisScale {
+    let label = |v: &Value| Cell::from_json(v).label();
+    let data = data.and_then(Value::as_array);
+    let names = match data {
+        Some(data) => (data.iter())
+            .map(|v| label(v.get("value").unwrap_or(v)))
+            .collect(),
+        None => {
+            let mut seen = HashSet::new();
+            let column = rows.iter().filter_map(|r| r.get(dim));
+            let names = column.filter(|v| !v.is_null()).map(label);
+            names.filter(|name| seen.insert(name.clone())).collect()
+        }
+    };
+    let written = data.is_some();
+    AxisScale::Category { names, written }
 }
 
 impl AxisScale {
@@ -33,17 +59,26 @@ impl AxisScale {
     fn brushed(&self, v: &Value) -> Option<f64> {
         match self {
             AxisScale::Value(_) => v.as_f64().or_else(|| v.as_str()?.parse().ok()),
-            AxisScale::Category(c) => {
-                let label = crate::data::Cell::from_json(v).label();
-                c.iter().position(|n| *n == label).map(|i| i as f64)
-            }
+            // `OrdinalMeta.parseAndCollect`: a number is the place of one of
+            // the names an axis was given, anything else is one of them.
+            AxisScale::Category { names, written } => match v.as_f64().filter(|_| *written) {
+                Some(place) => {
+                    let place = (place + 0.5).floor();
+                    (0.0..names.len() as f64).contains(&place).then_some(place)
+                }
+                None if v.is_null() => None,
+                None => {
+                    let name = Cell::from_json(v).label();
+                    names.iter().position(|n| *n == name).map(|i| i as f64)
+                }
+            },
         }
     }
 
     fn brush_scale(&self) -> BrushScale {
         match self {
             AxisScale::Value(s) => BrushScale::Linear(s.extent[0], s.extent[1]),
-            AxisScale::Category(c) => BrushScale::Ordinal(c.len()),
+            AxisScale::Category { names, .. } => BrushScale::Ordinal(names.len()),
         }
     }
 
@@ -51,23 +86,13 @@ impl AxisScale {
     fn t_of(&self, x: f64) -> f64 {
         match self {
             AxisScale::Value(s) => s.normalize(x),
-            AxisScale::Category(c) => (x + 0.5) / c.len().max(1) as f64,
+            AxisScale::Category { names, .. } => (x + 0.5) / names.len().max(1) as f64,
         }
     }
 
     /// 0 at the low end to 1 at the high end.
     fn t(&self, v: &Value) -> Option<f64> {
-        match self {
-            AxisScale::Value(s) => {
-                let x = v.as_f64().or_else(|| v.as_str()?.parse().ok())?;
-                Some(s.normalize(x))
-            }
-            AxisScale::Category(c) => {
-                let label = crate::data::Cell::from_json(v).label();
-                let i = c.iter().position(|n| *n == label)? as f64;
-                Some((i + 0.5) / c.len().max(1) as f64)
-            }
-        }
+        self.brushed(v).map(|x| self.t_of(x))
     }
 }
 
@@ -130,16 +155,10 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
             let kind = get(a, "type");
             let named = match kind.as_ref().and_then(Value::as_str) {
                 Some(kind) => kind == "category",
-                None => get(a, "data").is_some(),
+                None => get(a, "data").is_some_and(|d| !d.is_null()),
             };
             if named {
-                let cats = get(a, "data")
-                    .and_then(|d| d.as_array().cloned())
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|v| crate::data::Cell::from_json(v.get("value").unwrap_or(v)).label())
-                    .collect();
-                return AxisScale::Category(cats);
+                return categories(get(a, "data").as_ref(), &all_rows, dim);
             }
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for r in &all_rows {
@@ -173,10 +192,8 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 .into_iter()
                 .map(|t| (sc.normalize(t), number(t)))
                 .collect(),
-            AxisScale::Category(c) => c
-                .iter()
-                .enumerate()
-                .map(|(k, n)| ((k as f64 + 0.5) / c.len().max(1) as f64, n.clone()))
+            AxisScale::Category { names, .. } => (names.iter().enumerate())
+                .map(|(k, name)| (scale.t_of(k as f64), name.clone()))
                 .collect(),
         })
         .collect();
@@ -405,7 +422,7 @@ pub fn draw(ctx: &Ctx, scene: &mut Scene, out: &mut Layout, area: Rect, s: &Seri
                 let dim = num(a, "dim").unwrap_or(0.0) as usize;
                 let v = vals.get(dim).map_or("-".to_owned(), |v| {
                     v.as_f64()
-                        .map_or_else(|| crate::data::Cell::from_json(v).label(), number)
+                        .map_or_else(|| Cell::from_json(v).label(), number)
                 });
                 format!("{}: {}", text(a, "name").unwrap_or_default(), v)
             })

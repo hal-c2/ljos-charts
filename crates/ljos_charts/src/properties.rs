@@ -374,7 +374,8 @@ fn paths_in_core() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for file in sources {
         let text = std::fs::read_to_string(&file).unwrap();
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        // Up to its tests, and not to a helper of theirs before them.
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
         for word in code.lines().flat_map(|l| l.split('"').skip(1).step_by(2)) {
             let is_key = |k: &str| {
                 k.starts_with(|c: char| c.is_ascii_lowercase())

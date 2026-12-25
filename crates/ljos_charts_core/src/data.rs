@@ -10,7 +10,7 @@
 
 use crate::option::{list, num, text};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 /// One cell of data: a number, a name, or nothing (`'-'`, `null`, missing).
@@ -125,7 +125,7 @@ enum Names {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dataset {
     pub dimensions: Vec<String>,
-    /// Rows of cells, one per item.
+    /// Rows of cells, one per item, each as wide as it was written.
     pub rows: Vec<Vec<Cell>>,
     /// What the first columns hold, which says a pie's names from its values.
     names: Vec<Names>,
@@ -151,39 +151,41 @@ impl Dataset {
             Some(Value::Array(source)) if source.iter().any(Value::is_object) => {
                 let dimensions = given.unwrap_or_else(|| {
                     // objectRowsCollectDimensions: every key any row has.
-                    let mut keys: Vec<String> = Vec::new();
-                    for key in source
-                        .iter()
-                        .filter_map(Value::as_object)
-                        .flat_map(|o| o.keys())
-                    {
-                        if !keys.contains(key) {
-                            keys.push(key.clone());
-                        }
-                    }
-                    keys
+                    let mut seen = HashSet::new();
+                    let rows = source.iter().filter_map(Value::as_object);
+                    let keys = rows.flat_map(|o| o.keys());
+                    keys.filter(|k| seen.insert(*k)).cloned().collect()
                 });
                 let cell = |r: usize, c: usize| source[r].get(&dimensions[c]).unwrap_or(&NULL);
-                Dataset::of(dimensions.len(), source.len(), cell, dimensions.clone())
+                let places: HashMap<&str, usize> =
+                    (dimensions.iter().enumerate().map(|(c, d)| (&**d, c + 1))).collect();
+                let rows: Vec<usize> = (source.iter())
+                    .map(|r| {
+                        let keys = r.as_object().into_iter().flat_map(|o| o.keys());
+                        keys.filter_map(|k| places.get(&**k)).copied().max()
+                    })
+                    .map(Option::unwrap_or_default)
+                    .collect();
+                Dataset::of(dimensions.len(), &rows, cell, dimensions.clone())
             }
             Some(Value::Object(columns)) => {
                 let dimensions = given.unwrap_or_else(|| columns.keys().cloned().collect());
                 let column = |c: usize| columns.get(&dimensions[c]).and_then(Value::as_array);
-                let long = (0..dimensions.len()).filter_map(|c| Some(column(c)?.len()));
-                let long = long.max().unwrap_or(0);
+                let rows = across((0..dimensions.len()).map(|c| column(c).map_or(0, Vec::len)));
                 let cell = |r: usize, c: usize| column(c).and_then(|c| c.get(r)).unwrap_or(&NULL);
-                Dataset::of(dimensions.len(), long, cell, dimensions.clone())
+                Dataset::of(dimensions.len(), &rows, cell, dimensions.clone())
             }
             Some(Value::Array(source)) => {
                 let lines: Vec<&[Value]> = source
                     .iter()
                     .filter_map(|r| r.as_array().map(Vec::as_slice))
                     .collect();
-                let widest = lines.iter().map(|l| l.len()).max().unwrap_or(0);
-                let (long, wide) = if by_row {
-                    (widest, lines.len())
+                let lengths = lines.iter().map(|l| l.len());
+                let (widths, wide) = if by_row {
+                    (across(lengths), lines.len())
                 } else {
-                    (lines.len(), widest)
+                    let widest = lengths.clone().max().unwrap_or(0);
+                    (lengths.collect(), widest)
                 };
                 let cell = |r: usize, c: usize| {
                     let (line, at) = if by_row { (c, r) } else { (r, c) };
@@ -215,22 +217,25 @@ impl Dataset {
                         .collect()
                 });
                 let row = |r: usize, c: usize| cell(r + start, c);
-                Dataset::of(wide, long.saturating_sub(start), row, dimensions)
+                let rows = widths.get(start..).unwrap_or_default();
+                Dataset::of(wide, rows, row, dimensions)
             }
             _ => Dataset::default(),
         }
     }
 
+    /// A table of `wide` columns, with a row of each of `widths`: one long
+    /// row is not to make all the others as wide as itself.
     fn of<'a>(
         wide: usize,
-        long: usize,
+        widths: &[usize],
         cell: impl Fn(usize, usize) -> &'a Value,
         mut dimensions: Vec<String>,
     ) -> Dataset {
         // doGuessOrdinal, over the first five rows of the first five columns.
         let names = (0..wide.min(5))
             .map(|c| {
-                (0..long.min(5))
+                (0..widths.len().min(5))
                     .find_map(|r| match cell(r, c) {
                         Value::Number(_) | Value::Bool(_) => Some(Names::Not),
                         Value::String(s) if s.is_empty() || s == "-" => None,
@@ -246,8 +251,8 @@ impl Dataset {
         }
         Dataset {
             dimensions,
-            rows: (0..long)
-                .map(|r| (0..wide).map(|c| Cell::from_json(cell(r, c))).collect())
+            rows: (widths.iter().enumerate())
+                .map(|(r, wide)| (0..*wide).map(|c| Cell::from_json(cell(r, c))).collect())
                 .collect(),
             names,
         }
@@ -297,6 +302,23 @@ impl Dataset {
     }
 }
 
+/// How far each row goes in columns of `lengths`: to the last that has it.
+fn across(lengths: impl Iterator<Item = usize>) -> Vec<usize> {
+    let mut widths = Vec::new();
+    for (c, length) in lengths.enumerate() {
+        if widths.len() < length {
+            widths.resize(length, 0);
+        }
+        widths[..length].fill(c + 1);
+    }
+    widths
+}
+
+/// The cell of `row` in column `c`: none where the row was written shorter.
+fn cell_of(row: &[Cell], c: usize) -> &Cell {
+    row.get(c).unwrap_or(&Cell::Empty)
+}
+
 /// Whether `series` takes its items from a dataset: it writes no `data`.
 fn reads_dataset(series: &Value) -> bool {
     series.get("data").is_none_or(Value::is_null)
@@ -319,15 +341,14 @@ pub struct Read {
 
 impl Read {
     pub fn data(&self) -> Vec<Datum> {
-        let cell = |row: &[Cell], c: Option<usize>| {
-            c.and_then(|c| row.get(c)).cloned().unwrap_or(Cell::Empty)
-        };
+        let cell =
+            |row: &[Cell], c: Option<usize>| c.map_or(Cell::Empty, |c| cell_of(row, c).clone());
         self.table
             .rows
             .iter()
             .map(|row| Datum {
                 dims: self.cols.iter().map(|c| cell(row, *c)).collect(),
-                name: self.names.and_then(|c| row.get(c)).map(Cell::label),
+                name: self.names.map(|c| cell_of(row, c).label()),
                 item: None,
             })
             .collect()
@@ -564,11 +585,11 @@ fn on_a_grid(
 /// or none where a series of the kind reads no dataset.
 fn items_of(kind: &str, table: &Dataset, encode: Option<&Value>) -> Option<Value> {
     let told = |key: &str| encoded_one(table, encode, key);
-    let cell = |row: &[Cell], c: usize| row.get(c).map_or(Value::Null, cell_json);
+    let cell = |row: &[Cell], c: usize| cell_json(cell_of(row, c));
     let names = told("itemName");
     let named = |row: &[Cell], name: Option<usize>, value: Value| match name {
         Some(c) => {
-            json!({"name": row.get(c).map(Cell::label).unwrap_or_default(), "value": value})
+            json!({"name": cell_of(row, c).label(), "value": value})
         }
         None => json!({ "value": value }),
     };
@@ -595,11 +616,22 @@ fn items_of(kind: &str, table: &Dataset, encode: Option<&Value>) -> Option<Value
             while cols.last() == Some(&None) {
                 cols.pop();
             }
+            // How many of them a row of each width has: a short one ends early.
+            let mut reach = vec![0; wide + 1];
+            for (at, c) in cols.iter().enumerate() {
+                if let Some(c) = c {
+                    reach[c + 1] = at + 1;
+                }
+            }
+            for c in 1..=wide {
+                reach[c] = reach[c].max(reach[c - 1]);
+            }
             table
                 .rows
                 .iter()
                 .map(|r| {
-                    let value = cols.iter().map(|c| c.map_or(Value::Null, |c| cell(r, c)));
+                    let has = &cols[..reach[r.len().min(wide)]];
+                    let value = has.iter().map(|c| c.map_or(Value::Null, |c| cell(r, c)));
                     named(r, names, value.collect())
                 })
                 .collect()
@@ -1009,6 +1041,21 @@ mod tests {
         );
         let turned = json!({"type": "parallel", "encode": {"dim0": "m"}});
         assert_eq!(of(turned), json!([{"value": [3.0, "A", 1.0]}]));
+        // A row ends where it was written to end, and in the order told.
+        let ragged = json!({"source": [["A", 1, 3], ["B"], ["C", 2]], "sourceHeader": false});
+        let of_ragged = |series: Value| written(json!({"dataset": ragged, "series": series}));
+        assert_eq!(
+            of_ragged(json!({"type": "parallel"})),
+            json!([{"value": ["A", 1.0, 3.0]}, {"value": ["B"]}, {"value": ["C", 2.0]}])
+        );
+        assert_eq!(
+            of_ragged(json!({"type": "parallel", "encode": {"dim0": 1, "dim1": 0}})),
+            json!([
+                {"value": [1.0, "A", 3.0]},
+                {"value": [null, "B"]},
+                {"value": [2.0, "C"]},
+            ])
+        );
         // ECharts gives these no dataset.
         for kind in ["graph", "tree", "treemap", "sunburst", "sankey"] {
             assert_eq!(of(json!({"type": kind})), Value::Null, "{kind}");
@@ -1045,13 +1092,39 @@ mod tests {
         assert_eq!(d.dimensions, ["a", "b"]);
         assert_eq!(d.rows[1], [Cell::Num(2.0), Cell::Num(3.0)]);
         let d = Dataset::parse(&json!({"source": {"a": [1, 2], "b": [3]}}), false);
+        let num = |cells: &[f64]| cells.iter().copied().map(Cell::Num).collect::<Vec<_>>();
+        assert_eq!(d.rows, [num(&[1.0, 3.0]), num(&[2.0])]);
+    }
+
+    #[test]
+    fn one_long_row_leaves_the_others_as_they_were_written() {
+        let widths = |source: Value, by_row: bool| {
+            let d = Dataset::parse(&json!({"source": source, "sourceHeader": false}), by_row);
+            d.rows.iter().map(Vec::len).collect::<Vec<_>>()
+        };
+        let long: Vec<f64> = vec![1.0; 50];
+        assert_eq!(widths(json!([[1, 2], long, [3]]), false), [2, 50, 1]);
+        assert_eq!(widths(json!([[1, 2, 3], [4], [5, 6]]), true), [3, 3, 1]);
+        assert_eq!(widths(json!({"a": [1, 2, 3], "b": [4]}), false), [2, 1, 1]);
+        let of: serde_json::Map<_, _> = (0..50).map(|k| (format!("k{k:02}"), json!(k))).collect();
         assert_eq!(
-            d.rows,
-            [
-                [Cell::Num(1.0), Cell::Num(3.0)],
-                [Cell::Num(2.0), Cell::Empty]
-            ]
+            widths(json!([{"k00": 1}, of, {"k01": 1}, {}]), false),
+            [1, 50, 2, 0]
         );
+        // What a short row leaves out is a missing value all the same.
+        let read = json!({"dataset": {"source": [["A", 1, 2], ["B"]], "sourceHeader": false}});
+        let mut c = crate::Chart::new();
+        c.replace_option(json!({
+            "xAxis": {"type": "category"}, "yAxis": {}, "dataset": read["dataset"],
+            "series": [{"type": "bar"}, {"type": "bar"}],
+        }));
+        c.build(
+            (400.0, 300.0),
+            &crate::scene::Estimate,
+            crate::Anim::default(),
+        );
+        assert_eq!(c.describe()["axes"][0]["ticks"], json!(["A", "B"]));
+        assert_eq!(c.layout().all_hits().count(), 2);
     }
 
     #[test]
