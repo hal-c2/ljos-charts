@@ -1384,10 +1384,10 @@ fn lines(more: Value, data: Value) -> Chart {
 /// foot to 1; none where it does not.
 fn met(c: &Chart) -> Vec<(usize, f64)> {
     let band = c.layout().brushes[0].clone();
-    let on = |p: Point| (p.x - band.rect.x - band.rect.w / 2.0).abs() < 1.0;
+    let on = |p: Point| (p.x - band.low.x).abs() < 1.0;
     let of = |h: &ljos_charts_core::model::Hit| match h.shape {
         HitShape::Circle(p, _) if on(p) => {
-            let up = (band.rect.bottom() - p.y) / band.rect.h;
+            let up = (band.low.y - p.y) / (band.low.y - band.high.y);
             Some((h.index, (up * 100.0).round() / 100.0))
         }
         _ => None,
