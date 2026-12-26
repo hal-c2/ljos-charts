@@ -262,7 +262,7 @@ fn owner<'a>(
 fn to_value(v: &Json) -> Value {
     match v {
         Json::Number(n) => Value::Real(n.as_f64().unwrap_or(f64::NAN)),
-        other => QmlValue::to_value(other),
+        other => LjosValue::to_value(other),
     }
 }
 
@@ -275,7 +275,7 @@ fn to_json(engine: &Engine, v: &Value) -> Json {
         | Value::Real(_)
         | Value::String(_)
         | Value::List(_)
-        | Value::Map(_)) => <Json as QmlValue>::from_value(&v)
+        | Value::Map(_)) => <Json as LjosValue>::from_value(&v)
             .unwrap_or_else(|_| Json::String(v.to_js_string().to_string())),
         other => Json::String(other.to_js_string().to_string()),
     }

@@ -4,19 +4,45 @@
 //! `Accessible.name` or `Accessible.description` is told in their place.
 //!
 //! The words are taken from the drawing a paint has just made: a change
-//! costs no drawing of its own, however many come between two frames.
-//!
-//! Natively they are bindings on the item's `Accessible` object, which is
-//! made only once an assistive technology listens or the QML names it, so a
-//! chart nobody asks about never works out its words. The bindings are told
-//! after the paint, outside of it. On the web a page is read from its
-//! elements, so the words go on the item's element as the chart is painted,
-//! and only when they changed.
+//! costs no drawing of its own, however many come between two frames. The
+//! toolkit asks for them, natively only once an assistive technology
+//! listens or the QML reads them, and asks again when `Chart.spoken`, which
+//! they read, changes: the paint counts it up, once it is over.
 
 use super::*;
 
-/// `Accessible.Graphic`.
-const GRAPHIC: i32 = 40;
+use ljos::accessible::{AccessibleDefaults, Role, register_accessible_defaults};
+
+/// How long a change waits for the paint that shows it. A chart
+/// scrolled out of view gets none, and is laid out for its words then.
+#[cfg(not(target_arch = "wasm32"))]
+const UNPAINTED: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// What the toolkit was last told a chart says.
+#[derive(Debug, Default)]
+pub(crate) struct Told {
+    /// `None` until something asks.
+    words: Option<Spoken>,
+    /// Told, or found to say the same, by a paint at rest.
+    settled: bool,
+    /// The objects declared in the chart as `words` last read them.
+    #[cfg(not(target_arch = "wasm32"))]
+    kids: Vec<ObjectId>,
+    /// `catch_up` is to come.
+    #[cfg(not(target_arch = "wasm32"))]
+    due: bool,
+}
+
+pub(crate) fn register(engine: &Engine) {
+    register_accessible_defaults::<Chart>(
+        engine,
+        AccessibleDefaults {
+            role: Role::Graphic,
+            name: |e, chart| name_of(&words(e, chart)).to_owned(),
+            description: |e, chart| words(e, chart).text,
+        },
+    );
+}
 
 /// A graphic without a name is passed over by some screen readers.
 fn name_of(s: &Spoken) -> &str {
@@ -27,278 +53,152 @@ fn name_of(s: &Spoken) -> &str {
     }
 }
 
-/// What the chart, as just drawn, says that it was not told to say yet. At
-/// the first paint after what it says changed, for a chart whose data keeps
-/// coming may never come to rest, and once more when the entrance and the
-/// morph are over. `anew`: nothing told before counts.
-fn news(state: &mut State, anim: Anim, anew: bool) -> Option<Spoken> {
-    let still = anim.reveal >= 1.0 && anim.morph >= 1.0;
-    let stale = std::mem::take(&mut state.stale);
-    if !anew && !stale && (!still || state.told.settled) {
-        return None;
+fn words(engine: &Engine, chart: ObjectId) -> Spoken {
+    // Tracked: how `notify` has them asked for again.
+    item::prop(engine, chart, Chart::SPOKEN);
+    #[cfg(not(target_arch = "wasm32"))]
+    follow(engine, chart);
+    let core = core_of(engine, chart);
+    let Ok(mut state) = core.0.try_borrow_mut() else {
+        return Spoken::default();
+    };
+    if let Some(words) = &state.told.words {
+        return words.clone();
     }
-    state.told.settled = still;
-    let words = state.chart.spoken();
-    (anew || state.told.words.as_ref() != Some(&words)).then_some(words)
+    // A page asks as soon as the chart is made, and the paint that is next
+    // tells it: a layout for the words alone would be a second one.
+    let words = if cfg!(target_arch = "wasm32") && !state.painted {
+        Spoken::default()
+    } else {
+        engine.untrack(|| now(engine, chart, &mut state))
+    };
+    state.told.words = Some(words.clone());
+    words
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod imp {
-    use super::*;
-
-    use std::time::Duration;
-
-    use ljos::ljos_engine::{Atom, EngineError, MetaRef, NodeId, Provenance, WeakEngine};
-    use ljos_quick::{Accessible, AccessibleAttached, register_accessible_defaults};
-
-    /// How long a change waits for the paint that shows it. A chart
-    /// scrolled out of view gets none, and is laid out for its words then.
-    const UNPAINTED: Duration = Duration::from_millis(100);
-
-    /// What a chart's bindings were last told.
-    #[derive(Debug, Default)]
-    pub(crate) struct Told {
-        /// `None` until something asks.
-        pub(super) words: Option<Spoken>,
-        /// Told, or found to say the same, by a paint at rest.
-        pub(super) settled: bool,
-        /// The objects declared in the chart as the bindings last read them.
-        kids: Vec<ObjectId>,
-        /// `catch_up` is to come.
-        due: bool,
+/// The chart in words as it is now, laid out for them alone only where no
+/// paint has shown it so: a technology can ask before the chart is painted,
+/// or while its window is hidden and it never is.
+fn now(engine: &Engine, chart: ObjectId, state: &mut State) -> Spoken {
+    sync(engine, chart, state);
+    // The next paint at rest has the item's own size to go by.
+    state.told.settled = false;
+    if std::mem::take(&mut state.stale) || !state.painted {
+        #[cfg(test)]
+        LAID_OUT.with(|n| n.set(n.get() + 1));
+        state.chart.spoken_at((640.0, 400.0))
+    } else {
+        state.chart.spoken()
     }
+}
 
-    /// The node each chart's words are read through: nothing the engine
-    /// tracks says that a chart was painted, so `tell` does.
-    #[derive(Default)]
-    struct Words(RefCell<HashMap<ObjectId, NodeId>>);
-
-    pub(crate) fn register(engine: &Engine) {
-        register_accessible_defaults(engine, MetaRef::Static(Chart::static_meta()), defaults);
-    }
-
-    fn defaults(engine: &Engine, chart: ObjectId) -> Result<(), EngineError> {
-        let meta = MetaRef::Static(Accessible::static_meta());
-        let att = engine.attached_object(chart, &meta)?;
-        let role = AccessibleAttached::ROLE.index;
-        if matches!(
-            engine.provenance(att, role),
-            Some(Provenance::Default | Provenance::Animated | Provenance::Host) | None
-        ) {
-            engine.write_derived(att, role, Value::Int(GRAPHIC))?;
-        }
-        engine.bind_default(att, AccessibleAttached::NAME.index, move |e| {
-            Value::String(Atom::from(name_of(&words(e, chart))))
-        })?;
-        engine.bind_default(att, AccessibleAttached::DESCRIPTION.index, move |e| {
-            Value::String(Atom::from(words(e, chart).text.as_str()))
-        })
-    }
-
-    fn words(engine: &Engine, chart: ObjectId) -> Spoken {
-        let nodes = engine.extension::<Words>();
-        let known = nodes.0.borrow().get(&chart).copied();
-        let graph = engine.graph();
-        if known.and_then(|n| graph.try_get(n)).is_none() {
-            let scope = engine.object_scope(chart).unwrap_or_else(|| graph.root());
-            if let Ok(node) = graph.property(scope, Value::Null) {
-                graph.try_get(node);
-                nodes.0.borrow_mut().insert(chart, node);
-            }
-        }
-        // Followed here too: a chart out of view has no paint that does.
-        let kids = host::children(engine, chart);
-        let core = core_of(engine, chart);
-        let Ok(mut state) = core.0.try_borrow_mut() else {
-            return Spoken::default();
-        };
-        let moved = std::mem::replace(&mut state.told.kids, kids) != state.told.kids;
-        if let Some(words) = state.told.words.clone() {
-            drop(state);
-            if moved {
-                reword(engine, chart);
-            }
-            return words;
-        }
-        // A technology can ask before the chart is painted, or while its
-        // window is hidden and it never is.
-        let words = engine.untrack(|| now(engine, chart, &mut state));
-        state.told.words = Some(words.clone());
-        words
-    }
-
-    /// The chart in words as it is now, laid out for them alone only where
-    /// no paint has shown it so.
-    fn now(engine: &Engine, chart: ObjectId, state: &mut State) -> Spoken {
-        sync(engine, chart, state);
-        // The next paint at rest has the item's own size to go by.
-        state.told.settled = false;
-        if std::mem::take(&mut state.stale) || !state.painted {
-            #[cfg(test)]
-            LAID_OUT.with(|n| n.set(n.get() + 1));
-            state.chart.spoken_at((640.0, 400.0))
-        } else {
-            state.chart.spoken()
-        }
-    }
-
-    /// What `chart` says may have changed: the paint that follows tells it,
-    /// and `catch_up` where none does.
-    pub(crate) fn reword(engine: &Engine, chart: ObjectId) {
-        let core = core_of(engine, chart);
-        // Held, it is being read for the paint.
-        let Ok(mut state) = core.0.try_borrow_mut() else {
-            return;
-        };
-        let told = &mut state.told;
-        if told.words.is_none() || std::mem::replace(&mut told.due, true) {
-            return;
-        }
-        drop(state);
-        engine.call_at(engine.now() + UNPAINTED, move |e| catch_up(e, chart));
-    }
-
-    /// Tells of the changes to `chart` no paint has shown.
-    fn catch_up(engine: &Engine, chart: ObjectId) {
-        if !engine.is_alive(chart) {
-            return;
-        }
-        let core = core_of(engine, chart);
-        {
-            let mut state = core.0.borrow_mut();
-            state.told.due = false;
-            sync(engine, chart, &mut state);
-            if !state.stale {
-                return;
-            }
-            let words = now(engine, chart, &mut state);
-            if state.told.words.as_ref() == Some(&words) {
-                return;
-            }
-            state.told.words = Some(words);
-        }
-        notify(engine, chart);
-    }
-
-    /// Tells the bindings of `chart`, as just drawn, what it shows, once
-    /// the paint is over: they may read what it holds.
-    pub(crate) fn tell(engine: &WeakEngine, chart: ObjectId, core: &Core, anim: Anim) {
+/// Tells the toolkit what `chart`, as just drawn, shows, where that is news
+/// to it, once the paint is over: what is told may read what it holds.
+pub(crate) fn tell(after: &host::AfterPaint, chart: ObjectId, core: &Core, anim: Anim) {
+    {
         let mut state = core.0.borrow_mut();
         state.painted = true;
         if state.told.words.is_none() {
             state.stale = false;
             return;
         }
-        let Some(words) = news(&mut state, anim, false) else {
+        let Some(words) = news(&mut state, anim) else {
             return;
         };
         state.told.words = Some(words);
-        drop(state);
-        if let Some(engine) = engine.upgrade() {
-            engine.call_at(engine.now(), move |e| notify(e, chart));
-        }
     }
-
-    /// The bindings of `chart` read its words again.
-    fn notify(engine: &Engine, chart: ObjectId) {
-        let nodes = engine.extension::<Words>();
-        let node = nodes.0.borrow().get(&chart).copied();
-        if let Some(node) = node
-            && engine.graph().notify(node).is_err()
-        {
-            nodes.0.borrow_mut().remove(&chart);
-        }
-    }
-
-    #[cfg(test)]
-    thread_local! {
-        /// How often a chart was laid out for its words alone.
-        pub(super) static LAID_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
+    after.run(move |engine| notify(engine, chart));
 }
 
+/// What the chart, as just drawn, says that it was not told to say yet. At
+/// the first paint after what it says changed, for a chart whose data keeps
+/// coming may never come to rest, and once more when the entrance and the
+/// morph are over.
+fn news(state: &mut State, anim: Anim) -> Option<Spoken> {
+    let still = anim.reveal >= 1.0 && anim.morph >= 1.0;
+    let stale = std::mem::take(&mut state.stale);
+    if !stale && (!still || state.told.settled) {
+        return None;
+    }
+    state.told.settled = still;
+    let words = state.chart.spoken();
+    (state.told.words.as_ref() != Some(&words)).then_some(words)
+}
+
+/// The words of `chart` are asked for again.
+fn notify(engine: &Engine, chart: ObjectId) {
+    let told = item::prop(engine, chart, Chart::SPOKEN);
+    // A chart that is gone by now has nobody to tell.
+    let _ = Cx::new(engine, chart).set(Chart::SPOKEN, told.wrapping_add(1));
+}
+
+/// What `chart` says may have changed. On the web the paint that follows
+/// tells it.
 #[cfg(target_arch = "wasm32")]
-mod imp {
-    use super::*;
+pub(crate) fn reword(_: &Engine, _: ObjectId) {}
 
-    use crate::host::{get, method};
-    use ljos::ljos_web::__private::JsValue;
-
-    /// What a chart's element was last told, and whether through the item's
-    /// `Accessible` object, which the page has only when the QML names it.
-    #[derive(Debug, Default)]
-    pub(crate) struct Told {
-        pub(super) words: Option<Spoken>,
-        /// Told, or found to say the same, by a paint at rest.
-        pub(super) settled: bool,
-        attached: bool,
-        /// The properties of that object the author wrote nothing for.
-        ours: [bool; 3],
+/// What `chart` says may have changed: the paint that follows tells it, and
+/// `catch_up` where none does.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn reword(engine: &Engine, chart: ObjectId) {
+    let core = core_of(engine, chart);
+    // Held, it is being read for the paint.
+    let Ok(mut state) = core.0.try_borrow_mut() else {
+        return;
+    };
+    let told = &mut state.told;
+    if told.words.is_none() || std::mem::replace(&mut told.due, true) {
+        return;
     }
+    drop(state);
+    engine.call_at(engine.now() + UNPAINTED, move |e| catch_up(e, chart));
+}
 
-    pub(crate) fn register(_: &Engine) {}
-
-    /// The paint that follows tells it.
-    pub(crate) fn reword(_: &Engine, _: ObjectId) {}
-
-    /// Tells the element of `chart`, as just drawn, what it shows.
-    pub(crate) fn tell(chart: ObjectId, core: &Core, anim: Anim) {
-        let face = chart.to_js();
-        let object = get(&get(&face, "$attached"), "Accessible");
-        let attached = object.is_object();
-        let words = {
-            let mut state = core.0.borrow_mut();
-            let first = state.told.words.is_none() || state.told.attached != attached;
-            let Some(words) = news(&mut state, anim, first) else {
-                return;
-            };
-            words
-        };
-        let values: [(&str, &str, JsValue); 3] = [
-            ("role", "role", GRAPHIC.into()),
-            ("name", "aria-label", name_of(&words).into()),
-            (
-                "description",
-                "aria-description",
-                words.text.as_str().into(),
-            ),
-        ];
-        // The core is let go of: a binding on what is told may ask the chart.
-        let mut ours = core.0.borrow().told.ours;
-        if attached {
-            let slots = get(&object, "$slots");
-            let anew = !core.0.borrow().told.attached;
-            for ((name, _, value), ours) in values.into_iter().zip(&mut ours) {
-                let slot = get(&slots, name);
-                if anew {
-                    // What the author wrote plainly is given, as a default is.
-                    *ours = get(&slot, "given").is_undefined();
-                }
-                if *ours {
-                    method(&slot, "provide", &[value]);
-                }
-            }
-        } else {
-            let node = get(&face, "$node");
-            for (name, attribute, value) in values {
-                let value = if name == "role" { "img".into() } else { value };
-                if value.as_string().is_some_and(|v| v.is_empty()) {
-                    method(&node, "removeAttribute", &[attribute.into()]);
-                } else {
-                    method(&node, "setAttribute", &[attribute.into(), value]);
-                }
-            }
-        }
-        let told = &mut core.0.borrow_mut().told;
-        told.words = Some(words);
-        told.attached = attached;
-        told.ours = ours;
+/// Follows what is declared in `chart`, as its paint does: out of view it
+/// has none.
+#[cfg(not(target_arch = "wasm32"))]
+fn follow(engine: &Engine, chart: ObjectId) {
+    let kids = host::children(engine, chart);
+    let core = core_of(engine, chart);
+    let Ok(mut state) = core.0.try_borrow_mut() else {
+        return;
+    };
+    let moved = state.told.kids != kids;
+    state.told.kids = kids;
+    drop(state);
+    if moved {
+        reword(engine, chart);
     }
 }
 
-// By name: the crate has a `register` of its own, which `super::*` brings in.
-pub(crate) use imp::register;
-pub(crate) use imp::*;
+/// Tells of the changes to `chart` no paint has shown.
+#[cfg(not(target_arch = "wasm32"))]
+fn catch_up(engine: &Engine, chart: ObjectId) {
+    if !engine.is_alive(chart) {
+        return;
+    }
+    let core = core_of(engine, chart);
+    {
+        let mut state = core.0.borrow_mut();
+        state.told.due = false;
+        sync(engine, chart, &mut state);
+        if !state.stale {
+            return;
+        }
+        let words = now(engine, chart, &mut state);
+        if state.told.words.as_ref() == Some(&words) {
+            return;
+        }
+        state.told.words = Some(words);
+    }
+    notify(engine, chart);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a chart was laid out for its words alone.
+    static LAID_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 #[cfg(all(test, feature = "drive", not(target_arch = "wasm32")))]
 mod tests {
@@ -346,7 +246,7 @@ mod tests {
     }
 
     fn laid_out() -> usize {
-        imp::LAID_OUT.with(std::cell::Cell::get)
+        LAID_OUT.with(std::cell::Cell::get)
     }
 
     #[test]

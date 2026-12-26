@@ -63,7 +63,7 @@ Two crates:
 ## 2. The API
 
 - DECISION: the chart is a tree of native types, declared once in Rust
-  (`#[derive(QmlObject)]`) for both runtimes. No option object, no JSON
+  (`#[derive(LjosObject)]`) for both runtimes. No option object, no JSON
   text: every property is typed, bindable, and seen by the observer as
   itself. This replaces the first slice's `option: JSON.stringify(…)`,
   which hid the chart from bindings, from the type checker and from the
@@ -89,7 +89,7 @@ declared in, which is the legend's order and the palette's.
 
 | Type | What it is |
 |---|---|
-| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `fontSize` (what every text's size follows; 12), `cursor` (written by the chart) |
+| `Chart` | the item: `elements`, `reveal`, `morph`, `reducedMotion`, `animation`, `palette`, `theme`, `dark`, `backgroundColor`, `textColor`, `fontFamily` (one family every text is measured and drawn in), `fontSize` (what every text's size follows; 12), `cursor` (read-only: the chart writes it), `spoken` (read-only: counts the changes of what a screen reader is told) |
 | `Title` | `text`, `subtext`, `left`, `top`, `right`, `bottom`, `textAlign`, `textSize`, `textColor`, `subtextSize`, `subtextColor`, `itemGap`, `visible` |
 | `Legend` | `kind` (`plain`, `scroll`), `orient`, `left`, `top`, `right`, `bottom`, `width`, `selectedMode` (`multiple`, `single`, `false`), `names` (the order shown), `hidden` (names deselected), `icon`, `itemGap`, `scrollIndex`, `pageFormatter`, `textSize`, `textColor`, `itemWidth`, `itemHeight`, `padding`, `visible` |
 | `Tooltip` | `trigger` (`item`, `axis`, `none`), `pointer` (`line`, `shadow`, `cross`, `none`), `formatter` (ECharts' `{a} {b} {c}` template, or a function), `textSize`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `padding`, `pointerColor`, `pointerWidth`, `pointerLineType`, `pointerShadowColor`, `visible` |
@@ -697,29 +697,22 @@ than in this repository:
    only says in or out, so the demos add a `HoverHandler` and call
    `hover(x, y)`. A hover-move hook would make `Chart` work without it.
 5. **Object lists, item models and structured values in ljos-web's
-   facade.** Natively a type has `#[qml(list)]` lists, reads any item model
-   (`Engine::model_from_value`, with its change listener) and takes a
-   `serde_json::Value`; the web facade had none of the three, and the
-   elements need all of them (the `elements` list, `model`, and `root`,
-   `nodes`, `links`, `items`). They go to ljos-ui and ljos-web, not here.
+   facade.** Closed: it has all three, and the elements use them on the web
+   as natively.
 6. **Text measurement without layout** in the paint context: the core asks
    only for a width, and a full layout per label is more than it needs.
 7. **An off-screen picture for a crate's own types** in the `ljos` CLI
    (`ljos render` knows only QML's own types), so this repository needs its own
    `picture` binary.
-8. **`Engine::set_internal` in ljos-web's facade.** On the desktop a native
-   type writes its own read-only property with `set_internal`; the facade on
-   wasm32 has only `set`. So `Chart.cursor`, which only the item should
-   write, is a writable property for now.
-9. **Text measured outside a paint in ljos-web's facade.** Natively
-   `item::with_text_engine` lends the text engine; the facade's is made only
-   for a paint, so a chart with a formatter function measures its labels on
-   a canvas of its own there.
-10. **A type's own accessible words in the `ljos` facade.** The hooks a
-    native type tells its role, name and description with
-    (`register_accessible_defaults`) are in `ljos_quick` and not in
-    `ljos::item`, so this crate depends on `ljos_quick` for them alone; the
-    web's facade has none, and the item writes its element's attributes.
+8. **A read-only property written from Rust in ljos-web's facade.** Closed:
+   `Cx::set` writes a type's own read-only property on both sides, so
+   `Chart.cursor` is one.
+9. **Text measured outside a paint in ljos-web's facade.** Closed:
+   `item::with_text_engine` lends the text engine there too, so a chart with
+   a formatter function measures its labels with what will draw them.
+10. **A type's own accessible words in the `ljos` facade.** Closed:
+    `ljos::accessible` takes a type's role, name and description on both
+    sides, and gives way to what the author writes.
 11. **An `Instantiator`'s objects in ljos-web's facade.** Closed: the facade
    calls a method by name (`Engine::invoke_by_name`, hal-c2/ljos-ui#869) and
    ljos-web's `objectAt` is tracked (hal-c2/ljos-web#233), so on the web, as

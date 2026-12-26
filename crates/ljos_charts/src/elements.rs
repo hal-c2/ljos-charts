@@ -163,7 +163,7 @@ pub(crate) fn put_path(out: &mut Map<String, Json>, path: &str, v: Json) {
 /// How a property's value goes into [`Parts`]. A path that starts with `@`
 /// is not an option key: the value goes to its column, word or reference
 /// under the property's name.
-pub(crate) trait Part: QmlValue {
+pub(crate) trait Part: LjosValue {
     /// What a value of the property is, for the importer's checks.
     const KIND: Kind;
     fn put(&self, name: &'static str, path: &'static str, out: &mut Parts);
@@ -294,7 +294,7 @@ impl Numbers {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl QmlValue for Numbers {
+impl LjosValue for Numbers {
     fn type_tag() -> TypeTag {
         Holed::type_tag()
     }
@@ -307,8 +307,8 @@ impl QmlValue for Numbers {
 }
 
 #[cfg(target_arch = "wasm32")]
-impl QmlValue for Numbers {
-    type Wire = <Holed as QmlValue>::Wire;
+impl LjosValue for Numbers {
+    type Wire = <Holed as LjosValue>::Wire;
     fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
         Holed::from_js(value).map(Self::of)
     }
@@ -366,7 +366,7 @@ impl Part for Vec<String> {
 pub struct Data(pub Value);
 
 #[cfg(not(target_arch = "wasm32"))]
-impl QmlValue for Data {
+impl LjosValue for Data {
     fn type_tag() -> TypeTag {
         TypeTag::Var
     }
@@ -381,8 +381,8 @@ impl QmlValue for Data {
 // On the web a `var` is the JavaScript value itself, read as data when
 // the chart reads it.
 #[cfg(target_arch = "wasm32")]
-impl QmlValue for Data {
-    type Wire = <Value as QmlValue>::Wire;
+impl LjosValue for Data {
+    type Wire = <Value as LjosValue>::Wire;
     fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
         Value::from_js(value).map(Data)
     }
@@ -405,9 +405,9 @@ impl Part for Data {
     /// Takes the value as data: [`Part::take`] copied a script's out.
     fn put(&self, name: &'static str, path: &'static str, out: &mut Parts) {
         #[cfg(not(target_arch = "wasm32"))]
-        let data = <Json as QmlValue>::from_value(&self.0);
+        let data = <Json as LjosValue>::from_value(&self.0);
         #[cfg(target_arch = "wasm32")]
-        let data = <Json as QmlValue>::from_js(&self.0.0);
+        let data = <Json as LjosValue>::from_js(&self.0.0);
         if let Ok(j) = data {
             j.put(name, path, out);
         }
@@ -434,7 +434,7 @@ impl Part for Json {
 pub struct Formatter(pub Value);
 
 #[cfg(not(target_arch = "wasm32"))]
-impl QmlValue for Formatter {
+impl LjosValue for Formatter {
     fn type_tag() -> TypeTag {
         TypeTag::Var
     }
@@ -447,8 +447,8 @@ impl QmlValue for Formatter {
 }
 
 #[cfg(target_arch = "wasm32")]
-impl QmlValue for Formatter {
-    type Wire = <Value as QmlValue>::Wire;
+impl LjosValue for Formatter {
+    type Wire = <Value as LjosValue>::Wire;
     fn from_js(value: &ljos::ljos_web::wasm_bindgen::JsValue) -> Result<Self, ConvertError> {
         Value::from_js(value).map(Formatter)
     }
@@ -523,7 +523,7 @@ impl Part for Value {
 }
 
 /// An element: what it reads into [`Parts`].
-pub(crate) trait Element: QmlType {
+pub(crate) trait Element: LjosType {
     /// What `obj`, one of these, holds now.
     fn parts(engine: &Engine, obj: ObjectId) -> Parts;
 }
@@ -546,14 +546,14 @@ macro_rules! element {
         }
     ) => {
         $(#[$doc])*
-        #[derive(Debug, Default, QmlObject)]
-        #[qml(module = "Ljos.Charts", name = $qml, extends = QtObject)]
+        #[derive(Debug, Default, LjosObject)]
+        #[ljos(module = "Ljos.Charts", name = $qml, extends = QtObject)]
         pub struct $name {
-            #[qml(base)]
+            #[ljos(base)]
             pub object: QtObject,
             $(
                 $(#[$fdoc])*
-                #[qml(notify, change = crate::elements::touched)]
+                #[ljos(notify, change = crate::elements::touched)]
                 pub $field: $ty,
             )*
         }

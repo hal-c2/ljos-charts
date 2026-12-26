@@ -347,15 +347,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomic-polyfill"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cf2bce30dfe09ef0bfaef228b9d414faaf7e563035494d7fe092dba54b300f4"
-dependencies = [
- "critical-section",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -421,6 +412,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "base64ct"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -472,7 +469,16 @@ dependencies = [
  "cc",
  "cfg-if",
  "constant_time_eq",
- "cpufeatures",
+ "cpufeatures 0.3.1",
+]
+
+[[package]]
+name = "block-buffer"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+dependencies = [
+ "generic-array",
 ]
 
 [[package]]
@@ -546,12 +552,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
-
-[[package]]
-name = "byteorder"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
 name = "byteorder-lite"
@@ -679,6 +679,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
 dependencies = [
  "bytemuck",
+ "libm",
 ]
 
 [[package]]
@@ -718,6 +719,12 @@ checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
 ]
+
+[[package]]
+name = "const-oid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "constant_time_eq"
@@ -769,6 +776,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
 name = "core_maths"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -782,6 +795,15 @@ name = "cow-utils"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "417bef24afe1460300965a25ff4a24b8b45ad011948302ec221e8a0a81eb2c79"
+
+[[package]]
+name = "cpufeatures"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -848,6 +870,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "crypto-common"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+dependencies = [
+ "generic-array",
+ "typenum",
+]
+
+[[package]]
 name = "ctor"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -863,10 +895,57 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "curve25519-dalek"
+version = "4.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "curve25519-dalek-derive",
+ "digest",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
+
+[[package]]
+name = "der"
+version = "0.7.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
+dependencies = [
+ "const-oid",
+ "zeroize",
+]
+
+[[package]]
+name = "digest"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+dependencies = [
+ "block-buffer",
+ "crypto-common",
+]
 
 [[package]]
 name = "dispatch"
@@ -947,6 +1026,30 @@ checksum = "31bcbef0d4263a63eb32c4834e5d711613035ce1333468e107d928923e21e6e2"
 dependencies = [
  "bytemuck",
  "emath",
+]
+
+[[package]]
+name = "ed25519"
+version = "2.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+dependencies = [
+ "pkcs8",
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "serde",
+ "sha2",
+ "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -1050,6 +1153,20 @@ name = "embedded-io"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
+]
 
 [[package]]
 name = "endi"
@@ -1161,6 +1278,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "extended"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
+
+[[package]]
 name = "fancy-regex"
 version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1203,6 +1326,260 @@ name = "fearless_simd"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4beca3cb2444e3304ac30843cc091f44ed58932353cd492ce740067bfce6b12"
+
+[[package]]
+name = "fiat-crypto"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
+name = "filmcraft-aac"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-ac3"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-apv"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-av1"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-avi"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-bitstream"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-codecs"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-aac",
+ "filmcraft-ac3",
+ "filmcraft-apv",
+ "filmcraft-av1",
+ "filmcraft-avi",
+ "filmcraft-bitstream",
+ "filmcraft-color",
+ "filmcraft-dnx",
+ "filmcraft-frame",
+ "filmcraft-h264",
+ "filmcraft-hevc",
+ "filmcraft-isobmff",
+ "filmcraft-matroska",
+ "filmcraft-media",
+ "filmcraft-mpa",
+ "filmcraft-mpeg2v",
+ "filmcraft-mpegts",
+ "filmcraft-mxf",
+ "filmcraft-ogg",
+ "filmcraft-opus",
+ "filmcraft-prores",
+ "filmcraft-time",
+ "filmcraft-vp8",
+ "filmcraft-vp9",
+ "image",
+ "log",
+ "rayon",
+ "symphonia",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "filmcraft-color"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "filmcraft-dng"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-dnx"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-frame"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-color",
+ "filmcraft-time",
+ "rayon",
+ "serde",
+]
+
+[[package]]
+name = "filmcraft-h264"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-hevc"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-isobmff"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-matroska"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-media"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-color",
+ "filmcraft-dng",
+ "filmcraft-frame",
+ "filmcraft-time",
+ "image",
+ "rayon",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-mpa"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-mpeg2v"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-mpegts"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-mxf"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-ogg"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-opus"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+
+[[package]]
+name = "filmcraft-prores"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-time"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "filmcraft-vp8"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "filmcraft-vp9"
+version = "0.8.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "rayon",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -1431,6 +1808,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "generic-array"
+version = "0.14.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+dependencies = [
+ "typenum",
+ "version_check",
+]
+
+[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1619,15 +2006,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hash32"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0c35f58762feb77d74ebe43bdbc3210f09be9fe6742234d573bacc26ed92b67"
-dependencies = [
- "byteorder",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1656,20 +2034,6 @@ dependencies = [
  "allocator-api2",
  "equivalent",
  "foldhash 0.2.0",
-]
-
-[[package]]
-name = "heapless"
-version = "0.7.17"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cdc6457c0eb62c71aac4bc17216026d8410337c4126773b9c5daba343f17964f"
-dependencies = [
- "atomic-polyfill",
- "hash32",
- "rustc_version",
- "serde",
- "spin",
- "stable_deref_trait",
 ]
 
 [[package]]
@@ -2039,10 +2403,15 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2211,9 +2580,16 @@ checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
 dependencies = [
  "arrayvec",
  "euclid",
+ "libm",
  "polycool",
  "smallvec",
 ]
+
+[[package]]
+name = "lazy_static"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
@@ -2282,7 +2658,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 [[package]]
 name = "ljos"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_a11y",
  "ljos_compiler",
@@ -2293,6 +2669,7 @@ dependencies = [
  "ljos_i18n",
  "ljos_ir",
  "ljos_js",
+ "ljos_media",
  "ljos_oracle",
  "ljos_platform",
  "ljos_quick",
@@ -2308,7 +2685,7 @@ dependencies = [
 [[package]]
 name = "ljos_3d"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "slotmap",
  "thiserror 2.0.21",
@@ -2317,7 +2694,7 @@ dependencies = [
 [[package]]
 name = "ljos_a11y"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "accesskit",
 ]
@@ -2325,7 +2702,7 @@ dependencies = [
 [[package]]
 name = "ljos_accesskit_atspi_common"
 version = "0.21.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2338,17 +2715,20 @@ dependencies = [
 [[package]]
 name = "ljos_accesskit_unix"
 version = "0.24.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "accesskit",
  "async-channel",
  "async-executor",
  "async-io",
  "async-task",
+ "async-trait",
  "atspi",
  "futures-lite",
  "futures-util",
  "ljos_accesskit_atspi_common",
+ "polling",
+ "rustix 1.1.6",
  "serde",
  "zbus",
 ]
@@ -2356,7 +2736,7 @@ dependencies = [
 [[package]]
 name = "ljos_accesskit_winit"
 version = "0.34.1"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "accesskit",
  "accesskit_ios",
@@ -2370,9 +2750,11 @@ dependencies = [
 [[package]]
 name = "ljos_aot"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_ir",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2382,7 +2764,6 @@ dependencies = [
  "anyhow",
  "ljos",
  "ljos_charts_core",
- "ljos_quick",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -2397,7 +2778,7 @@ dependencies = [
 [[package]]
 name = "ljos_compiler"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2407,6 +2788,7 @@ dependencies = [
  "ljos_ir",
  "ljos_oxc_parser",
  "ljos_route",
+ "ljos_shader",
  "ljos_syntax",
  "miniz_oxide 0.8.9",
  "oxc_allocator",
@@ -2429,10 +2811,11 @@ dependencies = [
 [[package]]
 name = "ljos_controls"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_a11y",
  "ljos_compiler",
+ "ljos_design",
  "ljos_design_qml",
  "ljos_engine",
  "ljos_i18n",
@@ -2451,7 +2834,7 @@ dependencies = [
 [[package]]
 name = "ljos_design"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2460,7 +2843,7 @@ dependencies = [
 [[package]]
 name = "ljos_design_qml"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_compiler",
  "ljos_design",
@@ -2472,7 +2855,7 @@ dependencies = [
 [[package]]
 name = "ljos_drive"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_a11y",
  "ljos_engine",
@@ -2486,7 +2869,7 @@ dependencies = [
 [[package]]
 name = "ljos_edit"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_ir",
  "ljos_syntax",
@@ -2496,7 +2879,7 @@ dependencies = [
 [[package]]
 name = "ljos_egui"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -2512,11 +2895,14 @@ dependencies = [
 [[package]]
 name = "ljos_engine"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "arcstr",
  "bitflags 2.13.2",
+ "ed25519-dalek",
+ "hashbrown 0.17.2",
  "libc",
+ "libm",
  "ljos_i18n",
  "ljos_ir",
  "ljos_js",
@@ -2537,7 +2923,7 @@ dependencies = [
 [[package]]
 name = "ljos_front"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_syntax",
  "oxc_ast_visit",
@@ -2549,7 +2935,7 @@ dependencies = [
 [[package]]
 name = "ljos_host"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "libc",
  "objc2 0.6.5",
@@ -2566,8 +2952,9 @@ dependencies = [
 [[package]]
 name = "ljos_i18n"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
+ "hashbrown 0.17.2",
  "icu_calendar",
  "icu_collator",
  "icu_datetime",
@@ -2584,7 +2971,7 @@ dependencies = [
 [[package]]
 name = "ljos_ir"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "blake3",
  "postcard",
@@ -2595,7 +2982,7 @@ dependencies = [
 [[package]]
 name = "ljos_jni"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "jni",
  "log",
@@ -2606,7 +2993,7 @@ dependencies = [
 [[package]]
 name = "ljos_js"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "libc",
  "ljos_rquickjs_core",
@@ -2622,7 +3009,7 @@ dependencies = [
 [[package]]
 name = "ljos_macros"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2631,9 +3018,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ljos_media"
+version = "0.0.0"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
+dependencies = [
+ "filmcraft-bitstream",
+ "filmcraft-codecs",
+ "filmcraft-color",
+ "filmcraft-frame",
+ "filmcraft-h264",
+ "filmcraft-isobmff",
+ "filmcraft-media",
+ "filmcraft-time",
+ "jni",
+ "ljos_engine",
+ "ljos_jni",
+ "ljos_platform",
+ "ljos_quick",
+ "ljos_render",
+ "ljos_runtime",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ljos_oracle"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_engine",
  "ljos_front",
@@ -2643,7 +3054,7 @@ dependencies = [
 [[package]]
 name = "ljos_oxc_parser"
 version = "0.144.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "bitflags 2.13.2",
  "cow-utils",
@@ -2666,7 +3077,7 @@ dependencies = [
 [[package]]
 name = "ljos_platform"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "arboard",
  "futures",
@@ -2695,11 +3106,12 @@ dependencies = [
 [[package]]
 name = "ljos_quick"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "bitflags 2.13.2",
  "fancy-regex",
  "gif",
+ "image-webp",
  "jpeg-decoder",
  "ljos_a11y",
  "ljos_design",
@@ -2726,8 +3138,9 @@ dependencies = [
 [[package]]
 name = "ljos_reactive"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
+ "ljos_runtime",
  "slotmap",
  "smallvec",
  "thiserror 2.0.21",
@@ -2736,14 +3149,17 @@ dependencies = [
 [[package]]
 name = "ljos_render"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "bitflags 2.13.2",
  "egui",
+ "hashbrown 0.17.2",
+ "libm",
  "ljos_3d",
  "ljos_runtime",
  "ljos_shader",
  "lyon_tessellation",
+ "peniko",
  "png",
  "rustc-hash 2.1.3",
  "skrifa",
@@ -2757,7 +3173,7 @@ dependencies = [
 [[package]]
 name = "ljos_route"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -2765,7 +3181,7 @@ dependencies = [
 [[package]]
 name = "ljos_rquickjs_core"
 version = "0.14.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "hashbrown 0.17.2",
  "ljos_rquickjs_sys",
@@ -2775,7 +3191,7 @@ dependencies = [
 [[package]]
 name = "ljos_rquickjs_sys"
 version = "0.14.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "cc",
 ]
@@ -2783,9 +3199,13 @@ dependencies = [
 [[package]]
 name = "ljos_runtime"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "bitflags 2.13.2",
+ "critical-section",
+ "hashbrown 0.17.2",
+ "once_cell",
+ "slotmap",
  "smallvec",
  "thiserror 2.0.21",
 ]
@@ -2793,10 +3213,9 @@ dependencies = [
 [[package]]
 name = "ljos_shader"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "naga",
- "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -2804,7 +3223,7 @@ dependencies = [
 [[package]]
 name = "ljos_shell"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "block2 0.6.2",
  "blocking",
@@ -2821,6 +3240,7 @@ dependencies = [
  "ljos_egui",
  "ljos_engine",
  "ljos_host",
+ "ljos_media",
  "ljos_platform",
  "ljos_quick",
  "ljos_render",
@@ -2848,7 +3268,7 @@ dependencies = [
 [[package]]
 name = "ljos_studio"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_compiler",
  "ljos_engine",
@@ -2859,7 +3279,7 @@ dependencies = [
 [[package]]
 name = "ljos_style_manifest"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2869,7 +3289,7 @@ dependencies = [
 [[package]]
 name = "ljos_styles"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_compiler",
  "ljos_controls",
@@ -2884,7 +3304,7 @@ dependencies = [
 [[package]]
 name = "ljos_syntax"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_oxc_parser",
  "oxc_allocator",
@@ -2898,7 +3318,7 @@ dependencies = [
 [[package]]
 name = "ljos_text"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "harfrust",
  "icu_properties",
@@ -2921,7 +3341,7 @@ dependencies = [
 [[package]]
 name = "ljos_web"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "js-sys",
  "ljos_macros",
@@ -2933,8 +3353,9 @@ dependencies = [
 [[package]]
 name = "ljos_worker"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
+ "ljos_ir",
  "ljos_js",
  "ljos_rquickjs_core",
  "ljos_runtime",
@@ -3042,6 +3463,12 @@ dependencies = [
  "num-traits",
  "pxfm",
 ]
+
+[[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "naga"
@@ -3512,6 +3939,10 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+dependencies = [
+ "critical-section",
+ "portable-atomic",
+]
 
 [[package]]
 name = "orbclient"
@@ -4041,6 +4472,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pkcs8"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
+dependencies = [
+ "der",
+ "spki",
+]
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4098,6 +4539,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
 dependencies = [
  "arrayvec",
+ "libm",
 ]
 
 [[package]]
@@ -4124,7 +4566,6 @@ dependencies = [
  "cobs",
  "embedded-io 0.4.0",
  "embedded-io 0.6.1",
- "heapless",
  "serde",
 ]
 
@@ -4198,7 +4639,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 [[package]]
 name = "qml_compat"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 dependencies = [
  "ljos_edit",
  "ljos_oxc_parser",
@@ -4214,7 +4655,7 @@ dependencies = [
 [[package]]
 name = "qt_types"
 version = "0.0.0"
-source = "git+https://github.com/hal-c2/ljos-ui.git?rev=3c75de6eccca88b787c0928e7c08d4e7fbf4d83c#3c75de6eccca88b787c0928e7c08d4e7fbf4d83c"
+source = "git+https://github.com/hal-c2/ljos-ui.git?rev=5b709a8be6d131a92598f058be2bbeb51fd8a2ae#5b709a8be6d131a92598f058be2bbeb51fd8a2ae"
 
 [[package]]
 name = "quick-error"
@@ -4254,6 +4695,15 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "rand_core"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
+dependencies = [
+ "getrandom 0.2.17",
+]
 
 [[package]]
 name = "range-alloc"
@@ -4650,6 +5100,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4663,6 +5124,15 @@ checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+dependencies = [
+ "rand_core",
 ]
 
 [[package]]
@@ -4808,21 +5278,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "spin"
-version = "0.9.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
-dependencies = [
- "lock_api",
-]
-
-[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "spki"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
+dependencies = [
+ "base64ct",
+ "der",
 ]
 
 [[package]]
@@ -4860,6 +5331,164 @@ checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
 dependencies = [
  "kurbo",
  "siphasher",
+]
+
+[[package]]
+name = "symphonia"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5773a4c030a19d9bfaa090f49746ff35c75dfddfa700df7a5939d5e076a57039"
+dependencies = [
+ "lazy_static",
+ "symphonia-bundle-flac",
+ "symphonia-bundle-mp3",
+ "symphonia-codec-aac",
+ "symphonia-codec-alac",
+ "symphonia-codec-pcm",
+ "symphonia-codec-vorbis",
+ "symphonia-core",
+ "symphonia-format-isomp4",
+ "symphonia-format-ogg",
+ "symphonia-format-riff",
+ "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-bundle-flac"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c91565e180aea25d9b80a910c546802526ffd0072d0b8974e3ebe59b686c9976"
+dependencies = [
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-bundle-mp3"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4872dd6bb56bf5eac799e3e957aa1981086c3e613b27e0ac23b176054f7c57ed"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-codec-aac"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c263845aa86881416849c1729a54c7f55164f8b96111dba59de46849e73a790"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-alac"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8413fa754942ac16a73634c9dfd1500ed5c61430956b33728567f667fdd393ab"
+dependencies = [
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-pcm"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e89d716c01541ad3ebe7c91ce4c8d38a7cf266a3f7b2f090b108fb0cb031d95"
+dependencies = [
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-vorbis"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f025837c309cd69ffef572750b4a2257b59552c5399a5e49707cc5b1b85d1c73"
+dependencies = [
+ "log",
+ "symphonia-core",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-core"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea00cc4f79b7f6bb7ff87eddc065a1066f3a43fe1875979056672c9ef948c2af"
+dependencies = [
+ "arrayvec",
+ "bitflags 1.3.2",
+ "bytemuck",
+ "lazy_static",
+ "log",
+]
+
+[[package]]
+name = "symphonia-format-isomp4"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "243739585d11f81daf8dac8d9f3d18cc7898f6c09a259675fc364b382c30e0a5"
+dependencies = [
+ "encoding_rs",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-format-ogg"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b4955c67c1ed3aa8ae8428d04ca8397fbef6a19b2b051e73b5da8b1435639cb"
+dependencies = [
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-format-riff"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2d7c3df0e7d94efb68401d81906eae73c02b40d5ec1a141962c592d0f11a96f"
+dependencies = [
+ "extended",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-metadata"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36306ff42b9ffe6e5afc99d49e121e0bd62fe79b9db7b9681d48e29fa19e6b16"
+dependencies = [
+ "encoding_rs",
+ "lazy_static",
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-utils-xiph"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee27c85ab799a338446b68eec77abf42e1a6f1bb490656e121c6e27bfbab9f16"
+dependencies = [
+ "symphonia-core",
+ "symphonia-metadata",
 ]
 
 [[package]]
@@ -5195,6 +5824,12 @@ checksum = "cb30dbbd9036155e74adad6812e9898d03ec374946234fbcebd5dfc7b9187b90"
 dependencies = [
  "rustc-hash 2.1.3",
 ]
+
+[[package]]
+name = "typenum"
+version = "1.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "uds_windows"
