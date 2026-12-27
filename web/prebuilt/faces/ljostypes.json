@@ -547,6 +547,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -1138,6 +1139,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -1537,6 +1539,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -1972,6 +1975,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -2407,6 +2411,7 @@
        "notify": "labelIntervalChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -2546,14 +2551,27 @@
        "type": "QString",
        "kind": "value",
        "list": false,
-       "readonly": false,
+       "readonly": true,
        "final": false,
        "required": false,
        "constant": false,
        "group": false,
        "notify": "cursorChanged"
+      },
+      {
+       "name": "spoken",
+       "type": "int",
+       "kind": "value",
+       "list": false,
+       "readonly": true,
+       "final": false,
+       "required": false,
+       "constant": false,
+       "group": false,
+       "notify": "spokenChanged"
       }
      ],
+     "inherited": [],
      "signals": [
       {
        "name": "clicked",
@@ -2823,6 +2841,7 @@
        "notify": "countChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": [
       {
@@ -3195,6 +3214,7 @@
        "notify": "handleBorderWidthChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -3570,6 +3590,7 @@
        "notify": "showLabelChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -3633,6 +3654,7 @@
        "notify": "sourceHeaderChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -4032,6 +4054,7 @@
        "notify": "textColorChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -4515,6 +4538,7 @@
        "notify": "heightChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -5286,6 +5310,7 @@
        "notify": "tickDistanceChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -5829,6 +5854,7 @@
        "notify": "heightChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -6216,6 +6242,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -6471,6 +6498,7 @@
        "notify": "visibleChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -7026,6 +7054,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -7473,6 +7502,7 @@
        "notify": "boundaryGapChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -7584,6 +7614,7 @@
        "notify": "axisDefaultsChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -7839,6 +7870,7 @@
        "notify": "parallelAreaChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -8070,6 +8102,7 @@
        "notify": "inactiveOpacityChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -8589,6 +8622,7 @@
        "notify": "borderWidthChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -8688,6 +8722,7 @@
        "notify": "containLabelChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -8943,6 +8978,7 @@
        "notify": "splitAreaOpacityChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -9186,6 +9222,7 @@
        "notify": "radarAxesChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -9537,6 +9574,7 @@
        "notify": "heightChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -9960,6 +9998,7 @@
        "notify": "zChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -10215,6 +10254,7 @@
        "notify": "borderWidthChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -10674,6 +10714,7 @@
        "notify": "boundaryGapChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -10845,6 +10886,7 @@
        "notify": "visibleChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -11028,6 +11070,7 @@
        "notify": "visibleChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -11487,6 +11530,7 @@
        "notify": "heightChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -11838,6 +11882,7 @@
        "notify": "heightChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -12309,6 +12354,7 @@
        "notify": "boundaryGapChanged"
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": []
     },
@@ -12336,6 +12382,7 @@
        "notify": null
       }
      ],
+     "inherited": [],
      "signals": [],
      "methods": [
       {

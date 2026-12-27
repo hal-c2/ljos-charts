@@ -1,3 +1,13 @@
+const Reflect = Object.create(globalThis.Reflect, {
+  set: {
+    value(on, name, value) {
+      const slot = on?.$type?.readonly[name] && (on.$slots[name] ?? on.$type.slots[name]?.(on));
+      if (!slot) return globalThis.Reflect.set(on, name, value);
+      slot.set(value);
+      return true;
+    },
+  },
+});
 /* @ts-self-types="./ljos_charts.d.ts" */
 
 export class AreaSeries {
@@ -466,9 +476,10 @@ export class AreaSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.areaseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.areaseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -1445,9 +1456,10 @@ export class BarSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.barseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.barseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -2300,9 +2312,10 @@ export class BoxplotSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.boxplotseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.boxplotseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -3041,9 +3054,10 @@ export class CandlestickSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.candlestickseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.candlestickseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -3809,9 +3823,10 @@ export class CategoryAxis {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.categoryaxis___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.categoryaxis___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -4342,6 +4357,16 @@ export class Chart {
         return ret[0];
     }
     /**
+     * @returns {number}
+     */
+    get spoken() {
+        const ret = wasm.chart___get_spoken(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0];
+    }
+    /**
      * @returns {string}
      */
     get textColor() {
@@ -4392,9 +4417,10 @@ export class Chart {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.chart___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.chart___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -4473,17 +4499,6 @@ export class Chart {
         const ptr0 = passStringToWasm0(value, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.chart___set_background_color(this.__wbg_ptr, ptr0, len0);
-        if (ret[1]) {
-            throw takeFromExternrefTable0(ret[0]);
-        }
-    }
-    /**
-     * @param {string} value
-     */
-    set cursor(value) {
-        const ptr0 = passStringToWasm0(value, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.chart___set_cursor(this.__wbg_ptr, ptr0, len0);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -4749,9 +4764,10 @@ export class ChartData {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.chartdata___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.chartdata___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -5163,9 +5179,10 @@ export class ColorScale {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.colorscale___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.colorscale___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -5818,9 +5835,10 @@ export class ColorSteps {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.colorsteps___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.colorsteps___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -6511,9 +6529,10 @@ export class DataZoom {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.datazoom___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.datazoom___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -6942,9 +6961,10 @@ export class Dataset {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.dataset___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.dataset___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -7471,9 +7491,10 @@ export class FunnelSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.funnelseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.funnelseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -8555,9 +8576,10 @@ export class GaugeSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.gaugeseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.gaugeseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -9665,9 +9687,10 @@ export class GraphSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.graphseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.graphseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -10474,9 +10497,10 @@ export class HeatmapSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.heatmapseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.heatmapseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -11056,9 +11080,10 @@ export class Legend {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.legend___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.legend___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -11789,9 +11814,10 @@ export class LineSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.lineseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.lineseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -12657,9 +12683,10 @@ export class LogAxis {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.logaxis___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.logaxis___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -13164,9 +13191,10 @@ export class ParallelArea {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.parallelarea___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.parallelarea___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -13539,9 +13567,10 @@ export class ParallelAxis {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.parallelaxis___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.parallelaxis___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -14002,9 +14031,10 @@ export class ParallelSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.parallelseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.parallelseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -14687,9 +14717,10 @@ export class PieSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.pieseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.pieseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -15238,9 +15269,10 @@ export class PlotArea {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.plotarea___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.plotarea___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -15604,9 +15636,10 @@ export class RadarAxes {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.radaraxes___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.radaraxes___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -16077,9 +16110,10 @@ export class RadarSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.radarseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.radarseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -16631,9 +16665,10 @@ export class SankeySeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.sankeyseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.sankeyseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -17326,9 +17361,10 @@ export class ScatterSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.scatterseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.scatterseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -17935,9 +17971,10 @@ export class SunburstSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.sunburstseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.sunburstseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -18588,9 +18625,10 @@ export class TimeAxis {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.timeaxis___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.timeaxis___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -19154,9 +19192,10 @@ export class Title {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.title___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.title___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -19514,9 +19553,10 @@ export class Tooltip {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.tooltip___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.tooltip___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -20023,9 +20063,10 @@ export class TreeSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.treeseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.treeseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -20748,9 +20789,10 @@ export class TreemapSeries {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.treemapseries___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.treemapseries___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -21564,9 +21606,10 @@ export class ValueAxis {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.valueaxis___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.valueaxis___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -22019,9 +22062,10 @@ export class Workload {
     }
     /**
      * @param {any} face
+     * @param {any} tools
      */
-    __ljos_bind(face) {
-        wasm.workload___ljos_bind(this.__wbg_ptr, face);
+    __ljos_bind(face, tools) {
+        wasm.workload___ljos_bind(this.__wbg_ptr, face, tools);
     }
     /**
      * @returns {any}
@@ -22152,6 +22196,16 @@ export class Workload {
     }
 }
 if (Symbol.dispose) Workload.prototype[Symbol.dispose] = Workload.prototype.free;
+
+/**
+ * `[role, name, description]`, or nothing. Tracked by what asks.
+ * @param {number} id
+ * @returns {Array<any> | undefined}
+ */
+export function ljosAccessible(id) {
+    const ret = wasm.ljosAccessible(id);
+    return ret;
+}
 
 /**
  * @param {number} id
@@ -22299,6 +22353,10 @@ function __wbg_get_imports() {
             const ret = arg0.apply(arg1, arg2);
             return ret;
         }, arguments); },
+        __wbg_apply_b3c0654aebfdfdcd: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = Reflect.apply(arg0, arg1, arg2);
+            return ret;
+        }, arguments); },
         __wbg_beginPath_a2ab6e95f7102a5b: function(arg0) {
             arg0.beginPath();
         },
@@ -22413,6 +22471,10 @@ function __wbg_get_imports() {
             const ret = new Array();
             return ret;
         },
+        __wbg_of_d5dbecdc59e02e34: function(arg0) {
+            const ret = Array.of(arg0);
+            return ret;
+        },
         __wbg_of_dde0b9d3265685ee: function(arg0, arg1, arg2) {
             const ret = Array.of(arg0, arg1, arg2);
             return ret;
@@ -22448,6 +22510,9 @@ function __wbg_get_imports() {
         },
         __wbg_set_c2baa06365903d3b: function(arg0, arg1, arg2) {
             arg0.set(getArrayU8FromWasm0(arg1, arg2));
+        },
+        __wbg_set_composite_8d3e2a2db4ddbaf1: function(arg0, arg1, arg2) {
+            arg0.globalCompositeOperation = getStringFromWasm0(arg1, arg2);
         },
         __wbg_set_fill_4a579b4380a838f7: function(arg0, arg1) {
             arg0.fillStyle = arg1;
@@ -22514,21 +22579,37 @@ function __wbg_get_imports() {
             console.warn(getStringFromWasm0(arg0, arg1));
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref, Externref, Externref], shim_idx: 36, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_f539af73b77527d0___convert__closures_____invoke___wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue______true_);
+            var state0 = {a: arg0, b: arg1};
+            var cb0 = () => {
+                const a = state0.a;
+                state0.a = 0;
+                try {
+                    return wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______false_(a, state0.b, );
+                } finally {
+                    state0.a = a;
+                }
+            };
+            cb0._wbg_cb_unref = () => state0.a = 0;
+            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [], shim_idx: 81, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = cb0;
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 263, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_f539af73b77527d0___convert__closures_____invoke_______true_);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref, Externref, Externref], shim_idx: 31, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke___wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue______true_);
             return ret;
         },
-        __wbindgen_generic_0000000000000003: function(arg0) {
+        __wbindgen_generic_0000000000000003: function(arg0, arg1) {
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 268, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______true_);
+            return ret;
+        },
+        __wbindgen_generic_0000000000000004: function(arg0) {
             // Cast intrinsic for `F64 -> Externref`.
             const ret = arg0;
             return ret;
         },
-        __wbindgen_generic_0000000000000004: function(arg0, arg1) {
+        __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
             return ret;
@@ -22549,12 +22630,16 @@ function __wbg_get_imports() {
     };
 }
 
-function wasm_bindgen_f539af73b77527d0___convert__closures_____invoke_______true_(arg0, arg1) {
-    wasm.wasm_bindgen_f539af73b77527d0___convert__closures_____invoke_______true_(arg0, arg1);
+function wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______false_(arg0, arg1) {
+    wasm.wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______false_(arg0, arg1);
 }
 
-function wasm_bindgen_f539af73b77527d0___convert__closures_____invoke___wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
-    wasm.wasm_bindgen_f539af73b77527d0___convert__closures_____invoke___wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue__wasm_bindgen_f539af73b77527d0___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
+function wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______true_(arg0, arg1) {
+    wasm.wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke_______true_(arg0, arg1);
+}
+
+function wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke___wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue______true_(arg0, arg1, arg2, arg3, arg4) {
+    wasm.wasm_bindgen_35894c95a73b5fce___convert__closures_____invoke___wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue__wasm_bindgen_35894c95a73b5fce___JsValue______true_(arg0, arg1, arg2, arg3, arg4);
 }
 
 const AreaSeriesFinalization = (typeof FinalizationRegistry === 'undefined')
