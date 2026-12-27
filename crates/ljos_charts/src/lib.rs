@@ -60,55 +60,58 @@ use elements::Parts;
 /// values, each 0 to 1, for an animation to drive: the item never runs a
 /// clock of its own, so a chart that is still costs nothing. `animate`
 /// tells when a change wants `morph` played.
-#[derive(Debug, QmlObject)]
-#[qml(module = "Ljos.Charts", name = "Chart", extends = Item)]
+#[derive(Debug, LjosObject)]
+#[ljos(module = "Ljos.Charts", name = "Chart", extends = Item)]
 pub struct Chart {
-    #[qml(base)]
+    #[ljos(base)]
     pub item: Item,
     /// `"light"` or `"dark"` for ECharts' own colours; empty, the app's
     /// `Ljos.Design` colours where it imports them, else the one `dark` says.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub theme: String,
     /// The app's palette is dark: what an empty `theme` follows without
     /// `Ljos.Design`.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub dark: bool,
     /// The series colours, in turn, in place of the theme's.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub palette: Vec<String>,
     /// The background, in place of the theme's.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub background_color: String,
     /// The labels' colour, in place of the theme's.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub text_color: String,
     /// The family every label, title and tooltip is measured and drawn in:
     /// one family name, as a `Text`'s `font.family` takes it. Empty, the
     /// toolkit's own.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub font_family: String,
     /// The size of its text, in pixels: labels, legend and names in this
     /// size, and what is drawn larger (the title, the tooltip, a gauge's
     /// number) in proportion. 0, the theme's own: 12.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub font_size: f64,
     /// The entrance, 0 (nothing drawn) to 1 (all drawn).
-    #[qml(notify)]
+    #[ljos(notify)]
     pub reveal: f64,
     /// The change to the last values, 0 (as they were) to 1 (as they are).
-    #[qml(notify)]
+    #[ljos(notify)]
     pub morph: f64,
     /// The person asked for less movement: changes fade, nothing slides.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub reduced_motion: bool,
     /// The cursor the pointer should show over what it is on: `""`,
     /// `"pointer"`, `"grab"`, `"grabbing"`, `"ew-resize"`, `"crosshair"`.
-    /// The item writes it as the pointer moves. It is not read-only, as it
-    /// should be, because the web's facade cannot yet write a read-only
-    /// property from native code (docs/DESIGN.md, missing primitive 8).
-    #[qml(notify)]
+    /// The item writes it as the pointer moves.
+    #[ljos(notify, readonly)]
     pub cursor: String,
-    #[qml(skip)]
+    /// Counts up each time what the chart tells a screen reader of itself
+    /// (its `Accessible.name` and `Accessible.description`, where the app
+    /// gives none) has changed.
+    #[ljos(notify, readonly)]
+    pub spoken: i32,
+    #[ljos(skip)]
     core: Core,
 }
 
@@ -133,36 +136,37 @@ impl Default for Chart {
             morph: 1.0,
             reduced_motion: false,
             cursor: String::new(),
+            spoken: 0,
             core: Core::default(),
         }
     }
 }
 
-#[qml_impl]
+#[ljos_impl]
 impl Chart {
     /// A person clicked an item: a bar, a point, a slice, a node.
     /// `value` is the item's number, or NaN where it has several.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn clicked(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
 
     /// The pointer came onto an item.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn hovered(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
 
     /// The pointer left an item.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn unhovered(series_index: i32, data_index: i32, series_name: String, name: String, value: f64);
 
     /// A legend entry was switched: its series is `shown` or hidden.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn legend_toggled(name: String, shown: bool);
 
     /// A scroll legend turned to the page that starts with entry `index`.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn legend_scrolled(index: i32);
 
     /// Zoom window `index` moved to `start`..`end`, in percent.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn zoomed(index: i32, start: f64, end: f64);
 
     /// A person moved a series' view: `action` is `rootToNode` (a
@@ -175,35 +179,35 @@ impl Chart {
     /// interval's low and high values, or the column alone when a click
     /// took the interval away; a category axis' interval is in its
     /// categories' indices.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn navigated(series_index: i32, action: String, path: Vec<f64>);
 
     /// A person chose what colour map `index` shows: for a `ColorScale`,
     /// `selected` is the range its handles came to, `[low, high]`; for
     /// `ColorSteps`, the pieces switched on, by their place.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn range_selected(index: i32, selected: Vec<f64>);
 
     /// The values changed, under the person's hand or from a property:
     /// play `morph` from 0 to 1.
-    #[qml(signal)]
+    #[ljos(signal)]
     fn animate();
 
     /// The pointer is at (`x`, `y`) in the item, not pressed: what a
     /// `HoverHandler` sees. Shows the tooltip and the hover emphasis.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn hover(cx: &Cx, x: f64, y: f64) {
         with_core(cx.engine, cx.this, |c| c.pointer_move(cs::Point::new(x, y)));
     }
 
     /// The pointer left the item.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn leave(cx: &Cx) {
         with_core(cx.engine, cx.this, |c| c.leave());
     }
 
     /// Moves zoom window `index` to `start`..`end`, in percent.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn zoom_to(cx: &Cx, index: i32, start: f64, end: f64) {
         with_core(cx.engine, cx.this, |c| {
             c.zoom_to(index.max(0) as usize, start, end)
@@ -211,14 +215,14 @@ impl Chart {
     }
 
     /// Switches the legend entry `name`, as a click on it does.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn toggle_legend(cx: &Cx, name: String) {
         with_core(cx.engine, cx.this, |c| c.toggle_legend(&name));
     }
 
     /// Turns a scroll legend to the page holding entry `index`, as its
     /// arrows do.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn scroll_legend(cx: &Cx, index: i32) {
         with_core(cx.engine, cx.this, |c| {
             c.scroll_legend(index.max(0) as usize)
@@ -226,7 +230,7 @@ impl Chart {
     }
 
     /// Zoom window `index` as `[start, end]`, in percent.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn zoom_window(cx: &Cx, index: i32) -> Vec<f64> {
         let core = core_of(cx.engine, cx.this);
         let state = core.0.borrow();
@@ -243,7 +247,7 @@ impl Chart {
 
     /// What the tooltip shows as last painted, as lines of text (its header,
     /// then `name value` per row); empty when none shows.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn tooltip_text(cx: &Cx) -> String {
         core_of(cx.engine, cx.this)
             .0
@@ -257,14 +261,14 @@ impl Chart {
     /// `item:<series>:<data>`, `legend:<name>`, `grid:<index>`,
     /// `slider:<index>:start|end|filler`. For placing things by the chart
     /// (a popup by a bar) and for driving it as a person would.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn point_of(cx: &Cx, part: String) -> Vec<f64> {
         let p = core_of(cx.engine, cx.this).0.borrow().chart.point_of(&part);
         p.map_or_else(Vec::new, |p| vec![p.x, p.y])
     }
 
     /// The series names the legend has switched off.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn hidden_series(cx: &Cx) -> Vec<String> {
         core_of(cx.engine, cx.this)
             .0
@@ -281,7 +285,7 @@ impl Chart {
     /// `ticks`), `legend` (each `name` and whether `selected`), `sliders`
     /// (each window), `items` (each `name`, `value`, `color`), and the
     /// theme's `background` and `palette`. Not a way to change it.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn describe(cx: &Cx) -> String {
         core_of(cx.engine, cx.this)
             .0
@@ -333,7 +337,6 @@ struct State {
     /// What the chart says may be other than it was last told to.
     stale: bool,
     /// The chart was painted before.
-    #[cfg(not(target_arch = "wasm32"))]
     painted: bool,
     /// What a screen reader was last told of it.
     told: access::Told,
@@ -364,9 +367,10 @@ fn text(v: Option<&Json>) -> String {
 
 /// What an input did, done: a repaint, the signals emitted, the morph asked for.
 fn respond(engine: &Engine, chart: ObjectId, r: Response) {
+    let cx = Cx::new(engine, chart);
     let cursor = r.cursor.unwrap_or("").to_owned();
     if item::prop(engine, chart, Chart::CURSOR) != cursor {
-        let _ = engine.set(chart, Chart::CURSOR, cursor);
+        let _ = cx.set(Chart::CURSOR, cursor);
     }
     if r.repaint || r.animate {
         core_of(engine, chart).0.borrow_mut().nudged = true;
@@ -383,7 +387,6 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
         core_of(engine, chart).0.borrow_mut().stale = true;
         access::reword(engine, chart);
     }
-    let cx = Cx::new(engine, chart);
     for e in r.events {
         let item = || {
             (
@@ -468,8 +471,7 @@ fn respond(engine: &Engine, chart: ObjectId, r: Response) {
 /// What the chart draws this frame.
 #[derive(Debug)]
 struct Face {
-    #[cfg(not(target_arch = "wasm32"))]
-    engine: ljos::ljos_engine::WeakEngine,
+    after: host::AfterPaint,
     chart: ObjectId,
     core: Core,
     anim: Anim,
@@ -1126,8 +1128,7 @@ fn read(engine: &Engine, chart: ObjectId) -> Rc<dyn ItemPaint> {
         ask(engine, chart, &core, anim, &family, restyled);
     }
     Rc::new(Face {
-        #[cfg(not(target_arch = "wasm32"))]
-        engine: engine.downgrade(),
+        after: host::AfterPaint::new(engine),
         chart,
         core,
         anim,
@@ -1201,10 +1202,7 @@ impl ItemPaint for Face {
                 .chart
                 .build((size.width, size.height), &measure, self.anim)
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        access::tell(&self.engine, self.chart, &self.core, self.anim);
-        #[cfg(target_arch = "wasm32")]
-        access::tell(self.chart, &self.core, self.anim);
+        access::tell(&self.after, self.chart, &self.core, self.anim);
         out.reserve(scene.marks.len());
         for mark in &scene.marks {
             paint_mark(mark, text, &self.family, out);

@@ -36,15 +36,15 @@ pub(crate) type Shared = HashMap<(usize, usize), Rc<[f64]>>;
 ///
 /// Rust fills it with [`ChartData::set_columns`] and grows it with
 /// [`ChartData::append`]; a growth goes to the chart as the new rows only.
-#[derive(Debug, Default, QmlObject)]
-#[qml(module = "Ljos.Charts", name = "ChartData", extends = QtObject)]
+#[derive(Debug, Default, LjosObject)]
+#[ljos(module = "Ljos.Charts", name = "ChartData", extends = QtObject)]
 pub struct ChartData {
-    #[qml(base)]
+    #[ljos(base)]
     pub object: QtObject,
     /// How many rows it holds: its longest column.
-    #[qml(notify)]
+    #[ljos(notify)]
     pub count: i32,
-    #[qml(skip)]
+    #[ljos(skip)]
     columns: Store,
 }
 
@@ -172,11 +172,11 @@ fn columns_of(engine: &Engine, v: &Value) -> Columns {
         .collect()
 }
 
-#[qml_impl]
+#[ljos_impl]
 impl ChartData {
     /// Replaces every column with those of `columns`, `{ x: […], y: […] }`:
     /// a script's way to hand over whole columns at once.
-    #[qml(invokable, name = "setColumns")]
+    #[ljos(invokable, name = "setColumns")]
     fn set_columns_from(cx: &Cx, columns: Value) {
         let cols = columns_of(cx.engine, &columns);
         Self::set_columns(cx.engine, cx.this, cols);
@@ -184,7 +184,7 @@ impl ChartData {
 
     /// Adds `columns`' values to the end of those columns: the series that
     /// read this are handed the new rows only.
-    #[qml(invokable, name = "appendColumns")]
+    #[ljos(invokable, name = "appendColumns")]
     fn append_columns_from(cx: &Cx, columns: Value) {
         let cols = columns_of(cx.engine, &columns);
         let refs: Vec<(&str, &[f64])> = cols

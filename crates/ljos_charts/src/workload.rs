@@ -20,14 +20,14 @@ use crate::data::ChartData;
 /// Workload { id: work }
 /// Component.onCompleted: work.walks(points, 10, 1000)
 /// ```
-#[derive(Debug, Default, QmlObject)]
-#[qml(module = "Ljos.Charts", name = "Workload", extends = QtObject)]
+#[derive(Debug, Default, LjosObject)]
+#[ljos(module = "Ljos.Charts", name = "Workload", extends = QtObject)]
 pub struct Workload {
-    #[qml(base)]
+    #[ljos(base)]
     pub object: QtObject,
     /// Where the numbers start from.
     pub seed: i32,
-    #[qml(skip)]
+    #[ljos(skip)]
     state: Cell<Option<u64>>,
 }
 
@@ -75,11 +75,11 @@ fn walk(r: &mut Lcg, count: usize, from: f64) -> Vec<f64> {
         .collect()
 }
 
-#[qml_impl]
+#[ljos_impl]
 impl Workload {
     /// `lines` random walks of `count` steps: column `x` is 0, 1, …, and
     /// columns `y0`, `y1`, … are the walks.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn walks(cx: &Cx, data: Value, lines: i32, count: i32) {
         let Some(data) = data_of(&data) else { return };
         let (lines, count) = (lines.max(0) as usize, count.max(0) as usize);
@@ -94,7 +94,7 @@ impl Workload {
 
     /// `count` points at whole numbers in [0, 100] × [0, 50], as columns
     /// `x` and `y`.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn scatter(cx: &Cx, data: Value, count: i32) {
         let Some(data) = data_of(&data) else { return };
         let mut r = Self::lcg(cx);
@@ -112,7 +112,7 @@ impl Workload {
     /// way, inside the box [`scatter`](Self::scatter) made them in: a point
     /// that would leave it comes back off its edge. Left to wander, the
     /// points would spread without end and the chart's axes with them.
-    #[qml(invokable)]
+    #[ljos(invokable)]
     fn jitter(cx: &Cx, data: Value) {
         let Some(data) = data_of(&data) else { return };
         let mut r = Self::lcg(cx);
@@ -133,7 +133,7 @@ impl Workload {
 
     /// Carries the walks on by `count` steps: column `x` counts on, and
     /// every other column walks on from its last value.
-    #[qml(invokable, name = "walkOn")]
+    #[ljos(invokable, name = "walkOn")]
     fn walk_on(cx: &Cx, data: Value, count: i32) {
         let Some(data) = data_of(&data) else { return };
         let count = count.max(0) as usize;

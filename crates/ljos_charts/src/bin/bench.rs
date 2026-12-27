@@ -12,7 +12,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<ljos::Exit> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [dir, scene, width, height, settings @ ..] = args.as_slice() else {
         anyhow::bail!("usage: bench <qml dir> <scene.qml> <width> <height> [name=value…]");
